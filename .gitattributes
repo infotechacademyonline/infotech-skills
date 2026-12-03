@@ -1,0 +1,23 @@
+# Normalise line endings so Windows, macOS and Linux machines, and the Linux
+# Docker image, all see byte-identical files. Without this, a Windows checkout
+# writes CRLF, the container expects LF, and diffs show every line as changed.
+#
+# "text=auto eol=lf" means: detect text files, store LF in git, check out LF.
+* text=auto eol=lf
+
+# Binary files must never be line-ending converted or they are corrupted.
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.webp  binary
+*.avif  binary
+*.gif   binary
+*.ico   binary
+*.pdf   binary
+*.woff  binary
+*.woff2 binary
+*.zip   binary
+
+# Generated files: collapse them in pull-request diffs so reviewers see
+# the real changes instead of thousands of lockfile lines.
+pnpm-lock.yaml linguist-generated=true -diff

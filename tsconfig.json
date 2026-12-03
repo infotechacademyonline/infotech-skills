@@ -1,0 +1,56 @@
+{
+  "compilerOptions": {
+    // --- What JavaScript features we may use ---
+    "target": "ES2022",
+    "lib": [
+      "dom",
+      "dom.iterable",
+      "ES2022"
+    ],
+    // --- Module system ---
+    // "bundler" resolution matches how Next.js actually loads files.
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "esModuleInterop": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    // --- Strictness: this is the whole point of TypeScript ---
+    // "strict" turns on ~8 checks at once, including strictNullChecks,
+    // which forces us to handle "this might be null" instead of crashing.
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "exactOptionalPropertyTypes": true,
+    // --- We never emit JS: Next.js compiles, tsc only checks ---
+    "noEmit": true,
+    "allowJs": true,
+    "skipLibCheck": true,
+    "incremental": true,
+    // --- React / Next.js specifics ---
+    "jsx": "react-jsx",
+    "plugins": [
+      {
+        "name": "next"
+      }
+    ],
+    // --- Import aliases: "@/features/catalog" instead of "../../../features" ---
+    // TypeScript 7 removed "baseUrl"; paths now resolve relative to this file.
+    "paths": {
+      "@/*": [
+        "./src/*"
+      ]
+    }
+  },
+  "include": [
+    "next-env.d.ts",
+    "**/*.ts",
+    "**/*.tsx",
+    ".next/types/**/*.ts",
+    ".next/dev/types/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules"
+  ]
+}

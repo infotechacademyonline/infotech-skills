@@ -1,0 +1,97 @@
+# Infotech Skills — Implementation Plan
+
+Derived from **Infotech Skills — Digital Products Store: Build Blueprint** (26 Nov 2026, 49 pages).
+
+This is the working plan. Each step is small enough to finish, test, and commit on its own.
+We do not move to the next step until the current one runs and is committed.
+
+## Decisions locked in
+
+| Decision | Choice | Why |
+| --- | --- | --- |
+| Hosting target | Docker-local, AWS-ready (§19) | Same container on laptop, staging and prod. Teaches environments properly. |
+| Code location | `C:\Users\abdul\Documents\infotech-skills` | — |
+| Language | TypeScript, strict | One language from database to browser |
+| Framework | Next.js App Router | Server rendering, SEO, API in one project |
+| Database | PostgreSQL 17 (Docker locally, RDS later) | Relational data: orders, entitlements |
+| ORM | Drizzle | Type-safe SQL, migrations in git |
+| Payments | Stripe Checkout + Billing | Never touch card numbers |
+| File storage | S3-compatible, private bucket | Workbook PDFs must never be public |
+| Auth | Better Auth | Magic link, Google, roles, 2FA |
+
+## The core idea to keep in your head
+
+Everything in this app resolves to one question: **"is this person entitled to this product?"**
+
+An *entitlement* is one database row meaning *"user X may access product Y, because of
+order/subscription Z, until date D, with access level `download` or `read_online`."*
+
+- Buy a workbook → entitlement with `access = download`, `ends_at = null` (forever)
+- Join membership → entitlements with `access = read_online`, `ends_at = period end`
+
+Downloads, the web reader and (later) video playback all check that one table. Nothing else.
+
+## Phases
+
+### Phase 0 — Foundations (we are here)
+
+| Step | What | Teaches |
+| --- | --- | --- |
+| 0.1 | Repo, `.gitignore`, `.editorconfig`, plan doc | Git hygiene, why ignore files matter |
+| 0.2 | Next.js + TypeScript strict + Tailwind 4 scaffold | How a modern web app is wired together |
+| 0.3 | Design tokens from blueprint §3, light + dark | CSS variables, design systems |
+| 0.4 | Biome (lint + format), Husky pre-commit hook | Automated code quality gates |
+| 0.5 | Vitest + first unit tests | Why tests exist, the testing pyramid |
+| 0.6 | Docker Compose: Postgres, Valkey, Mailpit | Containers, services, networking, volumes |
+| 0.7 | Typed env vars with Zod | Fail at boot, not at 2am |
+| 0.8 | GitHub Actions CI | Continuous Integration from the first week |
+
+### Phase 1 — Catalogue (read-only store)
+
+| Step | What |
+| --- | --- |
+| 1.1 | Drizzle schema: `tracks`, `products`, `prices`, `product_media`, `product_versions` |
+| 1.2 | First migration, run it against Docker Postgres |
+| 1.3 | Seed script: 6 tracks, 19 workbooks, 2 plans, 3 test users |
+| 1.4 | Repository + service layers for the catalogue |
+| 1.5 | Design-system components: Button, Card, Badge, PriceTag, ProductCard |
+| 1.6 | `/shop` grid with filters, `/workbooks/[slug]` product page |
+| 1.7 | All 5 screen states (loading, empty, error, offline, success) |
+| 1.8 | Component + integration tests, Playwright first E2E |
+
+### Phase 2 — Accounts and access
+
+Better Auth, magic links, roles, `requireRole()` / `requireEntitlement()` helpers,
+`/account/library`.
+
+### Phase 3 — Money
+
+Stripe Checkout session creation, the `orders` lifecycle, webhook endpoint with signature
+verification and idempotency, entitlement creation, success-page polling.
+
+### Phase 4 — Delivery
+
+Private bucket adapter, access-checked download route, 5-minute signed URLs, PDF stamping
+job, download limits, secure web reader (page images, never the PDF).
+
+### Phase 5 — Admin, hardening, launch
+
+Admin panel, audit log, security headers, rate limits, accessibility pass, Lighthouse budget,
+Terraform + ECS, staging, launch checklist from blueprint §18.
+
+## Working rules (blueprint §14)
+
+- A file does one job; aim under 150 lines, split over 250
+- A function aims under 40 lines; if you need "and" to describe it, split it
+- Pages in `app/` only fetch data and render — logic lives in `features/*/server`
+- No feature imports another feature's internals, only its `index.ts`
+- Money is always whole cents in an integer, never a decimal
+- Every file opens with a comment saying what it is and who calls it
+- Errors use one `AppError` class with codes like `ISK-DL-403`
+- Prices are read from our database, never trusted from the browser
+
+## Status log
+
+| Date | Step | Note |
+| --- | --- | --- |
+| 2026-11-27 | 0.1 | Repo created, plan written |

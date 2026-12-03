@@ -1,0 +1,15 @@
+# Tells every editor the same formatting rules, so the team's files never
+# fight each other over whitespace. Supported natively by VS Code, JetBrains, Vim.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+indent_style = space
+indent_size = 2
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.md]
+# Markdown uses trailing spaces for hard line breaks
+trim_trailing_whitespace = false

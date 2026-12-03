@@ -1,0 +1,141 @@
+/**
+ * globals.css
+ * The only stylesheet loaded globally. It does three things:
+ *   1. imports Tailwind,
+ *   2. registers our tokens as Tailwind theme values,
+ *   3. sets a small number of base rules for the whole document.
+ * Loaded by: src/app/layout.tsx
+ */
+
+@import 'tailwindcss';
+@import '../styles/tokens.css';
+
+/*
+ * Tailwind 4 is configured in CSS, not in a JS config file.
+ * @theme maps our CSS variables onto Tailwind's naming, so writing
+ * `bg-bg`, `text-fg-muted`, `border-border` or `rounded-md` in a component
+ * resolves to our tokens. One definition, two ways to reach it.
+ */
+@theme inline {
+  --color-bg: var(--isk-bg);
+  --color-bg-raised: var(--isk-bg-raised);
+  --color-bg-sunken: var(--isk-bg-sunken);
+
+  --color-fg: var(--isk-fg);
+  --color-fg-muted: var(--isk-fg-muted);
+  --color-fg-subtle: var(--isk-fg-subtle);
+  --color-fg-on-accent: var(--isk-fg-on-accent);
+
+  --color-border-default: var(--isk-border);
+  --color-border-strong: var(--isk-border-strong);
+
+  --color-accent: var(--isk-accent);
+  --color-accent-hover: var(--isk-accent-hover);
+  --color-accent-subtle: var(--isk-accent-subtle);
+  --color-member: var(--isk-member);
+
+  --color-success: var(--isk-success);
+  --color-warning: var(--isk-warning);
+  --color-danger: var(--isk-danger);
+
+  --color-navy-950: var(--isk-navy-950);
+  --color-navy-800: var(--isk-navy-800);
+  --color-navy-700: var(--isk-navy-700);
+  --color-sky-300: var(--isk-sky-300);
+
+  --radius-sm: var(--isk-radius-sm);
+  --radius-md: var(--isk-radius-md);
+  --radius-lg: var(--isk-radius-lg);
+
+  --shadow-sm: var(--isk-shadow-sm);
+  --shadow-md: var(--isk-shadow-md);
+  --shadow-lg: var(--isk-shadow-lg);
+
+  --font-sans: var(--isk-font-sans);
+  --font-mono: var(--isk-font-mono);
+}
+
+@layer base {
+  /* border-box means padding and border count inside an element's width.
+     Without it, every layout calculation becomes guesswork. */
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    /* Smooth in-page jumps, but never for people who asked for less motion. */
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--isk-bg);
+    color: var(--isk-fg);
+    font-family: var(--isk-font-sans);
+    font-size: 1rem;
+    line-height: 1.6; /* blueprint section 3: body 1.6 line height */
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Headlines tight, per blueprint section 3. */
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+    margin: 0;
+  }
+
+  /* Accessibility, WCAG 2.2 AA: the focus ring is always visible for keyboard
+     users and must never be deleted. :focus-visible means mouse users do not
+     see it on click, keyboard users always do. */
+  :focus-visible {
+    outline: 2px solid var(--isk-ring);
+    outline-offset: 2px;
+    border-radius: var(--isk-radius-sm);
+  }
+
+  /* Images should shrink inside their container, not overflow it. */
+  img,
+  svg,
+  video {
+    display: block;
+    max-width: 100%;
+    height: auto;
+  }
+
+  /* Honour the operating system's "reduce motion" setting.
+     Blueprint section 3 animation rules: effects turn off, nothing breaks. */
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer utilities {
+  /* Visually hidden but still read by screen readers — used for labels
+     and "skip to content" links. */
+  .sr-only-isk {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border-width: 0;
+  }
+}

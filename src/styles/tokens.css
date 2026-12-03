@@ -1,0 +1,176 @@
+/**
+ * tokens.css
+ * The single source of truth for every colour, radius and shadow in the app.
+ * Values come from blueprint section 3 (read from the live CSS of
+ * infotechacademy.online and irslconsulting.com on 26 Nov 2026).
+ *
+ * Rule: no component ever writes a hex code. Components use these names only.
+ * That is what makes dark mode, rebrands and contrast fixes cheap.
+ */
+
+:root {
+  /* ---------- Raw brand palette (the "crayons") ---------- */
+  /* Never used directly by components — only referenced by the roles below. */
+  --isk-brand-600: #2563eb; /* Infotech Academy main blue */
+  --isk-brand-500: #3b82f6; /* hover, gradient start */
+  --isk-indigo-600: #4f46e5; /* gradient end, Member badge */
+  --isk-cobalt-400: #4b83fc; /* IRSL bright cobalt, highlights on dark */
+  --isk-sky-300: #80caff; /* glows, canvas particles */
+
+  --isk-navy-950: #0c1b4d; /* dark hero and footer */
+  --isk-navy-800: #1c3579; /* dark cards */
+  --isk-navy-700: #2b4fa4; /* dark gradient middle */
+
+  --isk-ink-900: #1b1d21; /* main text on light */
+  --isk-slate-600: #585a60; /* secondary text */
+  --isk-slate-500: #75777c;
+  --isk-surface-50: #f9fafb; /* page background (light) */
+  --isk-border-200: #e5e7eb; /* card borders, dividers */
+  --isk-white: #ffffff;
+
+  --isk-success-600: #16a34a; /* paid, downloaded, in library */
+  --isk-warning-600: #d97706; /* expiring card, low downloads left */
+  --isk-danger-600: #e11d48; /* errors, failed payment */
+
+  /* ---------- Semantic roles (what components actually use) ---------- */
+  /* Light mode is the default. */
+  --isk-bg: var(--isk-surface-50);
+  --isk-bg-raised: var(--isk-white);
+  --isk-bg-sunken: #f3f4f6;
+
+  --isk-fg: var(--isk-ink-900);
+  --isk-fg-muted: var(--isk-slate-600);
+  --isk-fg-subtle: var(--isk-slate-500);
+  --isk-fg-on-accent: var(--isk-white);
+
+  --isk-border: var(--isk-border-200);
+  --isk-border-strong: #d1d5db;
+
+  --isk-accent: var(--isk-brand-600);
+  --isk-accent-hover: var(--isk-brand-500);
+  --isk-accent-subtle: #eff6ff;
+  --isk-member: var(--isk-indigo-600);
+
+  --isk-success: var(--isk-success-600);
+  --isk-warning: var(--isk-warning-600);
+  --isk-danger: var(--isk-danger-600);
+
+  /* The focus ring. Visible, 3:1 against both bg and accent, never removed. */
+  --isk-ring: var(--isk-brand-600);
+
+  /* ---------- Gradients ---------- */
+  --isk-gradient-brand: linear-gradient(
+    135deg,
+    var(--isk-brand-500) 0%,
+    var(--isk-indigo-600) 100%
+  );
+  --isk-gradient-navy: linear-gradient(
+    160deg,
+    var(--isk-navy-700) 0%,
+    var(--isk-navy-800) 45%,
+    var(--isk-navy-950) 100%
+  );
+
+  /* ---------- Spacing: a 4pt grid, so everything lines up ---------- */
+  --isk-space-1: 0.25rem; /*  4px */
+  --isk-space-2: 0.5rem; /*  8px */
+  --isk-space-3: 0.75rem; /* 12px */
+  --isk-space-4: 1rem; /* 16px */
+  --isk-space-6: 1.5rem; /* 24px */
+  --isk-space-8: 2rem; /* 32px */
+  --isk-space-12: 3rem; /* 48px */
+  --isk-space-16: 4rem; /* 64px */
+
+  /* ---------- Radius (blueprint: 8 / 12 / 20) ---------- */
+  --isk-radius-sm: 0.5rem; /*  8px — inputs, badges */
+  --isk-radius-md: 0.75rem; /* 12px — buttons, cards */
+  --isk-radius-lg: 1.25rem; /* 20px — hero panels, modals */
+  --isk-radius-full: 9999px;
+
+  /* ---------- Shadows: soft, used sparingly ---------- */
+  --isk-shadow-sm: 0 1px 2px 0 rgb(27 29 33 / 0.05);
+  --isk-shadow-md: 0 4px 12px -2px rgb(27 29 33 / 0.08);
+  --isk-shadow-lg: 0 16px 40px -8px rgb(27 29 33 / 0.14);
+
+  /* ---------- Type ---------- */
+  --isk-font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --isk-font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+
+  /* ---------- Z-index scale, so nothing fights over stacking ---------- */
+  --isk-z-base: 0;
+  --isk-z-dropdown: 10;
+  --isk-z-sticky: 20;
+  --isk-z-drawer: 30;
+  --isk-z-dialog: 40;
+  --isk-z-toast: 50;
+
+  /* ---------- Motion ---------- */
+  --isk-duration-fast: 120ms;
+  --isk-duration-base: 200ms;
+  --isk-duration-slow: 360ms; /* blueprint: UI motion stays under 400ms */
+  --isk-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ---------- Dark mode ---------- */
+/* Only the semantic roles change. The raw palette stays identical.
+   This is why tokens are worth the discipline: dark mode is ~25 lines. */
+:root[data-theme='dark'] {
+  --isk-bg: var(--isk-navy-950);
+  --isk-bg-raised: var(--isk-navy-800);
+  --isk-bg-sunken: #081333;
+
+  --isk-fg: #f8fafc;
+  --isk-fg-muted: #c3cde4;
+  --isk-fg-subtle: #94a3c4;
+  --isk-fg-on-accent: var(--isk-white);
+
+  --isk-border: #24407f;
+  --isk-border-strong: #33539c;
+
+  --isk-accent: var(--isk-cobalt-400);
+  --isk-accent-hover: var(--isk-sky-300);
+  --isk-accent-subtle: #152a5e;
+  --isk-member: #8b84f8;
+
+  --isk-success: #4ade80;
+  --isk-warning: #fbbf24;
+  --isk-danger: #fb7185;
+
+  --isk-ring: var(--isk-sky-300);
+
+  --isk-shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.4);
+  --isk-shadow-md: 0 4px 12px -2px rgb(0 0 0 / 0.5);
+  --isk-shadow-lg: 0 16px 40px -8px rgb(0 0 0 / 0.6);
+}
+
+/* Follow the operating system unless the user has explicitly chosen a theme.
+   The :not([data-theme='light']) guard means "respect an explicit choice". */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --isk-bg: var(--isk-navy-950);
+    --isk-bg-raised: var(--isk-navy-800);
+    --isk-bg-sunken: #081333;
+
+    --isk-fg: #f8fafc;
+    --isk-fg-muted: #c3cde4;
+    --isk-fg-subtle: #94a3c4;
+
+    --isk-border: #24407f;
+    --isk-border-strong: #33539c;
+
+    --isk-accent: var(--isk-cobalt-400);
+    --isk-accent-hover: var(--isk-sky-300);
+    --isk-accent-subtle: #152a5e;
+    --isk-member: #8b84f8;
+
+    --isk-success: #4ade80;
+    --isk-warning: #fbbf24;
+    --isk-danger: #fb7185;
+
+    --isk-ring: var(--isk-sky-300);
+
+    --isk-shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.4);
+    --isk-shadow-md: 0 4px 12px -2px rgb(0 0 0 / 0.5);
+    --isk-shadow-lg: 0 16px 40px -8px rgb(0 0 0 / 0.6);
+  }
+}

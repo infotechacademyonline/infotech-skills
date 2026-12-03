@@ -1,0 +1,51 @@
+# Dependencies — restorable from package.json + lockfile, never committed
+node_modules/
+.pnpm-store/
+
+# Next.js build output
+.next/
+out/
+next-env.d.ts
+
+# Production build artefacts
+build/
+dist/
+
+# Secrets — these must NEVER reach git history
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# Test and coverage output
+coverage/
+playwright-report/
+test-results/
+blob-report/
+.playwright/
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Tool-generated scratch files that are re-created on every run
+AGENTS.md
+
+# Editor and OS noise
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# TypeScript incremental build cache
+*.tsbuildinfo
+
+# Terraform (phase 5) — state can contain secrets
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
