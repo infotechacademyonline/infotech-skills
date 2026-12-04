@@ -5,6 +5,11 @@
  *   2. registers our tokens as Tailwind theme values,
  *   3. sets a small number of base rules for the whole document.
  * Loaded by: src/app/layout.tsx
+ *
+ * NOTE: this file is excluded from Biome in biome.json. Biome 2.6's CSS
+ * parser does not yet understand Tailwind 4 at-rules (@theme, @utility),
+ * so it cannot parse it. tokens.css is plain CSS and stays checked.
+ * TODO(abdulmatin, 2026-12-04): re-include once Biome supports @theme.
  */
 
 @import 'tailwindcss';

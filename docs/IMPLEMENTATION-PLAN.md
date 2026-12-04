@@ -7,24 +7,24 @@ We do not move to the next step until the current one runs and is committed.
 
 ## Decisions locked in
 
-| Decision | Choice | Why |
-| --- | --- | --- |
-| Hosting target | Docker-local, AWS-ready (§19) | Same container on laptop, staging and prod. Teaches environments properly. |
-| Code location | `C:\Users\abdul\Documents\infotech-skills` | — |
-| Language | TypeScript, strict | One language from database to browser |
-| Framework | Next.js App Router | Server rendering, SEO, API in one project |
-| Database | PostgreSQL 17 (Docker locally, RDS later) | Relational data: orders, entitlements |
-| ORM | Drizzle | Type-safe SQL, migrations in git |
-| Payments | Stripe Checkout + Billing | Never touch card numbers |
-| File storage | S3-compatible, private bucket | Workbook PDFs must never be public |
-| Auth | Better Auth | Magic link, Google, roles, 2FA |
+| Decision       | Choice                                     | Why                                                                        |
+| -------------- | ------------------------------------------ | -------------------------------------------------------------------------- |
+| Hosting target | Docker-local, AWS-ready (§19)              | Same container on laptop, staging and prod. Teaches environments properly. |
+| Code location  | `C:\Users\abdul\Documents\infotech-skills` | —                                                                          |
+| Language       | TypeScript, strict                         | One language from database to browser                                      |
+| Framework      | Next.js App Router                         | Server rendering, SEO, API in one project                                  |
+| Database       | PostgreSQL 17 (Docker locally, RDS later)  | Relational data: orders, entitlements                                      |
+| ORM            | Drizzle                                    | Type-safe SQL, migrations in git                                           |
+| Payments       | Stripe Checkout + Billing                  | Never touch card numbers                                                   |
+| File storage   | S3-compatible, private bucket              | Workbook PDFs must never be public                                         |
+| Auth           | Better Auth                                | Magic link, Google, roles, 2FA                                             |
 
 ## The core idea to keep in your head
 
 Everything in this app resolves to one question: **"is this person entitled to this product?"**
 
-An *entitlement* is one database row meaning *"user X may access product Y, because of
-order/subscription Z, until date D, with access level `download` or `read_online`."*
+An _entitlement_ is one database row meaning _"user X may access product Y, because of
+order/subscription Z, until date D, with access level `download` or `read_online`."_
 
 - Buy a workbook → entitlement with `access = download`, `ends_at = null` (forever)
 - Join membership → entitlements with `access = read_online`, `ends_at = period end`
@@ -35,29 +35,29 @@ Downloads, the web reader and (later) video playback all check that one table. N
 
 ### Phase 0 — Foundations (we are here)
 
-| Step | What | Teaches |
-| --- | --- | --- |
-| 0.1 | Repo, `.gitignore`, `.editorconfig`, plan doc | Git hygiene, why ignore files matter |
-| 0.2 | Next.js + TypeScript strict + Tailwind 4 scaffold | How a modern web app is wired together |
-| 0.3 | Design tokens from blueprint §3, light + dark | CSS variables, design systems |
-| 0.4 | Biome (lint + format), Husky pre-commit hook | Automated code quality gates |
-| 0.5 | Vitest + first unit tests | Why tests exist, the testing pyramid |
-| 0.6 | Docker Compose: Postgres, Valkey, Mailpit | Containers, services, networking, volumes |
-| 0.7 | Typed env vars with Zod | Fail at boot, not at 2am |
-| 0.8 | GitHub Actions CI | Continuous Integration from the first week |
+| Step | What                                              | Teaches                                    |
+| ---- | ------------------------------------------------- | ------------------------------------------ |
+| 0.1  | Repo, `.gitignore`, `.editorconfig`, plan doc     | Git hygiene, why ignore files matter       |
+| 0.2  | Next.js + TypeScript strict + Tailwind 4 scaffold | How a modern web app is wired together     |
+| 0.3  | Design tokens from blueprint §3, light + dark     | CSS variables, design systems              |
+| 0.4  | Biome (lint + format), Husky pre-commit hook      | Automated code quality gates               |
+| 0.5  | Vitest + first unit tests                         | Why tests exist, the testing pyramid       |
+| 0.6  | Docker Compose: Postgres, Valkey, Mailpit         | Containers, services, networking, volumes  |
+| 0.7  | Typed env vars with Zod                           | Fail at boot, not at 2am                   |
+| 0.8  | GitHub Actions CI                                 | Continuous Integration from the first week |
 
 ### Phase 1 — Catalogue (read-only store)
 
-| Step | What |
-| --- | --- |
-| 1.1 | Drizzle schema: `tracks`, `products`, `prices`, `product_media`, `product_versions` |
-| 1.2 | First migration, run it against Docker Postgres |
-| 1.3 | Seed script: 6 tracks, 19 workbooks, 2 plans, 3 test users |
-| 1.4 | Repository + service layers for the catalogue |
-| 1.5 | Design-system components: Button, Card, Badge, PriceTag, ProductCard |
-| 1.6 | `/shop` grid with filters, `/workbooks/[slug]` product page |
-| 1.7 | All 5 screen states (loading, empty, error, offline, success) |
-| 1.8 | Component + integration tests, Playwright first E2E |
+| Step | What                                                                                |
+| ---- | ----------------------------------------------------------------------------------- |
+| 1.1  | Drizzle schema: `tracks`, `products`, `prices`, `product_media`, `product_versions` |
+| 1.2  | First migration, run it against Docker Postgres                                     |
+| 1.3  | Seed script: 6 tracks, 19 workbooks, 2 plans, 3 test users                          |
+| 1.4  | Repository + service layers for the catalogue                                       |
+| 1.5  | Design-system components: Button, Card, Badge, PriceTag, ProductCard                |
+| 1.6  | `/shop` grid with filters, `/workbooks/[slug]` product page                         |
+| 1.7  | All 5 screen states (loading, empty, error, offline, success)                       |
+| 1.8  | Component + integration tests, Playwright first E2E                                 |
 
 ### Phase 2 — Accounts and access
 
@@ -92,6 +92,14 @@ Terraform + ECS, staging, launch checklist from blueprint §18.
 
 ## Status log
 
-| Date | Step | Note |
-| --- | --- | --- |
-| 2026-11-27 | 0.1 | Repo created, plan written |
+| Date       | Step    | Note                                                                                         |
+| ---------- | ------- | -------------------------------------------------------------------------------------------- |
+| 2026-11-27 | 0.1     | Repo created, plan written                                                                   |
+| 2026-12-03 | 0.2–0.3 | Next.js + TypeScript + Tailwind scaffold, design tokens, light/dark verified. Commit d7c551e |
+| 2026-12-04 | 0.4     | Biome 2.6.10, Husky pre-commit hook, lint-staged. Hook verified to reject a bad commit       |
+
+### Known deviations
+
+- `src/styles/globals.css` is excluded from Biome: its CSS parser cannot yet
+  read Tailwind 4 at-rules (`@theme`). Revisit when Biome supports them.
+- `AGENTS.md` is generated by `next dev` on every run and is gitignored.

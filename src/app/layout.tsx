@@ -56,7 +56,7 @@ export default function RootLayout({
         {/* Keyboard users land here first and can jump past the navigation. */}
         <a
           href="#main"
-          className="sr-only-isk focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-accent focus:px-4 focus:py-2 focus:text-fg-on-accent"
+          className="sr-only-isk focus:bg-accent focus:text-fg-on-accent focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-50 focus:rounded-md focus:px-4 focus:py-2"
         >
           Skip to content
         </a>

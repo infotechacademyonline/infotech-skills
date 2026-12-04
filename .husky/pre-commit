@@ -1,0 +1,21 @@
+# pre-commit
+# Git runs this before it will create a commit. A non-zero exit aborts
+# the commit. Keep it fast: anything slower than a few seconds here and
+# people start reaching for --no-verify, which defeats the point.
+#
+# Slow and whole-project checks (tests, build, security scans) belong in
+# CI, which cannot be bypassed.
+
+# Stop at the first failing command, so a lint-staged failure cannot be
+# masked by a later command succeeding.
+set -e
+
+echo "→ formatting and linting staged files"
+pnpm exec lint-staged
+
+# Type errors usually span files, so checking only the staged ones would
+# miss them: changing an exported type breaks its callers, not itself.
+echo "→ typechecking the project"
+pnpm exec tsc --noEmit
+
+echo "✓ pre-commit checks passed"

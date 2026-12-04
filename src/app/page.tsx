@@ -32,13 +32,13 @@ export default function HomePage() {
       className="mx-auto flex min-h-dvh max-w-3xl flex-col justify-center gap-10 px-4 py-16"
     >
       <header className="flex flex-col gap-3">
-        <p className="font-mono text-sm tracking-wide text-accent">
+        <p className="text-accent font-mono text-sm tracking-wide">
           Phase 0 · step 0.3
         </p>
         <h1 className="text-4xl font-semibold sm:text-5xl">
           Infotech&nbsp;Skills
         </h1>
-        <p className="max-w-prose text-lg text-fg-muted">
+        <p className="text-fg-muted max-w-prose text-lg">
           The foundation is in place. Nothing here is the real store yet — this
           page exists only to prove the plumbing works before we build on it.
         </p>
@@ -46,7 +46,7 @@ export default function HomePage() {
 
       <section
         aria-labelledby="tokens-heading"
-        className="rounded-lg border border-border-default bg-bg-raised p-6 shadow-sm"
+        className="border-border-default bg-bg-raised rounded-lg border p-6 shadow-sm"
       >
         <h2 id="tokens-heading" className="mb-4 text-xl font-semibold">
           Design tokens
@@ -61,7 +61,7 @@ export default function HomePage() {
             </li>
           ))}
         </ul>
-        <p className="mt-4 text-sm text-fg-subtle">
+        <p className="text-fg-subtle mt-4 text-sm">
           Switch your operating system between light and dark mode — every
           colour on this page follows, because components reference roles rather
           than hex codes.
@@ -70,7 +70,7 @@ export default function HomePage() {
 
       <section
         aria-labelledby="foundations-heading"
-        className="rounded-lg border border-border-default bg-bg-raised p-6 shadow-sm"
+        className="border-border-default bg-bg-raised rounded-lg border p-6 shadow-sm"
       >
         <h2 id="foundations-heading" className="mb-4 text-xl font-semibold">
           What is wired up
@@ -78,14 +78,14 @@ export default function HomePage() {
         <dl className="grid gap-3 sm:grid-cols-2">
           {FOUNDATIONS.map(([term, detail]) => (
             <div key={term} className="flex flex-col">
-              <dt className="text-sm font-medium text-fg-subtle">{term}</dt>
+              <dt className="text-fg-subtle text-sm font-medium">{term}</dt>
               <dd className="text-base">{detail}</dd>
             </div>
           ))}
         </dl>
       </section>
 
-      <footer className="text-sm text-fg-subtle">
+      <footer className="text-fg-subtle text-sm">
         Next: Biome and a pre-commit hook, then Docker Compose with Postgres.
       </footer>
     </main>
