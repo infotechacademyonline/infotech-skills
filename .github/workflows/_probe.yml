@@ -1,0 +1,9 @@
+# Temporary. Answers one question: can this repository run ANY workflow?
+# If this starts and CI does not, the fault is in ci.yml. Delete after.
+name: Probe
+on: push
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok
