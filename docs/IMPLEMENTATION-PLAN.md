@@ -92,18 +92,39 @@ Terraform + ECS, staging, launch checklist from blueprint §18.
 
 ## Status log
 
-| Date       | Step    | Note                                                                                                                                               |
-| ---------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2026-11-27 | 0.1     | Repo created, plan written                                                                                                                         |
-| 2026-12-03 | 0.2–0.3 | Next.js + TypeScript + Tailwind scaffold, design tokens, light/dark verified. Commit d7c551e                                                       |
-| 2026-12-04 | 0.4     | Biome 2.6.10, Husky pre-commit hook, lint-staged. Hook verified to reject a bad commit                                                             |
-| 2026-12-04 | 0.5     | Vitest 5.1.2, src/lib/money.ts with 40 tests and 100% line coverage. Pre-push hook added                                                           |
-| 2026-12-04 | 0.6     | Docker Compose: Postgres 17.8, Valkey 9.0, Mailpit 1.28. All verified, volume persistence tested                                                   |
-| 2026-12-04 | 0.7     | Zod 4.6.7 env validation, server/client split, live-key guard, /api/health. 66 tests                                                               |
-| 2026-12-04 | 0.8     | GitHub Actions CI: 4 jobs, Postgres/Valkey service containers, gitleaks. Fixed a build-breaking env bug it exposed. 68 tests. **Phase 0 complete** |
+| Date       | Step    | Note                                                                                                                                                                     |
+| ---------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 2026-11-27 | 0.1     | Repo created, plan written                                                                                                                                               |
+| 2026-12-03 | 0.2–0.3 | Next.js + TypeScript + Tailwind scaffold, design tokens, light/dark verified. Commit d7c551e                                                                             |
+| 2026-12-04 | 0.4     | Biome 2.6.10, Husky pre-commit hook, lint-staged. Hook verified to reject a bad commit                                                                                   |
+| 2026-12-04 | 0.5     | Vitest 5.1.2, src/lib/money.ts with 40 tests and 100% line coverage. Pre-push hook added                                                                                 |
+| 2026-12-04 | 0.6     | Docker Compose: Postgres 17.8, Valkey 9.0, Mailpit 1.28. All verified, volume persistence tested                                                                         |
+| 2026-12-04 | 0.7     | Zod 4.6.7 env validation, server/client split, live-key guard, /api/health. 66 tests                                                                                     |
+| 2026-12-04 | 0.8     | GitHub Actions CI: 4 jobs, Postgres/Valkey service containers, gitleaks. Fixed a build-breaking env bug it exposed. 68 tests. **Phase 0 complete**                       |
+| 2026-12-04 | 1.1–1.2 | Drizzle 0.45.4 schema: tracks, products, product_tracks, product_versions, product_media, prices. First migration applied to Docker Postgres and verified with 12 checks |
 
 ### Known deviations
 
+- `prices.product_id` is NOT NULL for now. Blueprint section 10 also hangs
+  prices off membership plans; when `plans` arrives in phase 3 this relaxes to
+  nullable with a check that exactly one of product_id / plan_id is set.
+- `uuidv7()` and `set_updated_at()` are hand-written in migration 0000.
+  Drizzle Kit models tables, columns, indexes and constraints — not functions
+  or triggers — so these live in SQL and are not in its snapshot. Postgres 18
+  ships a built-in `uuidv7()`; on upgrade ours can be dropped without
+  touching a table.
+- `updated_at` is set from `now()`, the transaction timestamp, so rows changed
+  in one transaction share a value. A verification that asserted
+  `updated_at > created_at` inside a single transaction therefore failed
+  wrongly; the trigger was proved in autocommit mode instead.
+- Docker Desktop would not start (every `docker` call failed, WSL distro
+  Stopped). Cause was a stale `sailor-ingest.sock` in
+  `%LOCALAPPDATA%\Docker
+un` left by a crash on 25 Nov that Docker could
+  not rename aside; the socket files could not be deleted either. Fix was to
+  rename the whole `run` directory, which Docker recreates. The error dialog
+  offers "Reset to factory defaults" — that would have destroyed the db-data
+  volume and was not used; both volumes survived.
 - `src/styles/globals.css` is excluded from Biome: its CSS parser cannot yet
   read Tailwind 4 at-rules (`@theme`). Revisit when Biome supports them.
 - `AGENTS.md` is generated by `next dev` on every run and is gitignored.

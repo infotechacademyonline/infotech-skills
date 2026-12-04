@@ -24,11 +24,17 @@
     "services:reset": "docker compose down -v && docker compose up -d --wait",
     "services:logs": "docker compose logs -f",
     "services:psql": "docker compose exec db psql -U isk -d isk_dev",
-    "prepare": "husky"
+    "prepare": "husky",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
+    "db:studio": "drizzle-kit studio",
+    "db:check": "drizzle-kit check"
   },
   "dependencies": {
     "@t3-oss/env-nextjs": "0.13.11",
+    "drizzle-orm": "0.45.4",
     "next": "16.4.6",
+    "postgres": "4.2.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "zod": "4.6.7"
@@ -40,6 +46,7 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitest/coverage-v8": "5.1.2",
+    "drizzle-kit": "0.31.11",
     "husky": "9.1.7",
     "lint-staged": "17.6.3",
     "tailwindcss": "4.3.5",
