@@ -116,6 +116,24 @@ jobs:
           pg_isready -h 127.0.0.1 -p 5432 -U isk -d isk_test
           echo "postgres ok"
 
+      # The service container starts as an empty database — a fresh
+      # `postgres:17.8-alpine` with no tables at all. The integration tests
+      # talk to real SQL, so without this step they fail with "relation
+      # products does not exist".
+      #
+      # This also tests the migrations themselves on every push: they run
+      # against an empty database here, which is the one scenario a
+      # developer's machine never reproduces, because their database already
+      # has every table. A migration that only works on an existing database
+      # fails here instead of during a production deploy.
+      - name: Apply migrations
+        run: pnpm db:migrate
+
+      # Deliberately NOT seeded. The tests create the fixtures they assert
+      # on, so seeding would only add rows they already ignore — and a test
+      # that needs the seed to pass is a test that breaks when the seed's
+      # content changes.
+
       - name: Unit and integration tests
         run: pnpm test:coverage
 

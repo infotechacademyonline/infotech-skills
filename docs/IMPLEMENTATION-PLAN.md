@@ -103,6 +103,7 @@ Terraform + ECS, staging, launch checklist from blueprint §18.
 | 2026-12-04 | 0.8     | GitHub Actions CI: 4 jobs, Postgres/Valkey service containers, gitleaks. Fixed a build-breaking env bug it exposed. 68 tests. **Phase 0 complete**                       |
 | 2026-12-04 | 1.1–1.2 | Drizzle 0.45.4 schema: tracks, products, product_tracks, product_versions, product_media, prices. First migration applied to Docker Postgres and verified with 12 checks |
 | 2026-12-04 | 1.3     | Seed script: 6 tracks, 19 workbooks, 19 track links, 18 prices. Idempotent across 3 runs. Totals cross-checked against blueprint section 4 ($427.00)                     |
+| 2026-12-04 | 1.4     | Catalog repository + service + public index. 29 tests (9 unit, 20 integration against real Postgres). 97 tests overall. CI test job now runs migrations first            |
 
 ### Known deviations
 
@@ -136,8 +137,7 @@ Terraform + ECS, staging, launch checklist from blueprint §18.
   wrongly; the trigger was proved in autocommit mode instead.
 - Docker Desktop would not start (every `docker` call failed, WSL distro
   Stopped). Cause was a stale `sailor-ingest.sock` in
-  `%LOCALAPPDATA%\Docker
-un` left by a crash on 25 Nov that Docker could
+  `%LOCALAPPDATA%/Docker/run` left by a crash on 25 Nov that Docker could
   not rename aside; the socket files could not be deleted either. Fix was to
   rename the whole `run` directory, which Docker recreates. The error dialog
   offers "Reset to factory defaults" — that would have destroyed the db-data
@@ -166,5 +166,17 @@ un` left by a crash on 25 Nov that Docker could
   Docker was down at the time). Its config was validated by parsing it and
   by testing the custom regex against real and fake Stripe keys, which is
   weaker evidence than running the tool. Confirm on the first CI run.
-- The `test` job starts Postgres and Valkey but nothing connects to them
-  yet beyond a `pg_isready` check. They are there for step 1.2 onward.
+- The catalog integration tests need a real database. They read
+  `DATABASE_URL` (from `.env.local` locally, from the job env in CI) and if
+  it is absent they do not quietly skip — a guarded test fails with an
+  explanation, because an integration suite that silently stops running is
+  worse than one that is missing.
+- The CI `test` job now runs `pnpm db:migrate` before the tests, since its
+  service container starts with no tables. That incidentally tests the
+  migrations against an empty database on every push, which no developer's
+  machine reproduces. It is deliberately NOT seeded: the tests create their
+  own fixtures, and a test that depends on seed content breaks whenever the
+  catalogue copy changes.
+- Integration-test fixtures are prefixed `zz-test-` under their own track,
+  and every assertion is scoped to that track, so the 19 seeded workbooks
+  can be present or absent without changing an expected number.

@@ -1,8 +1,8 @@
 /**
- * catalogue.ts
+ * catalog.ts
  * What we sell and how shoppers browse it: tracks, products, and the
  * many-to-many link between them.
- * Called by: src/db/schema/index.ts, and the catalogue repository layer.
+ * Called by: src/db/schema/index.ts, and the catalog repository layer.
  *
  * Blueprint sections 4 and 10. The shape here answers the questions the shop
  * actually asks — "which published workbooks are in Cybersecurity, at

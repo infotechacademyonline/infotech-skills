@@ -20,7 +20,7 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
 import { fkId, primaryId, timestamps } from './_columns';
-import { products } from './catalogue';
+import { products } from './catalog';
 
 /**
  * one_time for a workbook you buy and keep; month and year for memberships.

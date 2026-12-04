@@ -22,7 +22,7 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
 import { fkId, primaryId, timestamps } from './_columns';
-import { products } from './catalogue';
+import { products } from './catalog';
 
 /**
  * One release of a product's file. Versions exist because workbooks get
