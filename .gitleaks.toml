@@ -1,0 +1,43 @@
+# gitleaks configuration
+#
+# gitleaks greps every commit in history for things that look like
+# credentials: AWS keys, private keys, Stripe keys, database URLs with
+# passwords in them. It runs in CI so that a secret pushed by accident is
+# caught in minutes rather than found by someone else in a year.
+#
+# Why history and not just the latest commit: git never forgets. Deleting a
+# secret in a later commit leaves it in the old one, and anyone who cloned
+# the repo still has it. A leaked key must be ROTATED at the provider, not
+# merely deleted from the code.
+
+title = 'Infotech Skills'
+
+# Start from gitleaks' own rule set — roughly 150 provider patterns we are
+# not going to write ourselves — and add to it below.
+[extend]
+useDefault = true
+
+# Our own rule. The default set already catches Stripe keys, but a LIVE key
+# is a different class of problem from a test one: it moves real money. This
+# gives that case its own named finding so nobody skims past it.
+#
+# Real Stripe keys are around 100 characters. Requiring 20+ means the short
+# placeholders in our tests ('sk_live_abc') are not flagged — they cannot
+# charge anything, and a scanner that cries wolf gets ignored.
+[[rules]]
+id = 'stripe-live-secret-key'
+description = 'Stripe LIVE secret key'
+regex = '''(sk|rk)_live_[0-9a-zA-Z]{20,}'''
+keywords = ['sk_live_', 'rk_live_']
+
+[allowlist]
+description = 'Known-safe files and local-only credentials'
+
+# .env.example documents variable names with empty or obviously fake
+# values. docker-compose.yml holds the local Postgres password, which is
+# deliberately public: it only unlocks a database on your own laptop.
+#
+# Allowlisting is a loaded gun. Every path added here is a path where a real
+# secret can hide forever. Add a file only when you have read it and know
+# why it is safe, never to make a red build go green.
+paths = ['''^\.env\.example$''', '''^docker-compose\.yml$''', '''^pnpm-lock\.yaml$''']

@@ -89,3 +89,45 @@ describe('application startup', () => {
     expect(result.booted).toBe(true);
   });
 });
+
+/*
+ * These two cases exist because of a real failure.
+ *
+ * `next build` runs with NODE_ENV=production and loads every route module,
+ * which imports env.ts. SKIP_ENV_VALIDATION skipped the schema parse but
+ * not the cross-variable invariants, so the build died on
+ * "Refusing to start in production without: BETTER_AUTH_SECRET,
+ * STRIPE_SECRET_KEY" — a rule about running a server, applied to compiling
+ * one.
+ *
+ * The old skip test above hid it: it removed DATABASE_URL, which the parse
+ * catches, so it never reached the invariants at all. A test can pass for
+ * the wrong reason and leave the gap it was meant to close.
+ */
+describe('building is not booting', () => {
+  /** What `next build` and `docker build` actually look like. */
+  const PRODUCTION_BUILD = {
+    NODE_ENV: 'production',
+    SKIP_ENV_VALIDATION: 'true',
+    NEXT_PUBLIC_SITE_URL: 'https://infotechskills.com',
+  };
+
+  it('compiles for production without any server secrets', async () => {
+    const result = await bootWith(PRODUCTION_BUILD);
+    expect(result.booted).toBe(true);
+  });
+
+  /*
+   * The other half of the claim. Skipping must be something the build opts
+   * into, never the default — otherwise the guard is gone everywhere.
+   */
+  it('still refuses to RUN in production without them', async () => {
+    const result = await bootWith({
+      ...PRODUCTION_BUILD,
+      SKIP_ENV_VALIDATION: '',
+      DATABASE_URL: 'postgresql://isk:pw@db.internal:5432/isk',
+    });
+    expect(result.booted).toBe(false);
+    expect(result.message).toMatch(/BETTER_AUTH_SECRET, STRIPE_SECRET_KEY/);
+  });
+});

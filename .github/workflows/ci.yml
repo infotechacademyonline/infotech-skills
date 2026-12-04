@@ -1,0 +1,173 @@
+# CI
+# Runs on every push to main and every pull request. This is the gate that
+# cannot be bypassed: `git commit --no-verify` skips the local hooks, but
+# nothing skips this. Blueprint sections 16 and 20.2.
+#
+# Jobs run in parallel. Each one answers a different question:
+#   quality  does the code meet our standards?
+#   test     does it behave correctly, against real Postgres and Valkey?
+#   build    does it actually compile into something deployable?
+#   secrets  did anyone commit a credential?
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# A second push to the same branch cancels the first run. Without this,
+# pushing three times queues three full runs and you wait for all of them.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Least privilege: this workflow only reads the repository. A compromised
+# dependency in a build step then cannot push code or open releases.
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "24"
+
+jobs:
+  quality:
+    name: Lint and types
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          # Caches the pnpm store between runs, keyed on the lockfile.
+          cache: pnpm
+
+      # --frozen-lockfile fails if package.json and the lockfile disagree,
+      # so CI can never quietly install a different version than you did.
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint and format check
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    # Service containers: the same images as docker-compose.yml, started by
+    # the runner and torn down afterwards. Integration tests in phase 1 will
+    # use these; the smoke step below proves they are reachable now.
+    services:
+      postgres:
+        image: postgres:17.8-alpine
+        env:
+          POSTGRES_USER: isk
+          POSTGRES_PASSWORD: isk_ci
+          POSTGRES_DB: isk_test
+        ports:
+          - 5432:5432
+        # Without a health check the job races the database and fails
+        # intermittently, which is the worst kind of CI failure.
+        options: >-
+          --health-cmd "pg_isready -U isk -d isk_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+      valkey:
+        image: valkey/valkey:9.0-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://isk:isk_ci@127.0.0.1:5432/isk_test
+      REDIS_URL: redis://127.0.0.1:6379
+      SMTP_HOST: 127.0.0.1
+      SMTP_PORT: "1025"
+      EMAIL_FROM: "Infotech Skills <no-reply@infotechskills.test>"
+      NEXT_PUBLIC_SITE_URL: http://localhost:3000
+
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check the services are reachable
+        run: |
+          pg_isready -h 127.0.0.1 -p 5432 -U isk -d isk_test
+          echo "postgres ok"
+
+      - name: Unit and integration tests
+        run: pnpm test:coverage
+
+      # Keeps the HTML report from a failed run, so you can read it without
+      # reproducing the failure locally.
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: coverage
+          path: coverage/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  build:
+    name: Production build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # NEXT_PUBLIC_ values are baked into the bundle at build time, so they
+      # must be present here. Server-only variables are read at runtime and
+      # are deliberately absent, which is what SKIP_ENV_VALIDATION allows.
+      - name: Build
+        run: pnpm build
+        env:
+          SKIP_ENV_VALIDATION: "true"
+          NEXT_PUBLIC_SITE_URL: https://infotechskills.com
+
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # Scan the whole history, not just this commit. A secret added
+          # three commits ago is still on GitHub and still needs rotating.
+          fetch-depth: 0
+
+      - name: Scan for committed credentials
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Free for personal accounts and public repositories. An
+          # organisation-owned private repo needs GITLEAKS_LICENSE.

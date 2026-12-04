@@ -11,6 +11,27 @@
 import { createEnv } from '@t3-oss/env-nextjs';
 import { assertEnvInvariants, clientSchema, serverSchema } from './env.schema';
 
+/*
+ * Compiling the application is not running it.
+ *
+ * `next build` type checks and bundles the code. To do that it loads every
+ * route module, which imports this file — but it never serves a request, so
+ * it has no business demanding a database password or a Stripe key. The
+ * alternative is giving the build real production secrets, which would mean
+ * every CI run and every Docker image build holds credentials it does not
+ * need. That is how secrets leak.
+ *
+ * So the build opts out, and the container opts in: nothing sets this
+ * variable when the server actually starts, so a real boot with a broken
+ * environment still fails immediately and loudly.
+ *
+ * One constant, used by both the schema parse and the invariants below. When
+ * these were two separate expressions, the parse was skipped during the
+ * build and the invariants were not, so `next build` died on a rule meant
+ * for a running production server.
+ */
+const skipValidation = process.env.SKIP_ENV_VALIDATION === 'true';
+
 export const env = createEnv({
   server: serverSchema,
   client: clientSchema,
@@ -51,7 +72,7 @@ export const env = createEnv({
    * real environment. Validation still runs in CI's test job, where the
    * workflow provides the variables.
    */
-  skipValidation: process.env.SKIP_ENV_VALIDATION === 'true',
+  skipValidation,
 
   onValidationError: (issues) => {
     console.error('Invalid environment variables:');
@@ -63,5 +84,8 @@ export const env = createEnv({
 });
 
 // Rules that need more than one variable at a time, such as "a live Stripe
-// key is only allowed when NODE_ENV really is production".
-assertEnvInvariants(env);
+// key is only allowed when NODE_ENV really is production". Skipped alongside
+// the parse above, for the reason given there.
+if (!skipValidation) {
+  assertEnvInvariants(env);
+}
