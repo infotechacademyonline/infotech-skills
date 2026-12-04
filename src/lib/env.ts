@@ -1,0 +1,67 @@
+/**
+ * env.ts
+ * The validated environment, as one typed object. Import `env` from here;
+ * never read process.env anywhere else in the application.
+ * Called by: database client, Stripe adapter, email sender, auth config.
+ *
+ * Importing this module validates the environment immediately, so a missing
+ * or malformed variable stops the process at startup with a clear list of
+ * what is wrong. The rules themselves live in env.schema.ts.
+ */
+import { createEnv } from '@t3-oss/env-nextjs';
+import { assertEnvInvariants, clientSchema, serverSchema } from './env.schema';
+
+export const env = createEnv({
+  server: serverSchema,
+  client: clientSchema,
+
+  /*
+   * Next.js replaces NEXT_PUBLIC_ variables by scanning the source for the
+   * literal text `process.env.NEXT_PUBLIC_X`, so this mapping has to be
+   * written out in full. A loop would compile and then be empty in the
+   * browser bundle.
+   */
+  runtimeEnv: {
+    NODE_ENV: process.env.NODE_ENV,
+    DATABASE_URL: process.env.DATABASE_URL,
+    REDIS_URL: process.env.REDIS_URL,
+    SMTP_HOST: process.env.SMTP_HOST,
+    SMTP_PORT: process.env.SMTP_PORT,
+    EMAIL_FROM: process.env.EMAIL_FROM,
+    BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET,
+    BETTER_AUTH_URL: process.env.BETTER_AUTH_URL,
+    STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY,
+    STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET,
+    S3_BUCKET: process.env.S3_BUCKET,
+    S3_REGION: process.env.S3_REGION,
+    S3_ACCESS_KEY_ID: process.env.S3_ACCESS_KEY_ID,
+    S3_SECRET_ACCESS_KEY: process.env.S3_SECRET_ACCESS_KEY,
+    S3_ENDPOINT: process.env.S3_ENDPOINT,
+    NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL,
+    NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY:
+      process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY,
+  },
+
+  // Treat "" as missing. Otherwise an empty line in .env quietly satisfies
+  // a required string check.
+  emptyStringAsUndefined: true,
+
+  /*
+   * Linting, type checking and the Docker image build all run without a
+   * real environment. Validation still runs in CI's test job, where the
+   * workflow provides the variables.
+   */
+  skipValidation: process.env.SKIP_ENV_VALIDATION === 'true',
+
+  onValidationError: (issues) => {
+    console.error('Invalid environment variables:');
+    for (const issue of issues) {
+      console.error(`  ${issue.path?.join('.') ?? '(root)'}: ${issue.message}`);
+    }
+    throw new Error('Invalid environment variables. See the list above.');
+  },
+});
+
+// Rules that need more than one variable at a time, such as "a live Stripe
+// key is only allowed when NODE_ENV really is production".
+assertEnvInvariants(env);

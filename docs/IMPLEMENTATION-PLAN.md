@@ -99,6 +99,7 @@ Terraform + ECS, staging, launch checklist from blueprint §18.
 | 2026-12-04 | 0.4     | Biome 2.6.10, Husky pre-commit hook, lint-staged. Hook verified to reject a bad commit           |
 | 2026-12-04 | 0.5     | Vitest 5.1.2, src/lib/money.ts with 40 tests and 100% line coverage. Pre-push hook added         |
 | 2026-12-04 | 0.6     | Docker Compose: Postgres 17.8, Valkey 9.0, Mailpit 1.28. All verified, volume persistence tested |
+| 2026-12-04 | 0.7     | Zod 4.6.7 env validation, server/client split, live-key guard, /api/health. 66 tests             |
 
 ### Known deviations
 

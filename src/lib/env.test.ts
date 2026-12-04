@@ -1,0 +1,176 @@
+/**
+ * env.test.ts
+ * Tests the environment schemas and cross-variable invariants.
+ *
+ * Imports env.schema.ts, never env.ts. env.ts validates the real
+ * process.env the moment it is imported, so a test importing it would
+ * check the machine it happens to run on instead of the case under test.
+ */
+import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import { assertEnvInvariants, clientSchema, serverSchema } from './env.schema';
+
+const server = z.object(serverSchema);
+const client = z.object(clientSchema);
+
+/** The smallest server environment that should be accepted. */
+const validServer = {
+  NODE_ENV: 'development',
+  DATABASE_URL: 'postgresql://isk:isk_local_dev@127.0.0.1:5432/isk_dev',
+  REDIS_URL: 'redis://127.0.0.1:6379',
+  SMTP_HOST: '127.0.0.1',
+  SMTP_PORT: '1025',
+  EMAIL_FROM: 'Infotech Skills <no-reply@infotechskills.test>',
+};
+
+describe('server schema', () => {
+  it('accepts the local development environment', () => {
+    expect(() => server.parse(validServer)).not.toThrow();
+  });
+
+  it('turns SMTP_PORT into a real number, not the string it arrives as', () => {
+    const parsed = server.parse(validServer);
+    expect(parsed.SMTP_PORT).toBe(1025);
+    expect(typeof parsed.SMTP_PORT).toBe('number');
+  });
+
+  it('defaults NODE_ENV and S3_REGION so callers never see undefined', () => {
+    const { NODE_ENV, ...withoutNodeEnv } = validServer;
+    const parsed = server.parse(withoutNodeEnv);
+    expect(parsed.NODE_ENV).toBe('development');
+    expect(parsed.S3_REGION).toBe('us-east-1');
+  });
+
+  it('rejects a missing database url', () => {
+    const { DATABASE_URL, ...withoutDb } = validServer;
+    expect(() => server.parse(withoutDb)).toThrow();
+  });
+
+  it('rejects a database url for the wrong engine', () => {
+    expect(() =>
+      server.parse({ ...validServer, DATABASE_URL: 'mysql://localhost/isk' }),
+    ).toThrow(/PostgreSQL/);
+  });
+
+  it('rejects a port that is not a positive whole number', () => {
+    expect(() => server.parse({ ...validServer, SMTP_PORT: 'abc' })).toThrow();
+    expect(() => server.parse({ ...validServer, SMTP_PORT: '-1' })).toThrow();
+    expect(() => server.parse({ ...validServer, SMTP_PORT: '25.5' })).toThrow();
+  });
+
+  it('rejects an auth secret too short to be worth having', () => {
+    expect(() =>
+      server.parse({ ...validServer, BETTER_AUTH_SECRET: 'short' }),
+    ).toThrow(/at least 32/);
+  });
+
+  it('rejects Stripe keys that are not Stripe keys', () => {
+    expect(() =>
+      server.parse({ ...validServer, STRIPE_SECRET_KEY: 'hunter2' }),
+    ).toThrow();
+    expect(() =>
+      server.parse({ ...validServer, STRIPE_WEBHOOK_SECRET: 'nope' }),
+    ).toThrow();
+  });
+
+  it('accepts a valid test-mode Stripe key', () => {
+    const parsed = server.parse({
+      ...validServer,
+      STRIPE_SECRET_KEY: 'sk_test_abc123',
+    });
+    expect(parsed.STRIPE_SECRET_KEY).toBe('sk_test_abc123');
+  });
+
+  it('rejects an unknown NODE_ENV such as "staging"', () => {
+    expect(() =>
+      server.parse({ ...validServer, NODE_ENV: 'staging' }),
+    ).toThrow();
+  });
+});
+
+describe('client schema', () => {
+  it('requires a valid site url', () => {
+    expect(() =>
+      client.parse({ NEXT_PUBLIC_SITE_URL: 'http://localhost:3000' }),
+    ).not.toThrow();
+    expect(() => client.parse({ NEXT_PUBLIC_SITE_URL: 'localhost' })).toThrow();
+    expect(() => client.parse({})).toThrow();
+  });
+
+  it('only accepts a publishable key, never a secret one', () => {
+    expect(() =>
+      client.parse({
+        NEXT_PUBLIC_SITE_URL: 'http://localhost:3000',
+        NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: 'sk_test_abc',
+      }),
+    ).toThrow();
+  });
+});
+
+describe('assertEnvInvariants', () => {
+  const base = {
+    NODE_ENV: 'development',
+    DATABASE_URL: 'postgresql://isk@127.0.0.1:5432/isk_dev',
+  };
+
+  it('allows a normal development environment', () => {
+    expect(() => assertEnvInvariants(base)).not.toThrow();
+  });
+
+  it('allows a test-mode Stripe key in development', () => {
+    expect(() =>
+      assertEnvInvariants({ ...base, STRIPE_SECRET_KEY: 'sk_test_abc' }),
+    ).not.toThrow();
+  });
+
+  /*
+   * The reason this module exists. A live key outside production means real
+   * money moving on a developer's laptop.
+   */
+  it('refuses to start with a LIVE Stripe key outside production', () => {
+    expect(() =>
+      assertEnvInvariants({ ...base, STRIPE_SECRET_KEY: 'sk_live_abc' }),
+    ).toThrow(/LIVE key/);
+  });
+
+  it('refuses a live key in the test environment too', () => {
+    expect(() =>
+      assertEnvInvariants({
+        ...base,
+        NODE_ENV: 'test',
+        STRIPE_SECRET_KEY: 'sk_live_abc',
+      }),
+    ).toThrow(/LIVE key/);
+  });
+
+  it('allows a live key when NODE_ENV really is production', () => {
+    expect(() =>
+      assertEnvInvariants({
+        NODE_ENV: 'production',
+        DATABASE_URL: 'postgresql://isk@db.internal:5432/isk',
+        STRIPE_SECRET_KEY: 'sk_live_abc',
+        BETTER_AUTH_SECRET: 'a'.repeat(32),
+      }),
+    ).not.toThrow();
+  });
+
+  it('refuses production without the secrets it cannot work without', () => {
+    expect(() =>
+      assertEnvInvariants({
+        NODE_ENV: 'production',
+        DATABASE_URL: 'postgresql://isk@db.internal:5432/isk',
+      }),
+    ).toThrow(/BETTER_AUTH_SECRET, STRIPE_SECRET_KEY/);
+  });
+
+  it('refuses a production build pointed at a local database', () => {
+    expect(() =>
+      assertEnvInvariants({
+        NODE_ENV: 'production',
+        DATABASE_URL: 'postgresql://isk@127.0.0.1:5432/isk_dev',
+        STRIPE_SECRET_KEY: 'sk_live_abc',
+        BETTER_AUTH_SECRET: 'a'.repeat(32),
+      }),
+    ).toThrow(/points at localhost/);
+  });
+});
