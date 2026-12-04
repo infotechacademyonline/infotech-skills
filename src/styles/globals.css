@@ -1,25 +1,99 @@
 /**
  * globals.css
- * The only stylesheet loaded globally. It does three things:
- *   1. imports Tailwind,
- *   2. registers our tokens as Tailwind theme values,
- *   3. sets a small number of base rules for the whole document.
+ * The only stylesheet loaded globally. It does four things:
+ *   1. imports Tailwind, shadcn's base layer and our tokens,
+ *   2. bridges shadcn's token names onto ours, so its components are
+ *      branded without editing a single component,
+ *   3. registers everything as Tailwind theme values,
+ *   4. sets the handful of base rules the whole document needs.
  * Loaded by: src/app/layout.tsx
  *
- * NOTE: this file is excluded from Biome in biome.json. Biome 2.6's CSS
- * parser does not yet understand Tailwind 4 at-rules (@theme, @utility),
- * so it cannot parse it. tokens.css is plain CSS and stays checked.
- * TODO(abdulmatin, 2026-12-04): re-include once Biome supports @theme.
+ * NOTE: excluded from Biome in biome.json - Biome 2.6's CSS parser does not
+ * yet understand Tailwind 4 at-rules (@theme, @utility, @custom-variant).
+ * tokens.css is plain CSS and stays checked.
+ * TODO(abdulmatin, 2026-12-04): re-include once Biome supports them.
  */
 
 @import 'tailwindcss';
+@import 'shadcn/tailwind.css';
+@import 'tw-animate-css';
+/* Ours LAST, so our values win any collision with the base layer. */
 @import '../styles/tokens.css';
 
 /*
- * Tailwind 4 is configured in CSS, not in a JS config file.
- * @theme maps our CSS variables onto Tailwind's naming, so writing
- * `bg-bg`, `text-fg-muted`, `border-border` or `rounded-md` in a component
- * resolves to our tokens. One definition, two ways to reach it.
+ * shadcn ships components that write `dark:` classes, and its default
+ * variant keys off a `.dark` class. We do not have one: our colours come
+ * from light-dark() keyed on `color-scheme`, so there is no class to look
+ * for. This teaches the variant both of our cases - an explicit
+ * data-theme, and the system preference when the user has not chosen - so
+ * a borrowed component behaves correctly either way.
+ */
+@custom-variant dark {
+  &:where([data-theme='dark'], [data-theme='dark'] *) {
+    @slot;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme='light']), :root:not([data-theme='light']) *) {
+      @slot;
+    }
+  }
+}
+
+/* ======================================================================
+   The bridge: shadcn's semantic names, pointed at our tokens.
+   ======================================================================
+   shadcn components are written against --background, --primary, --border
+   and friends. Rather than fork every component to use our names, we
+   define its names from ours. One consequence worth noticing: light-dark()
+   is already inside these values, so shadcn's components get our dark mode
+   for free and never need a `dark:` class of their own.
+*/
+:root {
+  --background: var(--isk-bg);
+  --foreground: var(--isk-fg);
+
+  --card: var(--isk-bg-raised);
+  --card-foreground: var(--isk-fg);
+  --popover: var(--isk-bg-raised);
+  --popover-foreground: var(--isk-fg);
+
+  --primary: var(--isk-accent);
+  --primary-foreground: var(--isk-fg-on-accent);
+
+  --secondary: var(--isk-bg-sunken);
+  --secondary-foreground: var(--isk-fg);
+
+  --muted: var(--isk-bg-sunken);
+  --muted-foreground: var(--isk-fg-muted);
+
+  --accent: var(--isk-accent-subtle);
+  --accent-foreground: var(--isk-accent);
+
+  --destructive: var(--isk-danger);
+  --destructive-foreground: #ffffff;
+
+  --border: var(--isk-border);
+  --input: var(--isk-border);
+  --ring: var(--isk-ring);
+
+  --radius: var(--isk-radius-md);
+
+  /* Charts, for the admin dashboards in phase 5. Brand first, then the
+     warm accent, then track colours - so a chart cannot drift into
+     colours the rest of the site never uses. */
+  --chart-1: var(--isk-accent);
+  --chart-2: var(--isk-warm);
+  --chart-3: var(--isk-track-data);
+  --chart-4: var(--isk-track-networking);
+  --chart-5: var(--isk-track-career);
+}
+
+/*
+ * @theme maps CSS variables onto Tailwind's naming, so `bg-bg`,
+ * `text-fg-muted` or `shadow-md` in a component resolve to our tokens.
+ * `inline` means Tailwind emits var() references rather than copying the
+ * values, which is what lets light-dark() keep working at runtime.
  */
 @theme inline {
   --color-bg: var(--isk-bg);
@@ -31,38 +105,59 @@
   --color-fg-subtle: var(--isk-fg-subtle);
   --color-fg-on-accent: var(--isk-fg-on-accent);
 
+  /* Fixed-surface colours, for the navy hero and footer. */
+  --color-on-navy: var(--isk-on-navy);
+  --color-on-navy-muted: var(--isk-on-navy-muted);
+  --color-on-navy-subtle: var(--isk-on-navy-subtle);
+
   --color-border-default: var(--isk-border);
   --color-border-strong: var(--isk-border-strong);
 
   --color-accent: var(--isk-accent);
   --color-accent-hover: var(--isk-accent-hover);
   --color-accent-subtle: var(--isk-accent-subtle);
-  --color-member: var(--isk-member);
 
+  --color-warm: var(--isk-warm);
+  --color-warm-subtle: var(--isk-warm-subtle);
+  --color-fg-on-warm: var(--isk-fg-on-warm);
+
+  --color-member: var(--isk-member);
   --color-success: var(--isk-success);
   --color-warning: var(--isk-warning);
   --color-danger: var(--isk-danger);
 
-  --color-navy-950: var(--isk-navy-950);
+  --color-navy-900: var(--isk-navy-900);
   --color-navy-800: var(--isk-navy-800);
   --color-navy-700: var(--isk-navy-700);
-  --color-sky-300: var(--isk-sky-300);
+  --color-cobalt-300: var(--isk-cobalt-300);
+  --color-cobalt-400: var(--isk-cobalt-400);
 
   --radius-sm: var(--isk-radius-sm);
   --radius-md: var(--isk-radius-md);
   --radius-lg: var(--isk-radius-lg);
+  --radius-xl: var(--isk-radius-xl);
 
   --shadow-sm: var(--isk-shadow-sm);
   --shadow-md: var(--isk-shadow-md);
   --shadow-lg: var(--isk-shadow-lg);
+  --shadow-accent: var(--isk-shadow-accent);
 
+  --font-display: var(--isk-font-display);
   --font-sans: var(--isk-font-sans);
   --font-mono: var(--isk-font-mono);
+
+  --text-display: var(--isk-text-display);
+  --text-h1: var(--isk-text-h1);
+  --text-h2: var(--isk-text-h2);
+  --text-h3: var(--isk-text-h3);
+  --text-lead: var(--isk-text-lead);
+
+  --tracking-display: var(--isk-tracking-display);
+  --tracking-tightest: var(--isk-tracking-tight);
+  --tracking-eyebrow: var(--isk-tracking-wide);
 }
 
 @layer base {
-  /* border-box means padding and border count inside an element's width.
-     Without it, every layout calculation becomes guesswork. */
   *,
   *::before,
   *::after {
@@ -70,7 +165,6 @@
   }
 
   html {
-    /* Smooth in-page jumps, but never for people who asked for less motion. */
     scroll-behavior: smooth;
     -webkit-text-size-adjust: 100%;
   }
@@ -81,29 +175,40 @@
     color: var(--isk-fg);
     font-family: var(--isk-font-sans);
     font-size: 1rem;
-    line-height: 1.6; /* blueprint section 3: body 1.6 line height */
+    line-height: 1.6;
     -webkit-font-smoothing: antialiased;
   }
 
-  /* Headlines tight, per blueprint section 3. */
+  /*
+   * Headings use the display face and tighten as they grow. Setting this
+   * once here means no component has to remember the font and tracking -
+   * and a heading that forgets them looks instantly wrong.
+   */
   h1,
   h2,
-  h3 {
-    letter-spacing: -0.02em;
-    line-height: 1.15;
+  h3,
+  h4 {
+    font-family: var(--isk-font-display);
+    font-weight: 700;
+    letter-spacing: var(--isk-tracking-tight);
+    line-height: 1.1;
     margin: 0;
+    /* Stops a two-line headline breaking after one short word. */
+    text-wrap: balance;
   }
 
-  /* Accessibility, WCAG 2.2 AA: the focus ring is always visible for keyboard
-     users and must never be deleted. :focus-visible means mouse users do not
-     see it on click, keyboard users always do. */
+  /* Paragraphs avoid a single orphaned word on the last line. */
+  p {
+    text-wrap: pretty;
+  }
+
+  /* WCAG 2.2: the focus ring is always visible and never removed. */
   :focus-visible {
     outline: 2px solid var(--isk-ring);
     outline-offset: 2px;
     border-radius: var(--isk-radius-sm);
   }
 
-  /* Images should shrink inside their container, not overflow it. */
   img,
   svg,
   video {
@@ -112,8 +217,6 @@
     height: auto;
   }
 
-  /* Honour the operating system's "reduce motion" setting.
-     Blueprint section 3 animation rules: effects turn off, nothing breaks. */
   @media (prefers-reduced-motion: reduce) {
     html {
       scroll-behavior: auto;
@@ -129,35 +232,14 @@
   }
 }
 
-@layer utilities {
-  /* Visually hidden but still read by screen readers — used for labels
-     and "skip to content" links. */
-  .sr-only-isk {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-    border-width: 0;
-  }
-}
-
 @layer components {
   /*
-   * A track chip: the little coloured label that says "Cybersecurity".
+   * A track chip. It reads one custom property, --track, and derives its
+   * tint and border from it with color-mix(), so six tracks cost three
+   * rules rather than eighteen and a seventh costs none.
    *
-   * It reads one custom property, --track, which the component sets to the
-   * track's semantic token. Both the tint and the border are derived from
-   * that one colour with color-mix, so the six tracks need three rules
-   * between them rather than eighteen, and a seventh track needs none.
-   *
-   * --isk-track-chip-mix is 6% in light mode and 14% in dark. That is not a
-   * taste decision: at 12% the orange Career chip measured 4.17:1 against
-   * its own text, below the 4.5:1 WCAG AA floor. The whole set clears 4.5:1
-   * at these values.
+   * The 6% / 14% mix is measured, not chosen: at 12% in light mode the
+   * orange Career chip fell to 4.17:1 against its own text.
    */
   .isk-track-chip {
     color: var(--track, var(--isk-accent));
@@ -174,13 +256,72 @@
       );
   }
 
-  /* Clamps a paragraph to a fixed number of lines so cards stay the same
-     height whatever the copy does. */
+  /* An eyebrow: the small, letterspaced, uppercase label above a heading.
+     Every reference site uses one; it is what gives a section hierarchy
+     before the reader has read a word. */
+  .isk-eyebrow {
+    font-family: var(--isk-font-mono);
+    font-size: 0.75rem;
+    font-weight: 500;
+    letter-spacing: var(--isk-tracking-wide);
+    text-transform: uppercase;
+  }
+
+  /* The display headline: oversized, tight, balanced across lines. */
+  .isk-display {
+    font-family: var(--isk-font-display);
+    font-size: var(--isk-text-display);
+    font-weight: 800;
+    letter-spacing: var(--isk-tracking-display);
+    line-height: 0.98;
+    text-wrap: balance;
+  }
+
+  /*
+   * A faint 1px grid, drawn with two repeating gradients instead of an
+   * image. No network request, scales to any size, and recolours itself
+   * per theme. Used behind dark sections so they read as a surface rather
+   * than a flat slab of colour.
+   */
+  .isk-grid-bg {
+    background-image: linear-gradient(var(--isk-grid-line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--isk-grid-line) 1px, transparent 1px);
+    background-size: 56px 56px;
+  }
+
+  /* Fades a decorative layer out towards the edges so it never collides
+     with text or ends in a hard line. */
+  .isk-fade-edges {
+    mask-image: radial-gradient(70% 70% at 50% 40%, #000 40%, transparent 100%);
+  }
+
   .isk-clamp-2 {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     line-clamp: 2;
     overflow: hidden;
+  }
+
+  .isk-clamp-3 {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    overflow: hidden;
+  }
+}
+
+@layer utilities {
+  .sr-only-isk {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border-width: 0;
   }
 }

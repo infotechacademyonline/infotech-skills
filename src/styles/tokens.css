@@ -1,146 +1,269 @@
 /**
  * tokens.css
- * The single source of truth for every colour, radius and shadow in the app.
- * Values come from blueprint section 3 (read from the live CSS of
- * infotechacademy.online and irslconsulting.com on 26 Nov 2026).
+ * The single source of truth for every colour, radius, shadow and type size.
  *
- * Rule: no component ever writes a hex code. Components use these names only.
- * That is what makes dark mode, rebrands and contrast fixes cheap.
+ * The brand colours are sampled from the logo in public/brand/logo.png, not
+ * guessed: cobalt #006ccc (the ring), deep indigo #0c1f6e (the swoosh) and
+ * #c00000 (the dot). The dot's red stays in the logo — at UI scale it reads
+ * as an error, so the warm accent in this palette is amber instead, which
+ * is the one colour that lifts a blue interface without fighting it.
+ *
+ * Rule: no component ever writes a hex code. Components use these names.
+ *
+ * ---------------------------------------------------------------------
+ * light-dark()
+ * ---------------------------------------------------------------------
+ * Every semantic colour is declared ONCE, as light-dark(lightValue,
+ * darkValue). The browser picks the side that matches the current
+ * `color-scheme`.
+ *
+ * The previous version of this file declared each dark value twice — once
+ * under [data-theme='dark'] and once inside a prefers-color-scheme media
+ * query — so every colour existed in three places and the two dark copies
+ * had already drifted apart. With light-dark() there is one declaration
+ * and switching themes means switching `color-scheme`, three lines at the
+ * bottom of this file.
+ *
+ * It also fixes something subtler for free: `color-scheme` is what tells
+ * the browser to render scrollbars, form controls and the page's own
+ * background in the right mode. Themes done purely with classes leave
+ * those stubbornly light.
  */
 
 :root {
-  /* ---------- Raw brand palette (the "crayons") ---------- */
-  /* Never used directly by components — only referenced by the roles below. */
-  --isk-brand-600: #2563eb; /* Infotech Academy main blue */
-  --isk-brand-500: #3b82f6; /* hover, gradient start */
-  --isk-indigo-600: #4f46e5; /* gradient end, Member badge */
-  --isk-cobalt-400: #4b83fc; /* IRSL bright cobalt, highlights on dark */
-  --isk-sky-300: #80caff; /* glows, canvas particles */
+  /* Light first, dark second, in every light-dark() below. */
+  color-scheme: light dark;
 
-  --isk-navy-950: #0c1b4d; /* dark hero and footer */
-  --isk-navy-800: #1c3579; /* dark cards */
-  --isk-navy-700: #2b4fa4; /* dark gradient middle */
+  /* =====================================================================
+     Raw palette — the "crayons". Never used directly by a component.
+     ===================================================================== */
 
-  --isk-ink-900: #1b1d21; /* main text on light */
-  --isk-slate-600: #585a60; /* secondary text */
-  --isk-slate-500: #75777c;
-  --isk-surface-50: #f9fafb; /* page background (light) */
-  --isk-border-200: #e5e7eb; /* card borders, dividers */
+  /* Brand cobalt, from the logo's ring. 600 is the lightest step that
+     still clears 4.5:1 as text on the page background. */
+  --isk-cobalt-700: #0a56ab;
+  --isk-cobalt-600: #0b63c5;
+  --isk-cobalt-500: #006ccc; /* the logo's own blue */
+  --isk-cobalt-400: #4d93e8;
+  --isk-cobalt-300: #8fbcf2;
+  --isk-cobalt-200: #c3dcfa;
+
+  /* Deep indigo, from the logo's swoosh. Hero and footer surfaces. */
+  --isk-navy-900: #0a1838;
+  --isk-navy-800: #0f2250;
+  --isk-navy-700: #163169;
+
+  /* Amber — the warm counterweight. 700 is the only step dark enough to
+     be body text on light; the brighter steps are for dark surfaces,
+     large numerals and solid fills. */
+  --isk-amber-700: #b45309;
+  --isk-amber-500: #f2a93b;
+  --isk-amber-400: #f2b24c;
+  --isk-amber-200: #fde3b0;
+
+  /* Ink and greys, tinted blue rather than neutral. A pure grey next to a
+     saturated blue reads as dirty; carrying a little of the brand hue
+     through the greys is what makes a palette feel designed. */
+  --isk-ink-950: #0d1b2f;
+  --isk-ink-700: #4e5e78;
+  --isk-ink-500: #5f6f8a;
+  --isk-paper-50: #f7f9fc;
+  --isk-paper-100: #eef3fa;
+  --isk-line-200: #dde5f0;
+  --isk-line-300: #c6d1e2;
   --isk-white: #ffffff;
 
-  --isk-success-600: #16a34a; /* paid, downloaded, in library */
-  --isk-warning-600: #d97706; /* expiring card, low downloads left */
-  --isk-danger-600: #e11d48; /* errors, failed payment */
+  /* Dark-mode surfaces. */
+  --isk-space-950: #070e1c;
+  --isk-space-900: #0b1526;
+  --isk-space-850: #0f1b2f;
+  --isk-space-line: #1e2d47;
 
-  /* Track accents — one per topic in blueprint §4, used by track tiles,
-     filter chips and product badges so a shopper can tell Cybersecurity
-     from Career at a glance.
+  --isk-success-600: #15803d;
+  --isk-success-400: #4ade80;
+  --isk-warning-600: #b45309;
+  --isk-warning-400: #fbbf24;
+  --isk-danger-600: #be123c;
+  --isk-danger-400: #fb7185;
 
-     PROVISIONAL. The blueprint names a colour_token on every track but does
-     not say which colours; these are chosen to sit beside the brand blue
-     and to stay distinguishable from each other. Revisit in step 1.5 when
-     the tiles are on screen and can be judged, and check the contrast of
-     each against both backgrounds then. */
-  /* Two shades per track, not one. A single mid-tone cannot be readable
-     text on BOTH a near-white page and a navy one: measured, the first
-     attempt at one shade each failed 17 of 18 contrast checks. The -700 is
-     used on light backgrounds, the -400 on dark. Every pair below clears
-     4.5:1 in all five places it is used; see step 1.5 in the plan. */
-  --isk-track-cybersecurity-700: #0e7490; /* cyan */
+  /* Track accents. Two shades each, because no single mid-tone is legible
+     as text on both a near-white page and a navy one — measured, one
+     shade each failed 17 of 18 contrast checks. */
+  --isk-track-cybersecurity-700: #0e7490;
   --isk-track-cybersecurity-400: #22d3ee;
-  --isk-track-cloud-700: #1d4ed8; /* blue */
+  --isk-track-cloud-700: #1d4ed8;
   --isk-track-cloud-400: #60a5fa;
-  --isk-track-data-700: #6d28d9; /* violet */
+  --isk-track-data-700: #6d28d9;
   --isk-track-data-400: #a78bfa;
-  --isk-track-programming-700: #be185d; /* pink */
+  --isk-track-programming-700: #be185d;
   --isk-track-programming-400: #f472b6;
-  --isk-track-networking-700: #047857; /* emerald */
+  --isk-track-networking-700: #047857;
   --isk-track-networking-400: #34d399;
-  --isk-track-career-700: #c2410c; /* orange */
+  --isk-track-career-700: #c2410c;
   --isk-track-career-400: #fb923c;
 
-  /* ---------- Semantic roles (what components actually use) ---------- */
-  /* Light mode is the default. */
-  --isk-bg: var(--isk-surface-50);
-  --isk-bg-raised: var(--isk-white);
-  --isk-bg-sunken: #f3f4f6;
+  /* =====================================================================
+     Semantic roles — what components actually use.
+     ===================================================================== */
 
-  --isk-fg: var(--isk-ink-900);
-  --isk-fg-muted: var(--isk-slate-600);
-  --isk-fg-subtle: var(--isk-slate-500);
-  --isk-fg-on-accent: var(--isk-white);
+  --isk-bg: light-dark(var(--isk-paper-50), var(--isk-space-950));
+  --isk-bg-sunken: light-dark(var(--isk-paper-100), var(--isk-space-900));
+  --isk-bg-raised: light-dark(var(--isk-white), var(--isk-space-850));
 
-  --isk-border: var(--isk-border-200);
-  --isk-border-strong: #d1d5db;
+  --isk-fg: light-dark(var(--isk-ink-950), #e8eef8);
+  --isk-fg-muted: light-dark(var(--isk-ink-700), #9fb0c8);
+  --isk-fg-subtle: light-dark(var(--isk-ink-500), #7d8ea8);
 
-  --isk-accent: var(--isk-brand-600);
-  --isk-accent-hover: var(--isk-brand-500);
-  --isk-accent-subtle: #eff6ff;
-  --isk-member: var(--isk-indigo-600);
+  /*
+   * The text that sits ON the accent. White in light mode, near-black in
+   * dark: the dark-mode accent is a lighter blue, and white on it measures
+   * 3.16:1 — below the floor. This token is why a primary button stays
+   * readable in both schemes instead of only the one it was designed in.
+   */
+  --isk-fg-on-accent: light-dark(var(--isk-white), #071020);
 
-  /* Semantic track roles. seed-data.ts stores these names minus the --isk-
-     prefix, e.g. 'track-cybersecurity', so data never carries a hex value
-     and a palette change does not require a database migration. */
-  --isk-track-cybersecurity: var(--isk-track-cybersecurity-700);
-  --isk-track-cloud: var(--isk-track-cloud-700);
-  --isk-track-data: var(--isk-track-data-700);
-  --isk-track-programming: var(--isk-track-programming-700);
-  --isk-track-networking: var(--isk-track-networking-700);
-  --isk-track-career: var(--isk-track-career-700);
+  --isk-border: light-dark(var(--isk-line-200), var(--isk-space-line));
+  --isk-border-strong: light-dark(var(--isk-line-300), #2b3d5c);
 
-  /* How much track colour is mixed into a chip's background. Light mode
-     needs a fainter tint to keep the chip's own text above 4.5:1; dark
-     mode can take more. A chip derives its colours from whichever track
-     variable it is given, so adding a seventh track needs no new tokens. */
-  --isk-track-chip-mix: 6%;
+  --isk-accent: light-dark(var(--isk-cobalt-600), var(--isk-cobalt-400));
+  --isk-accent-hover: light-dark(var(--isk-cobalt-700), var(--isk-cobalt-300));
+  --isk-accent-subtle: light-dark(#e8f1fd, #0f2038);
+  --isk-accent-ring: light-dark(var(--isk-cobalt-600), var(--isk-cobalt-300));
+
+  --isk-warm: light-dark(var(--isk-amber-700), var(--isk-amber-400));
+  --isk-warm-subtle: light-dark(#fdf3e3, #241b0c);
+  --isk-fg-on-warm: light-dark(var(--isk-white), #1a1206);
+
+  --isk-member: light-dark(#6d28d9, #a78bfa);
+
+  /*
+   * Fixed-surface tokens. The hero and footer are navy in BOTH schemes, so
+   * their foreground CANNOT come from --isk-fg: that flips to dark ink in
+   * light mode and vanishes. An earlier version of the hero shipped with
+   * exactly that bug. These three never change.
+   */
+  --isk-on-navy: #ffffff;
+  --isk-on-navy-muted: #b9c8e4;
+  --isk-on-navy-subtle: #8fa3c8;
+
+  --isk-success: light-dark(var(--isk-success-600), var(--isk-success-400));
+  --isk-warning: light-dark(var(--isk-warning-600), var(--isk-warning-400));
+  --isk-danger: light-dark(var(--isk-danger-600), var(--isk-danger-400));
+
+  --isk-ring: light-dark(var(--isk-cobalt-600), var(--isk-cobalt-300));
+
+  /* Track semantics: the 700s on light, the 400s on dark. */
+  --isk-track-cybersecurity: light-dark(
+    var(--isk-track-cybersecurity-700),
+    var(--isk-track-cybersecurity-400)
+  );
+  --isk-track-cloud: light-dark(
+    var(--isk-track-cloud-700),
+    var(--isk-track-cloud-400)
+  );
+  --isk-track-data: light-dark(
+    var(--isk-track-data-700),
+    var(--isk-track-data-400)
+  );
+  --isk-track-programming: light-dark(
+    var(--isk-track-programming-700),
+    var(--isk-track-programming-400)
+  );
+  --isk-track-networking: light-dark(
+    var(--isk-track-networking-700),
+    var(--isk-track-networking-400)
+  );
+  --isk-track-career: light-dark(
+    var(--isk-track-career-700),
+    var(--isk-track-career-400)
+  );
+
+  /* A chip's tint is mixed from its own track colour; light mode needs a
+     fainter mix to keep the chip's text above 4.5:1. */
+  --isk-track-chip-mix: light-dark(6%, 14%);
   --isk-track-chip-border: 35%;
 
-  --isk-success: var(--isk-success-600);
-  --isk-warning: var(--isk-warning-600);
-  --isk-danger: var(--isk-danger-600);
+  /* =====================================================================
+     Gradients and decorative fills
+     ===================================================================== */
 
-  /* The focus ring. Visible, 3:1 against both bg and accent, never removed. */
-  --isk-ring: var(--isk-brand-600);
+  --isk-gradient-hero:
+    radial-gradient(1200px 600px at 15% -10%, #163169 0%, transparent 60%),
+    radial-gradient(900px 500px at 90% 0%, #0b63c5 0%, transparent 55%),
+    linear-gradient(180deg, #0f2250 0%, #0a1838 100%);
 
-  /* ---------- Gradients ---------- */
-  --isk-gradient-brand: linear-gradient(
-    135deg,
-    var(--isk-brand-500) 0%,
-    var(--isk-indigo-600) 100%
-  );
-  --isk-gradient-navy: linear-gradient(
-    160deg,
-    var(--isk-navy-700) 0%,
-    var(--isk-navy-800) 45%,
-    var(--isk-navy-950) 100%
-  );
+  --isk-gradient-brand: linear-gradient(135deg, #0b63c5 0%, #163169 100%);
 
-  /* ---------- Spacing: a 4pt grid, so everything lines up ---------- */
-  --isk-space-1: 0.25rem; /*  4px */
-  --isk-space-2: 0.5rem; /*  8px */
-  --isk-space-3: 0.75rem; /* 12px */
-  --isk-space-4: 1rem; /* 16px */
-  --isk-space-6: 1.5rem; /* 24px */
-  --isk-space-8: 2rem; /* 32px */
-  --isk-space-12: 3rem; /* 48px */
-  --isk-space-16: 4rem; /* 64px */
+  /* A 1px grid, drawn with gradients rather than an image file. Used at
+     low opacity behind dark sections to stop them reading as a flat slab. */
+  --isk-grid-line: light-dark(#0d1b2f0f, #ffffff0a);
 
-  /* ---------- Radius (blueprint: 8 / 12 / 20) ---------- */
-  --isk-radius-sm: 0.5rem; /*  8px — inputs, badges */
-  --isk-radius-md: 0.75rem; /* 12px — buttons, cards */
-  --isk-radius-lg: 1.25rem; /* 20px — hero panels, modals */
-  --isk-radius-full: 9999px;
+  /* =====================================================================
+     Shadows — two layers, tinted with the ink colour.
+     ===================================================================== */
+  /*
+   * Real shadows are not grey. A tight, nearly opaque layer gives the edge
+   * its definition and a wide, soft layer gives the object its weight;
+   * tinting both with the page's ink hue is the difference between an
+   * element that sits on the page and one that looks pasted onto it.
+   */
+  --isk-shadow-sm: 0 1px 2px light-dark(#0d1b2f0f, #00000066);
+  --isk-shadow-md:
+    0 1px 2px light-dark(#0d1b2f0a, #0000004d),
+    0 8px 24px light-dark(#0d1b2f14, #00000059);
+  --isk-shadow-lg:
+    0 2px 4px light-dark(#0d1b2f0a, #0000004d),
+    0 24px 56px light-dark(#0d1b2f1f, #00000080);
 
-  /* ---------- Shadows: soft, used sparingly ---------- */
-  --isk-shadow-sm: 0 1px 2px 0 rgb(27 29 33 / 0.05);
-  --isk-shadow-md: 0 4px 12px -2px rgb(27 29 33 / 0.08);
-  --isk-shadow-lg: 0 16px 40px -8px rgb(27 29 33 / 0.14);
+  /* A coloured glow, only for the primary call to action. */
+  --isk-shadow-accent: 0 8px 24px light-dark(#0b63c540, #4d93e833);
 
-  /* ---------- Type ---------- */
+  /* =====================================================================
+     Type
+     ===================================================================== */
+  --isk-font-display:
+    var(--font-manrope), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --isk-font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --isk-font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
 
-  /* ---------- Z-index scale, so nothing fights over stacking ---------- */
+  /*
+   * A display scale that actually displays. The reference sites run their
+   * hero headline at 58–95px; the previous build topped out at 36px, which
+   * is why it read as a document rather than a storefront.
+   *
+   * clamp() means one declaration covers every screen: a floor for phones,
+   * a ceiling for desktops, and smooth growth between — no breakpoints to
+   * forget. Tracking tightens as size grows, because letter spacing that
+   * looks right at 16px looks loose at 80px.
+   */
+  --isk-text-display: clamp(2.75rem, 1.6rem + 5.2vw, 5.5rem); /* 44 → 88px */
+  --isk-text-h1: clamp(2.25rem, 1.5rem + 3.2vw, 3.75rem); /* 36 → 60px */
+  --isk-text-h2: clamp(1.75rem, 1.3rem + 1.9vw, 2.75rem); /* 28 → 44px */
+  --isk-text-h3: clamp(1.25rem, 1.1rem + 0.7vw, 1.5rem); /* 20 → 24px */
+  --isk-text-lead: clamp(1.0625rem, 1rem + 0.4vw, 1.25rem); /* 17 → 20px */
+
+  --isk-tracking-display: -0.035em;
+  --isk-tracking-tight: -0.02em;
+  --isk-tracking-wide: 0.14em; /* eyebrow labels */
+
+  /* ---------- Spacing: a 4pt grid ---------- */
+  --isk-space-1: 0.25rem;
+  --isk-space-2: 0.5rem;
+  --isk-space-3: 0.75rem;
+  --isk-space-4: 1rem;
+  --isk-space-6: 1.5rem;
+  --isk-space-8: 2rem;
+  --isk-space-12: 3rem;
+  --isk-space-16: 4rem;
+  --isk-space-24: 6rem;
+
+  /* ---------- Radius ---------- */
+  --isk-radius-sm: 0.5rem;
+  --isk-radius-md: 0.75rem;
+  --isk-radius-lg: 1.25rem;
+  --isk-radius-xl: 1.75rem;
+  --isk-radius-full: 9999px;
+
+  /* ---------- Z-index ---------- */
   --isk-z-base: 0;
   --isk-z-dropdown: 10;
   --isk-z-sticky: 20;
@@ -155,80 +278,15 @@
   --isk-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* ---------- Dark mode ---------- */
-/* Only the semantic roles change. The raw palette stays identical.
-   This is why tokens are worth the discipline: dark mode is ~25 lines. */
-:root[data-theme='dark'] {
-  --isk-bg: var(--isk-navy-950);
-  --isk-bg-raised: var(--isk-navy-800);
-  --isk-bg-sunken: #081333;
-
-  --isk-fg: #f8fafc;
-  --isk-fg-muted: #c3cde4;
-  --isk-fg-subtle: #94a3c4;
-  --isk-fg-on-accent: var(--isk-white);
-
-  --isk-border: #24407f;
-  --isk-border-strong: #33539c;
-
-  --isk-accent: var(--isk-cobalt-400);
-  --isk-accent-hover: var(--isk-sky-300);
-  --isk-accent-subtle: #152a5e;
-  --isk-member: #8b84f8;
-
-  --isk-success: #4ade80;
-  --isk-warning: #fbbf24;
-  --isk-danger: #fb7185;
-
-  --isk-ring: var(--isk-sky-300);
-  --isk-track-cybersecurity: var(--isk-track-cybersecurity-400);
-  --isk-track-cloud: var(--isk-track-cloud-400);
-  --isk-track-data: var(--isk-track-data-400);
-  --isk-track-programming: var(--isk-track-programming-400);
-  --isk-track-networking: var(--isk-track-networking-400);
-  --isk-track-career: var(--isk-track-career-400);
-  --isk-track-chip-mix: 14%;
-
-  --isk-shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.4);
-  --isk-shadow-md: 0 4px 12px -2px rgb(0 0 0 / 0.5);
-  --isk-shadow-lg: 0 16px 40px -8px rgb(0 0 0 / 0.6);
+/*
+ * Theme switching, in full. Setting `color-scheme` is what flips every
+ * light-dark() above, and it also tells the browser to draw scrollbars and
+ * native controls to match — which a class-based theme never does.
+ */
+:root[data-theme='light'] {
+  color-scheme: light;
 }
 
-/* Follow the operating system unless the user has explicitly chosen a theme.
-   The :not([data-theme='light']) guard means "respect an explicit choice". */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
-    --isk-bg: var(--isk-navy-950);
-    --isk-bg-raised: var(--isk-navy-800);
-    --isk-bg-sunken: #081333;
-
-    --isk-fg: #f8fafc;
-    --isk-fg-muted: #c3cde4;
-    --isk-fg-subtle: #94a3c4;
-
-    --isk-border: #24407f;
-    --isk-border-strong: #33539c;
-
-    --isk-accent: var(--isk-cobalt-400);
-    --isk-accent-hover: var(--isk-sky-300);
-    --isk-accent-subtle: #152a5e;
-    --isk-member: #8b84f8;
-
-    --isk-success: #4ade80;
-    --isk-warning: #fbbf24;
-    --isk-danger: #fb7185;
-
-    --isk-ring: var(--isk-sky-300);
-    --isk-track-cybersecurity: var(--isk-track-cybersecurity-400);
-    --isk-track-cloud: var(--isk-track-cloud-400);
-    --isk-track-data: var(--isk-track-data-400);
-    --isk-track-programming: var(--isk-track-programming-400);
-    --isk-track-networking: var(--isk-track-networking-400);
-    --isk-track-career: var(--isk-track-career-400);
-    --isk-track-chip-mix: 14%;
-
-    --isk-shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.4);
-    --isk-shadow-md: 0 4px 12px -2px rgb(0 0 0 / 0.5);
-    --isk-shadow-lg: 0 16px 40px -8px rgb(0 0 0 / 0.6);
-  }
+:root[data-theme='dark'] {
+  color-scheme: dark;
 }

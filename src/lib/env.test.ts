@@ -163,7 +163,7 @@ describe('assertEnvInvariants', () => {
     ).toThrow(/BETTER_AUTH_SECRET, STRIPE_SECRET_KEY/);
   });
 
-  it('refuses a production build pointed at a local database', () => {
+  it('refuses a production SERVER pointed at a local database', () => {
     expect(() =>
       assertEnvInvariants({
         NODE_ENV: 'production',
@@ -172,5 +172,51 @@ describe('assertEnvInvariants', () => {
         BETTER_AUTH_SECRET: 'a'.repeat(32),
       }),
     ).toThrow(/points at localhost/);
+  });
+
+  /*
+   * `next build` runs with NODE_ENV=production, and it prerenders pages that
+   * read the database. Without this exemption the two checks above fired on
+   * every build, so `pnpm build` could not run on a laptop or in CI at all.
+   *
+   * The pair of tests below is the point: the exemption has to be narrow.
+   * The first proves the build gets through; the second proves that the
+   * same environment is still refused once the phase is gone, which is what
+   * the deployed server sees. One without the other would let a real
+   * misconfiguration past.
+   */
+  const BUILD = 'phase-production-build';
+
+  it('allows the production BUILD with no secrets and a local database', () => {
+    expect(() =>
+      assertEnvInvariants({
+        NODE_ENV: 'production',
+        DATABASE_URL: 'postgresql://isk@127.0.0.1:5432/isk_dev',
+        NEXT_PHASE: BUILD,
+      }),
+    ).not.toThrow();
+  });
+
+  it('refuses that same environment when the build phase is over', () => {
+    expect(() =>
+      assertEnvInvariants({
+        NODE_ENV: 'production',
+        DATABASE_URL: 'postgresql://isk@127.0.0.1:5432/isk_dev',
+      }),
+    ).toThrow();
+  });
+
+  /*
+   * The live-key guard is NOT exempt. A build is the one moment a live key
+   * could be baked into something, and the check costs nothing.
+   */
+  it('still refuses a LIVE Stripe key during a development build', () => {
+    expect(() =>
+      assertEnvInvariants({
+        ...base,
+        STRIPE_SECRET_KEY: 'sk_live_abc',
+        NEXT_PHASE: BUILD,
+      }),
+    ).toThrow(/LIVE key/);
   });
 });

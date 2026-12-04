@@ -7,8 +7,9 @@
  * and lives with the catalog feature. This one covers the fixed set of
  * meanings that exist regardless of the catalogue's contents.
  */
+
+import { cn } from 'cn';
 import type { HTMLAttributes } from 'react';
-import { cn } from '@/lib/cn';
 
 export type BadgeTone = 'neutral' | 'free' | 'member' | 'success' | 'warning';
 

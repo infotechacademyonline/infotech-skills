@@ -84,14 +84,36 @@ export const clientSchema = {
  * The live-key guard is the important one. A key beginning `sk_live_` in a
  * developer's .env.local means real cards, real charges, real refunds. This
  * turns that from a silent disaster into a startup failure.
+ *
+ * Why the build is exempt
+ * -----------------------
+ * `next build` sets NODE_ENV=production, so the production-only checks
+ * below fired during every build. That made `pnpm build` impossible to run
+ * on a laptop or in CI: the build prerenders pages that read the database,
+ * which means importing this module, which means asserting that the
+ * database is NOT localhost - on a machine where localhost is the only
+ * database there is. A quality gate nobody can run is not a gate.
+ *
+ * So the production-only checks are skipped during the build and enforced
+ * when the server actually starts. Nothing is weakened: a build serves no
+ * requests and takes no payments, and the deployed server still refuses to
+ * start without its secrets or against a local database. The checks that
+ * matter at build time - the shape of each variable, and the live-key
+ * guard - still run.
+ *
+ * Next.js sets NEXT_PHASE itself; it is not ours to set. Passing it in as
+ * an argument rather than reading process.env in here keeps this function
+ * pure, which is why it is testable at all.
  */
 export function assertEnvInvariants(parsed: {
   NODE_ENV: string;
   STRIPE_SECRET_KEY?: string | undefined;
   BETTER_AUTH_SECRET?: string | undefined;
   DATABASE_URL: string;
+  NEXT_PHASE?: string | undefined;
 }): void {
-  const isProduction = parsed.NODE_ENV === 'production';
+  const isBuild = parsed.NEXT_PHASE === 'phase-production-build';
+  const isProduction = parsed.NODE_ENV === 'production' && !isBuild;
 
   if (!isProduction && parsed.STRIPE_SECRET_KEY?.startsWith('sk_live_')) {
     throw new Error(

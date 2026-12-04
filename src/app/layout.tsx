@@ -5,7 +5,8 @@
  * Called by: Next.js, for every route.
  */
 import type { Metadata, Viewport } from 'next';
-import { Inter, JetBrains_Mono } from 'next/font/google';
+import { Inter, JetBrains_Mono, Manrope } from 'next/font/google';
+import { ThemeScript } from '@/components/layout/theme-script';
 import '@/styles/globals.css';
 
 /*
@@ -27,6 +28,22 @@ const jetbrainsMono = JetBrains_Mono({
   subsets: ['latin'],
   display: 'swap',
   variable: '--font-jetbrains-mono',
+});
+
+/*
+ * A separate face for headlines. Inter is an excellent interface font and
+ * a slightly anonymous display one: at 80px its even, rational shapes read
+ * as "default". Manrope is geometric with tighter apertures, so it holds a
+ * large headline together while staying a close enough cousin to Inter
+ * that the two never look like an accident.
+ *
+ * Two faces is the budget. A third is how sites start looking like a
+ * ransom note, and each one costs a download.
+ */
+const manrope = Manrope({
+  subsets: ['latin'],
+  display: 'swap',
+  variable: '--font-manrope',
 });
 
 export const metadata: Metadata = {
@@ -51,17 +68,21 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${inter.variable} ${jetbrainsMono.variable}`}>
-      <body>
-        {/* Keyboard users land here first and can jump past the navigation. */}
-        <a
-          href="#main"
-          className="sr-only-isk focus:bg-accent focus:text-fg-on-accent focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-50 focus:rounded-md focus:px-4 focus:py-2"
-        >
-          Skip to content
-        </a>
-        {children}
-      </body>
+    <html
+      lang="en"
+      className={`${inter.variable} ${jetbrainsMono.variable} ${manrope.variable}`}
+    >
+      <head>
+        {/* Before first paint, so a visitor who chose dark never sees a
+            frame of white. */}
+        <ThemeScript />
+      </head>
+      {/*
+        The skip link lives in the store layout beside the navigation it
+        skips, not here. This layout does not render a #main for it to
+        point at, and two skip links in one document is worse than one.
+      */}
+      <body>{children}</body>
     </html>
   );
 }

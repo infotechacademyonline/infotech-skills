@@ -13,7 +13,7 @@
  * same time; showing only "included with membership" hides the price from
  * people who do not want a membership.
  */
-import { cn } from '@/lib/cn';
+import { cn } from 'cn';
 
 export interface PriceTagProps {
   /** Pre-formatted, e.g. "$29.00" or "Free". */

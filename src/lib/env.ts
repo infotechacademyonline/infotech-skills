@@ -87,5 +87,10 @@ export const env = createEnv({
 // key is only allowed when NODE_ENV really is production". Skipped alongside
 // the parse above, for the reason given there.
 if (!skipValidation) {
-  assertEnvInvariants(env);
+  /*
+   * NEXT_PHASE comes from Next.js, not from us: it is 'phase-production-build'
+   * while `next build` runs. See assertEnvInvariants for why the build is
+   * exempt from the production-only checks.
+   */
+  assertEnvInvariants({ ...env, NEXT_PHASE: process.env.NEXT_PHASE });
 }

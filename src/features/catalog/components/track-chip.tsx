@@ -26,7 +26,7 @@
  * token falls back to the brand accent, so a mistyped token is a slightly
  * wrong colour instead of a broken page.
  */
-import { cn } from '@/lib/cn';
+import { cn } from 'cn';
 
 /**
  * Every colour token a track is allowed to name. These must match the

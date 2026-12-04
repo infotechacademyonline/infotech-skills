@@ -1,6 +1,6 @@
 /**
  * shop/page.tsx
- * The shop grid at /shop.
+ * The shop at /shop: a navy header band, a sticky filter rail, a card grid.
  *
  * This is a SERVER component: it runs on the server, awaits the database
  * directly, and sends finished HTML. There is no loading spinner because
@@ -19,14 +19,15 @@ import { notFound } from 'next/navigation';
 import { buttonClasses } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import {
-  catalog,
   Pagination,
   ProductCard,
   parseShopFilters,
-  ShopFilterBar,
+  ShopFilterRail,
+  ShopSearchForm,
   TrackNotFoundError,
   withoutFilter,
 } from '@/features/catalog';
+import { catalog } from '@/features/catalog/server';
 
 export const metadata: Metadata = {
   /* Just "Shop". The layout's template appends " · Infotech Skills", so
@@ -66,66 +67,148 @@ export default async function ShopPage({
     throw error;
   }
 
+  const activeTrack = shop.activeTrack;
+
   return (
-    <main className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6 lg:py-14">
-      <header className="flex flex-col gap-3 pb-8">
-        <h1 className="text-fg text-3xl font-bold sm:text-4xl">
-          {shop.activeTrack ? shop.activeTrack.name : 'All workbooks'}
-        </h1>
-        <p className="text-fg-muted max-w-2xl">
-          Practical, printable workbooks that walk you through real IT tasks
-          step by step.
-        </p>
-      </header>
+    <main>
+      {/*
+        The header band. Navy in both themes, like the home hero and the
+        footer, so the three fixed-colour surfaces bracket the page. Every
+        colour inside it therefore comes from the `on-navy` tokens, never
+        --isk-fg, which flips to dark ink in light mode and would vanish.
+      */}
+      <section className="bg-navy-900 relative isolate overflow-hidden">
+        {/* Two decorative layers behind the text: a cobalt wash to stop the
+            navy reading as flat, and the faint grid. -z-10 puts them behind
+            the content without taking it out of the flow. */}
+        <div
+          aria-hidden
+          className="absolute inset-0 -z-10 bg-[radial-gradient(70%_110%_at_15%_0%,var(--isk-cobalt-700)_0%,transparent_60%)] opacity-70"
+        />
+        <div aria-hidden className="isk-grid-bg absolute inset-0 -z-10" />
 
-      <ShopFilterBar filters={filters} tracks={shop.tracks} />
+        <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-14 sm:px-6 lg:py-20">
+          {/* A breadcrumb only when a track narrows the page, because only
+              then is there a level above this one to climb back to. */}
+          {activeTrack ? (
+            <nav
+              aria-label="Breadcrumb"
+              className="isk-eyebrow text-on-navy-subtle"
+            >
+              <Link href="/shop" className="underline-offset-4 hover:underline">
+                All workbooks
+              </Link>
+              <span aria-hidden> / </span>
+              <span>{activeTrack.name}</span>
+            </nav>
+          ) : (
+            <p className="isk-eyebrow text-on-navy-subtle">The catalogue</p>
+          )}
 
-      <div className="flex items-baseline justify-between gap-4 pt-8 pb-4">
-        <p className="text-fg-muted text-sm">
-          {/* "1 workbook", not "1 workbooks". Small, and people notice. */}
-          {shop.total} {shop.total === 1 ? 'workbook' : 'workbooks'}
-          {shop.filters.q && (
+          <h1 className="font-display text-on-navy max-w-3xl text-4xl font-extrabold tracking-tight text-balance sm:text-5xl lg:text-6xl">
+            {activeTrack ? activeTrack.name : 'Every workbook, one shelf'}
+          </h1>
+
+          {/*
+            Built from the track's name rather than read from a column,
+            because `tracks` has no description column. Adding one is a
+            migration plus editorial copy for all six tracks - real work,
+            and not restyling work. Written so it reads correctly for any
+            track name the editors add later, rather than a sentence that
+            only makes sense for the six that exist today.
+            TODO(abdulmatin): tracks.description + seed copy, phase 3.
+          */}
+          <p className="text-on-navy-muted max-w-2xl text-lg">
+            {activeTrack
+              ? /*
+                 * The name is used AS STORED, not lowercased. The first
+                 * draft lowercased it to read smoothly mid-sentence, which
+                 * turned "Cloud & DevOps" into "cloud & devops". Case is
+                 * part of a proper noun, so the sentence is built around
+                 * the name instead of bending the name to the sentence.
+                 */
+                `${activeTrack.name} workbooks: real tasks, worked step by step, with something to show an employer at the end.`
+              : 'Practical, printable workbooks that walk you through real IT tasks step by step — then leave you with something you can show an employer.'}
+          </p>
+
+          <ShopSearchForm filters={filters} className="mt-2" />
+        </div>
+      </section>
+
+      {/*
+        lg:grid-cols-[15rem_1fr] — a fixed rail and a flexible grid. The rail
+        is a fixed width because filter labels have a natural length; giving
+        it a fraction would make it stretch on a wide screen and leave the
+        chips swimming in space.
+      */}
+      <div className="mx-auto grid w-full max-w-6xl gap-10 px-4 py-10 sm:px-6 lg:grid-cols-[15rem_1fr] lg:gap-14 lg:py-14">
+        {/*
+          `sticky top-24` keeps the filters beside the grid as you scroll a
+          long page, instead of stranding them at the top. 24 is the header's
+          height plus a little: a sticky element positioned at top-0 slides
+          underneath a sticky header.
+
+          `self-start` is the part people miss — a grid item stretches to the
+          row's height by default, and a stretched element has nothing left
+          to stick to, so position: sticky silently does nothing.
+        */}
+        <aside className="lg:sticky lg:top-24 lg:self-start">
+          <ShopFilterRail filters={filters} tracks={shop.tracks} />
+        </aside>
+
+        <div className="flex flex-col gap-6">
+          <div className="border-border-default flex items-baseline justify-between gap-4 border-b pb-4">
+            <p className="text-fg-muted text-sm">
+              {/* "1 workbook", not "1 workbooks". Small, and people notice. */}
+              <span className="text-fg font-semibold">{shop.total}</span>{' '}
+              {shop.total === 1 ? 'workbook' : 'workbooks'}
+              {shop.filters.q && (
+                <>
+                  {' '}
+                  matching{' '}
+                  <span className="text-fg font-medium">
+                    “{shop.filters.q}”
+                  </span>
+                </>
+              )}
+            </p>
+            {shop.isFiltered && (
+              <Link
+                href="/shop"
+                className="text-accent text-sm underline-offset-4 hover:underline"
+              >
+                Clear filters
+              </Link>
+            )}
+          </div>
+
+          {shop.products.length === 0 ? (
+            <EmptyState filters={filters} />
+          ) : (
             <>
-              {' '}
-              matching{' '}
-              <span className="text-fg font-medium">“{shop.filters.q}”</span>
+              {/*
+                One column on a phone, two from `sm` up. Two rather than
+                three even on a laptop, because the rail already took the
+                width a third column needed and a 3:4 cover at a third of
+                this column is a postage stamp.
+              */}
+              <ul className="grid list-none grid-cols-1 gap-6 p-0 sm:grid-cols-2 xl:grid-cols-3">
+                {shop.products.map((product) => (
+                  <li key={product.slug}>
+                    <ProductCard product={product} />
+                  </li>
+                ))}
+              </ul>
+
+              <Pagination
+                filters={filters}
+                page={shop.page}
+                pageCount={shop.pageCount}
+              />
             </>
           )}
-        </p>
-        {shop.isFiltered && (
-          <Link
-            href="/shop"
-            className="text-accent text-sm underline-offset-4 hover:underline"
-          >
-            Clear filters
-          </Link>
-        )}
+        </div>
       </div>
-
-      {shop.products.length === 0 ? (
-        <EmptyState filters={filters} />
-      ) : (
-        <>
-          {/*
-            A plain CSS grid: one column on a phone, two on a tablet, three
-            on a laptop. `items-stretch` is implicit, which is why every
-            card in a row is the height of the tallest one.
-          */}
-          <ul className="grid list-none grid-cols-1 gap-5 p-0 sm:grid-cols-2 lg:grid-cols-3">
-            {shop.products.map((product) => (
-              <li key={product.slug}>
-                <ProductCard product={product} />
-              </li>
-            ))}
-          </ul>
-
-          <Pagination
-            filters={filters}
-            page={shop.page}
-            pageCount={shop.pageCount}
-          />
-        </>
-      )}
     </main>
   );
 }
@@ -146,7 +229,7 @@ function EmptyState({
 }) {
   return (
     <Card className="flex flex-col items-center gap-4 px-6 py-16 text-center">
-      <h2 className="text-fg text-lg font-semibold">
+      <h2 className="font-display text-fg text-lg font-bold">
         No workbooks match those filters
       </h2>
       <p className="text-fg-muted max-w-md text-sm">
@@ -157,7 +240,7 @@ function EmptyState({
         {filters.q && (
           <Link
             href={withoutFilter(filters, 'q')}
-            className={buttonClasses('secondary', 'sm')}
+            className={buttonClasses('secondary', 'sm', undefined, 'pill')}
           >
             Clear the search
           </Link>
@@ -165,7 +248,7 @@ function EmptyState({
         {filters.level && (
           <Link
             href={withoutFilter(filters, 'level')}
-            className={buttonClasses('secondary', 'sm')}
+            className={buttonClasses('secondary', 'sm', undefined, 'pill')}
           >
             Any level
           </Link>
@@ -173,12 +256,15 @@ function EmptyState({
         {filters.track && (
           <Link
             href={withoutFilter(filters, 'track')}
-            className={buttonClasses('secondary', 'sm')}
+            className={buttonClasses('secondary', 'sm', undefined, 'pill')}
           >
             All tracks
           </Link>
         )}
-        <Link href="/shop" className={buttonClasses('primary', 'sm')}>
+        <Link
+          href="/shop"
+          className={buttonClasses('primary', 'sm', undefined, 'pill')}
+        >
           Browse all workbooks
         </Link>
       </div>

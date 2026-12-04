@@ -8,8 +8,9 @@
  * framework that every page has to fight. Composition instead: pass
  * children.
  */
+
+import { cn } from 'cn';
 import type { HTMLAttributes } from 'react';
-import { cn } from '@/lib/cn';
 
 export interface CardProps extends HTMLAttributes<HTMLDivElement> {
   /** Lifts the card on hover. Only for cards that are themselves a link. */

@@ -92,22 +92,34 @@ Terraform + ECS, staging, launch checklist from blueprint §18.
 
 ## Status log
 
-| Date       | Step    | Note                                                                                                                                                                                                       |
-| ---------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2026-11-27 | 0.1     | Repo created, plan written                                                                                                                                                                                 |
-| 2026-12-03 | 0.2–0.3 | Next.js + TypeScript + Tailwind scaffold, design tokens, light/dark verified. Commit d7c551e                                                                                                               |
-| 2026-12-04 | 0.4     | Biome 2.6.10, Husky pre-commit hook, lint-staged. Hook verified to reject a bad commit                                                                                                                     |
-| 2026-12-04 | 0.5     | Vitest 5.1.2, src/lib/money.ts with 40 tests and 100% line coverage. Pre-push hook added                                                                                                                   |
-| 2026-12-04 | 0.6     | Docker Compose: Postgres 17.8, Valkey 9.0, Mailpit 1.28. All verified, volume persistence tested                                                                                                           |
-| 2026-12-04 | 0.7     | Zod 4.6.7 env validation, server/client split, live-key guard, /api/health. 66 tests                                                                                                                       |
-| 2026-12-04 | 0.8     | GitHub Actions CI: 4 jobs, Postgres/Valkey service containers, gitleaks. Fixed a build-breaking env bug it exposed. 68 tests. **Phase 0 complete**                                                         |
-| 2026-12-04 | 1.1–1.2 | Drizzle 0.45.4 schema: tracks, products, product_tracks, product_versions, product_media, prices. First migration applied to Docker Postgres and verified with 12 checks                                   |
-| 2026-12-04 | 1.3     | Seed script: 6 tracks, 19 workbooks, 19 track links, 18 prices. Idempotent across 3 runs. Totals cross-checked against blueprint section 4 ($427.00)                                                       |
-| 2026-12-04 | 1.4     | Catalog repository + service + public index. 29 tests (9 unit, 20 integration against real Postgres). 97 tests overall. CI test job now runs migrations first                                              |
-| 2026-12-04 | 1.5–1.7 | Design system (Button, Card, Badge, TrackChip, PriceTag, ProductCard), /shop with filters, search, sort and paging, /workbooks/[slug]. Track colours settled: 30 contrast checks, 0 below 4.5:1. 105 tests |
-| 2026-12-04 | 1.6     | Site header with skip link, footer, (store) route group layout, real home page. Production build: 19 workbook pages prerendered, / static, /shop dynamic                                                   |
+| Date       | Step    | Note                                                                                                                                                                                                                                                                            |
+| ---------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-11-27 | 0.1     | Repo created, plan written                                                                                                                                                                                                                                                      |
+| 2026-12-03 | 0.2–0.3 | Next.js + TypeScript + Tailwind scaffold, design tokens, light/dark verified. Commit d7c551e                                                                                                                                                                                    |
+| 2026-12-04 | 0.4     | Biome 2.6.10, Husky pre-commit hook, lint-staged. Hook verified to reject a bad commit                                                                                                                                                                                          |
+| 2026-12-04 | 0.5     | Vitest 5.1.2, src/lib/money.ts with 40 tests and 100% line coverage. Pre-push hook added                                                                                                                                                                                        |
+| 2026-12-04 | 0.6     | Docker Compose: Postgres 17.8, Valkey 9.0, Mailpit 1.28. All verified, volume persistence tested                                                                                                                                                                                |
+| 2026-12-04 | 0.7     | Zod 4.6.7 env validation, server/client split, live-key guard, /api/health. 66 tests                                                                                                                                                                                            |
+| 2026-12-04 | 0.8     | GitHub Actions CI: 4 jobs, Postgres/Valkey service containers, gitleaks. Fixed a build-breaking env bug it exposed. 68 tests. **Phase 0 complete**                                                                                                                              |
+| 2026-12-04 | 1.1–1.2 | Drizzle 0.45.4 schema: tracks, products, product_tracks, product_versions, product_media, prices. First migration applied to Docker Postgres and verified with 12 checks                                                                                                        |
+| 2026-12-04 | 1.3     | Seed script: 6 tracks, 19 workbooks, 19 track links, 18 prices. Idempotent across 3 runs. Totals cross-checked against blueprint section 4 ($427.00)                                                                                                                            |
+| 2026-12-04 | 1.4     | Catalog repository + service + public index. 29 tests (9 unit, 20 integration against real Postgres). 97 tests overall. CI test job now runs migrations first                                                                                                                   |
+| 2026-12-04 | 1.5–1.7 | Design system (Button, Card, Badge, TrackChip, PriceTag, ProductCard), /shop with filters, search, sort and paging, /workbooks/[slug]. Track colours settled: 30 contrast checks, 0 below 4.5:1. 105 tests                                                                      |
+| 2026-12-04 | 1.6     | Site header with skip link, footer, (store) route group layout, real home page. Production build: 19 workbook pages prerendered, / static, /shop dynamic                                                                                                                        |
+| 2026-12-04 | 1.5–1.6 | **Visual redesign.** Real logo, brand palette sampled from it, shadcn/ui, canvas hero, generated workbook covers, light/dark/system theme toggle. Rebuilt home, /shop and /workbooks/[slug]. Contrast re-measured in both themes: 0 failures. 108 tests, production build green |
 
 ### Known deviations
+
+- `next build` is exempt from the production-only env guards. The build runs
+  with NODE_ENV=production and prerenders pages that read the database, so
+  the "no localhost database" and "secrets must be present" checks fired on
+  every build — making `pnpm build` impossible to run on a laptop or in CI.
+  A gate nobody can run is not a gate. The checks now key off NEXT_PHASE and
+  are enforced when the server actually starts; two tests pin the exemption
+  to the build phase alone, and the live-Stripe-key guard is not exempt.
+- `tracks` has no description column, so the /shop header composes its blurb
+  from the track's name. Real per-track copy is editorial work and waits for
+  the same decision as the product descriptions below.
 
 - The seed covers tracks, products, track links and prices only. Blueprint
   section 10 also asks for 2 plans and 3 test users; those tables arrive with
