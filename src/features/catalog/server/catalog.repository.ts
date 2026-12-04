@@ -194,6 +194,41 @@ export function createCatalogRepository(db: Db) {
     },
 
     /**
+     * The tracks belonging to a batch of products, for the shop grid's chips.
+     *
+     * Fetched separately for the reason that runs through this whole file:
+     * joining product_tracks onto the listing would return a workbook once
+     * per track it is in, breaking both the count and the page size. Here
+     * the multiplication is harmless, because the caller is going to group
+     * the rows by product anyway.
+     *
+     * One extra query for a whole page — not one per card. Twelve cards
+     * each fetching their own tracks is the N+1 problem, and it is the
+     * commonest way a page that was fast with test data becomes slow with
+     * real data.
+     */
+    async listTracksForProducts(productIds: string[]) {
+      /* An empty IN () is invalid SQL, and there is nothing to ask anyway. */
+      if (productIds.length === 0) {
+        return [];
+      }
+
+      return db
+        .select({
+          productId: productTracks.productId,
+          id: tracks.id,
+          slug: tracks.slug,
+          name: tracks.name,
+          icon: tracks.icon,
+          colourToken: tracks.colourToken,
+        })
+        .from(productTracks)
+        .innerJoin(tracks, eq(tracks.id, productTracks.trackId))
+        .where(inArray(productTracks.productId, productIds))
+        .orderBy(asc(tracks.sortOrder));
+    },
+
+    /**
      * Everything a product page needs.
      *
      * Several small queries rather than one wide join. A join across tracks,

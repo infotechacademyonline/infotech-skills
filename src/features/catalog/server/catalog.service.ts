@@ -36,6 +36,8 @@ export interface ShopProduct {
   price: Money | null;
   /** Ready to render, so no two components format money differently. */
   priceLabel: string;
+  /** For the coloured chips on the card. Usually one, occasionally two. */
+  tracks: TrackSummary[];
 }
 
 export interface ShopPage {
@@ -67,15 +69,19 @@ export function createCatalogService(repo: CatalogRepository) {
    * `amountCents` is null — and "Free" is the honest label, not "$0.00",
    * which reads like a bug or a mistake in a shop.
    */
-  const toShopProduct = (row: {
-    slug: string;
-    title: string;
-    subtitle: string | null;
-    level: string;
-    isFree: boolean;
-    membersIncluded: boolean;
-    amountCents: number | null;
-  }): ShopProduct => {
+  const toShopProduct = (
+    row: {
+      id: string;
+      slug: string;
+      title: string;
+      subtitle: string | null;
+      level: string;
+      isFree: boolean;
+      membersIncluded: boolean;
+      amountCents: number | null;
+    },
+    tracksByProduct: Map<string, TrackSummary[]>,
+  ): ShopProduct => {
     const price = row.amountCents === null ? null : money(row.amountCents);
 
     return {
@@ -87,6 +93,9 @@ export function createCatalogService(repo: CatalogRepository) {
       membersIncluded: row.membersIncluded,
       price,
       priceLabel: price === null ? 'Free' : format(price),
+      /* Empty rather than undefined: a product with no track is odd but not
+         broken, and the card should render without a special case. */
+      tracks: tracksByProduct.get(row.id) ?? [],
     };
   };
 
@@ -133,8 +142,32 @@ export function createCatalogService(repo: CatalogRepository) {
         repo.countProducts(filters, activeTrack?.id),
       ]);
 
+      /*
+       * The chips for the whole page in one query, then grouped in memory.
+       * This has to wait for the listing, since it needs the ids the listing
+       * chose — the one place in this method where a round trip is
+       * unavoidable rather than merely convenient.
+       */
+      const trackRows = await repo.listTracksForProducts(rows.map((r) => r.id));
+      const tracksByProduct = new Map<string, TrackSummary[]>();
+      for (const row of trackRows) {
+        const list = tracksByProduct.get(row.productId);
+        const summary: TrackSummary = {
+          id: row.id,
+          slug: row.slug,
+          name: row.name,
+          icon: row.icon,
+          colourToken: row.colourToken,
+        };
+        if (list) {
+          list.push(summary);
+        } else {
+          tracksByProduct.set(row.productId, [summary]);
+        }
+      }
+
       return {
-        products: rows.map(toShopProduct),
+        products: rows.map((row) => toShopProduct(row, tracksByProduct)),
         tracks: allTracks,
         activeTrack,
         filters,

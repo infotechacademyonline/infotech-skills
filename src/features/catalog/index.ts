@@ -14,6 +14,16 @@ import { getDb } from '@/db';
 import { createCatalogRepository } from './server/catalog.repository';
 import { createCatalogService } from './server/catalog.service';
 
+/*
+ * Components are part of the public surface too. A page importing
+ * '@/features/catalog/components/product-card' directly would be reaching
+ * past this file, which is exactly the rule the header describes.
+ */
+export { Pagination } from './components/pagination';
+export { PriceTag } from './components/price-tag';
+export { LEVEL_LABELS, ProductCard } from './components/product-card';
+export { ShopFilterBar } from './components/shop-filters';
+export { TrackChip } from './components/track-chip';
 export { PRODUCTS_PER_PAGE, SORT_OPTIONS, type SortOption } from './constants';
 export {
   PRODUCT_LEVELS,
@@ -28,6 +38,7 @@ export {
   TrackNotFoundError,
   type TrackSummary,
 } from './server/catalog.service';
+export { shopHref, withoutFilter } from './url';
 
 /*
  * Wired lazily, and cached for the process.

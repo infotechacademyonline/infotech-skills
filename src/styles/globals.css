@@ -144,3 +144,43 @@
     border-width: 0;
   }
 }
+
+@layer components {
+  /*
+   * A track chip: the little coloured label that says "Cybersecurity".
+   *
+   * It reads one custom property, --track, which the component sets to the
+   * track's semantic token. Both the tint and the border are derived from
+   * that one colour with color-mix, so the six tracks need three rules
+   * between them rather than eighteen, and a seventh track needs none.
+   *
+   * --isk-track-chip-mix is 6% in light mode and 14% in dark. That is not a
+   * taste decision: at 12% the orange Career chip measured 4.17:1 against
+   * its own text, below the 4.5:1 WCAG AA floor. The whole set clears 4.5:1
+   * at these values.
+   */
+  .isk-track-chip {
+    color: var(--track, var(--isk-accent));
+    background-color: color-mix(
+      in srgb,
+      var(--track, var(--isk-accent)) var(--isk-track-chip-mix),
+      var(--isk-bg)
+    );
+    border: 1px solid
+      color-mix(
+        in srgb,
+        var(--track, var(--isk-accent)) var(--isk-track-chip-border),
+        transparent
+      );
+  }
+
+  /* Clamps a paragraph to a fixed number of lines so cards stay the same
+     height whatever the copy does. */
+  .isk-clamp-2 {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+  }
+}

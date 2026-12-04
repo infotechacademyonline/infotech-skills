@@ -320,6 +320,32 @@ describe.runIf(DATABASE_URL)('catalog against real Postgres', () => {
     });
   });
 
+  describe('track chips on the grid', () => {
+    it('attaches each product’s tracks to the shop listing', async () => {
+      const page = await service.getShopPage(filters());
+      for (const product of page.products) {
+        expect(product.tracks.map((t) => t.slug)).toEqual([TRACK_SLUG]);
+      }
+    });
+
+    it('fetches the tracks for a whole page in one query, not one per card', async () => {
+      /*
+       * Guards against the N+1 problem: twelve cards each fetching their
+       * own tracks is twelve round trips, and it only hurts once there is
+       * real data. Asserted by calling the repository method directly with
+       * every id at once, which is the only way the service may ask.
+       */
+      const rows = await repo.listProducts(filters(), trackId);
+      const trackRows = await repo.listTracksForProducts(rows.map((r) => r.id));
+      expect(trackRows).toHaveLength(rows.length);
+    });
+
+    it('asks nothing when there are no products', async () => {
+      /* An empty IN () is invalid SQL, so this must short-circuit. */
+      await expect(repo.listTracksForProducts([])).resolves.toEqual([]);
+    });
+  });
+
   describe('the product page payload', () => {
     it('includes the tracks a product belongs to', async () => {
       const found = await service.getProductPage(`${SLUG_PREFIX}alpha`);

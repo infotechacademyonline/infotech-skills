@@ -41,12 +41,23 @@
      and to stay distinguishable from each other. Revisit in step 1.5 when
      the tiles are on screen and can be judged, and check the contrast of
      each against both backgrounds then. */
-  --isk-track-cybersecurity-600: #0891b2; /* cyan */
-  --isk-track-cloud-600: #2563eb; /* brand blue */
-  --isk-track-data-600: #7c3aed; /* violet */
-  --isk-track-programming-600: #db2777; /* pink */
-  --isk-track-networking-600: #059669; /* emerald */
-  --isk-track-career-600: #ea580c; /* orange */
+  /* Two shades per track, not one. A single mid-tone cannot be readable
+     text on BOTH a near-white page and a navy one: measured, the first
+     attempt at one shade each failed 17 of 18 contrast checks. The -700 is
+     used on light backgrounds, the -400 on dark. Every pair below clears
+     4.5:1 in all five places it is used; see step 1.5 in the plan. */
+  --isk-track-cybersecurity-700: #0e7490; /* cyan */
+  --isk-track-cybersecurity-400: #22d3ee;
+  --isk-track-cloud-700: #1d4ed8; /* blue */
+  --isk-track-cloud-400: #60a5fa;
+  --isk-track-data-700: #6d28d9; /* violet */
+  --isk-track-data-400: #a78bfa;
+  --isk-track-programming-700: #be185d; /* pink */
+  --isk-track-programming-400: #f472b6;
+  --isk-track-networking-700: #047857; /* emerald */
+  --isk-track-networking-400: #34d399;
+  --isk-track-career-700: #c2410c; /* orange */
+  --isk-track-career-400: #fb923c;
 
   /* ---------- Semantic roles (what components actually use) ---------- */
   /* Light mode is the default. */
@@ -70,12 +81,19 @@
   /* Semantic track roles. seed-data.ts stores these names minus the --isk-
      prefix, e.g. 'track-cybersecurity', so data never carries a hex value
      and a palette change does not require a database migration. */
-  --isk-track-cybersecurity: var(--isk-track-cybersecurity-600);
-  --isk-track-cloud: var(--isk-track-cloud-600);
-  --isk-track-data: var(--isk-track-data-600);
-  --isk-track-programming: var(--isk-track-programming-600);
-  --isk-track-networking: var(--isk-track-networking-600);
-  --isk-track-career: var(--isk-track-career-600);
+  --isk-track-cybersecurity: var(--isk-track-cybersecurity-700);
+  --isk-track-cloud: var(--isk-track-cloud-700);
+  --isk-track-data: var(--isk-track-data-700);
+  --isk-track-programming: var(--isk-track-programming-700);
+  --isk-track-networking: var(--isk-track-networking-700);
+  --isk-track-career: var(--isk-track-career-700);
+
+  /* How much track colour is mixed into a chip's background. Light mode
+     needs a fainter tint to keep the chip's own text above 4.5:1; dark
+     mode can take more. A chip derives its colours from whichever track
+     variable it is given, so adding a seventh track needs no new tokens. */
+  --isk-track-chip-mix: 6%;
+  --isk-track-chip-border: 35%;
 
   --isk-success: var(--isk-success-600);
   --isk-warning: var(--isk-warning-600);
@@ -163,6 +181,13 @@
   --isk-danger: #fb7185;
 
   --isk-ring: var(--isk-sky-300);
+  --isk-track-cybersecurity: var(--isk-track-cybersecurity-400);
+  --isk-track-cloud: var(--isk-track-cloud-400);
+  --isk-track-data: var(--isk-track-data-400);
+  --isk-track-programming: var(--isk-track-programming-400);
+  --isk-track-networking: var(--isk-track-networking-400);
+  --isk-track-career: var(--isk-track-career-400);
+  --isk-track-chip-mix: 14%;
 
   --isk-shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.4);
   --isk-shadow-md: 0 4px 12px -2px rgb(0 0 0 / 0.5);
@@ -194,6 +219,13 @@
     --isk-danger: #fb7185;
 
     --isk-ring: var(--isk-sky-300);
+    --isk-track-cybersecurity: var(--isk-track-cybersecurity-400);
+    --isk-track-cloud: var(--isk-track-cloud-400);
+    --isk-track-data: var(--isk-track-data-400);
+    --isk-track-programming: var(--isk-track-programming-400);
+    --isk-track-networking: var(--isk-track-networking-400);
+    --isk-track-career: var(--isk-track-career-400);
+    --isk-track-chip-mix: 14%;
 
     --isk-shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.4);
     --isk-shadow-md: 0 4px 12px -2px rgb(0 0 0 / 0.5);

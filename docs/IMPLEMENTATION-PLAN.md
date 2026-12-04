@@ -92,18 +92,19 @@ Terraform + ECS, staging, launch checklist from blueprint §18.
 
 ## Status log
 
-| Date       | Step    | Note                                                                                                                                                                     |
-| ---------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 2026-11-27 | 0.1     | Repo created, plan written                                                                                                                                               |
-| 2026-12-03 | 0.2–0.3 | Next.js + TypeScript + Tailwind scaffold, design tokens, light/dark verified. Commit d7c551e                                                                             |
-| 2026-12-04 | 0.4     | Biome 2.6.10, Husky pre-commit hook, lint-staged. Hook verified to reject a bad commit                                                                                   |
-| 2026-12-04 | 0.5     | Vitest 5.1.2, src/lib/money.ts with 40 tests and 100% line coverage. Pre-push hook added                                                                                 |
-| 2026-12-04 | 0.6     | Docker Compose: Postgres 17.8, Valkey 9.0, Mailpit 1.28. All verified, volume persistence tested                                                                         |
-| 2026-12-04 | 0.7     | Zod 4.6.7 env validation, server/client split, live-key guard, /api/health. 66 tests                                                                                     |
-| 2026-12-04 | 0.8     | GitHub Actions CI: 4 jobs, Postgres/Valkey service containers, gitleaks. Fixed a build-breaking env bug it exposed. 68 tests. **Phase 0 complete**                       |
-| 2026-12-04 | 1.1–1.2 | Drizzle 0.45.4 schema: tracks, products, product_tracks, product_versions, product_media, prices. First migration applied to Docker Postgres and verified with 12 checks |
-| 2026-12-04 | 1.3     | Seed script: 6 tracks, 19 workbooks, 19 track links, 18 prices. Idempotent across 3 runs. Totals cross-checked against blueprint section 4 ($427.00)                     |
-| 2026-12-04 | 1.4     | Catalog repository + service + public index. 29 tests (9 unit, 20 integration against real Postgres). 97 tests overall. CI test job now runs migrations first            |
+| Date       | Step    | Note                                                                                                                                                                                                       |
+| ---------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-11-27 | 0.1     | Repo created, plan written                                                                                                                                                                                 |
+| 2026-12-03 | 0.2–0.3 | Next.js + TypeScript + Tailwind scaffold, design tokens, light/dark verified. Commit d7c551e                                                                                                               |
+| 2026-12-04 | 0.4     | Biome 2.6.10, Husky pre-commit hook, lint-staged. Hook verified to reject a bad commit                                                                                                                     |
+| 2026-12-04 | 0.5     | Vitest 5.1.2, src/lib/money.ts with 40 tests and 100% line coverage. Pre-push hook added                                                                                                                   |
+| 2026-12-04 | 0.6     | Docker Compose: Postgres 17.8, Valkey 9.0, Mailpit 1.28. All verified, volume persistence tested                                                                                                           |
+| 2026-12-04 | 0.7     | Zod 4.6.7 env validation, server/client split, live-key guard, /api/health. 66 tests                                                                                                                       |
+| 2026-12-04 | 0.8     | GitHub Actions CI: 4 jobs, Postgres/Valkey service containers, gitleaks. Fixed a build-breaking env bug it exposed. 68 tests. **Phase 0 complete**                                                         |
+| 2026-12-04 | 1.1–1.2 | Drizzle 0.45.4 schema: tracks, products, product_tracks, product_versions, product_media, prices. First migration applied to Docker Postgres and verified with 12 checks                                   |
+| 2026-12-04 | 1.3     | Seed script: 6 tracks, 19 workbooks, 19 track links, 18 prices. Idempotent across 3 runs. Totals cross-checked against blueprint section 4 ($427.00)                                                       |
+| 2026-12-04 | 1.4     | Catalog repository + service + public index. 29 tests (9 unit, 20 integration against real Postgres). 97 tests overall. CI test job now runs migrations first                                              |
+| 2026-12-04 | 1.5–1.7 | Design system (Button, Card, Badge, TrackChip, PriceTag, ProductCard), /shop with filters, search, sort and paging, /workbooks/[slug]. Track colours settled: 30 contrast checks, 0 below 4.5:1. 105 tests |
 
 ### Known deviations
 
@@ -116,9 +117,36 @@ Terraform + ECS, staging, launch checklist from blueprint §18.
   question for the team; nineteen invented marketing promises would read as
   authoritative once in the database. Full-text search therefore indexes
   titles only until real copy exists.
-- The six `--isk-track-*` colour tokens are PROVISIONAL. The blueprint names
-  a `colour_token` per track but not the colours. Revisit in step 1.5 with
-  the tiles on screen, and check contrast against both backgrounds then.
+- The six track colours are now SETTLED, as two shades each. The first
+  attempt used one shade per track and failed 17 of 18 WCAG AA checks, for
+  a structural reason: no single mid-tone is readable as text on both a
+  near-white page and a navy one. The `-700` shades serve light mode, the
+  `-400` shades dark. Measured across all five uses (text on page, text on
+  chip, white on solid, and both dark-mode cases): 30 checks, none below
+  4.5:1. The chip tint is 6% in light mode because at 12% the orange Career
+  chip measured 4.17:1 against its own text.
+- A track chip derives its tint and border from one `--track` custom
+  property with `color-mix()`, so the six tracks cost three CSS rules
+  rather than eighteen and a seventh track costs none.
+- `colourToken` is validated against an allowlist before being written into
+  a style attribute. It comes from the database, and React does not
+  sanitise CSS custom property values, so a crafted token could otherwise
+  inject CSS. Nothing but the seed writes that column today; the admin
+  screen that will is on the roadmap, and by then this code will look
+  finished. Tested in track-chip.test.ts, injection string included.
+- Shop filters are links and a GET form, not client state. The grid ships
+  no JavaScript, and every filtered view is a real, shareable, indexable
+  URL. This is also why `shopHref` omits default values: `/shop` and
+  `/shop?sort=popular&page=1` must not both exist.
+- The product page's Buy button is disabled with a visible reason.
+  Checkout is phase 3; a live-looking button that silently does nothing is
+  worse than an honest one.
+- Product descriptions still show a placeholder line rather than invented
+  copy, for the reason recorded against step 1.3.
+- The components have no rendering tests yet — there is no
+  @testing-library/react in the project. Only `trackCssVar` is unit-tested,
+  because it is the one component decision with a security consequence.
+  Component and E2E tests are step 1.8.
 - `tsx` was added as a dev dependency to run the seed. The project is
   CommonJS, so Node cannot run a `.ts` file that uses extensionless imports,
   and `node --experimental-strip-types` fails on them. Drizzle's own docs use
