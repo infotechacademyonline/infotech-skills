@@ -28,7 +28,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
-    "db:check": "drizzle-kit check"
+    "db:check": "drizzle-kit check",
+    "db:seed": "tsx src/db/seed.ts"
   },
   "dependencies": {
     "@t3-oss/env-nextjs": "0.13.11",
@@ -50,6 +51,7 @@
     "husky": "9.1.7",
     "lint-staged": "17.6.3",
     "tailwindcss": "4.3.5",
+    "tsx": "4.23.15",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
   }

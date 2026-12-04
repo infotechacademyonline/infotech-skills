@@ -102,9 +102,26 @@ Terraform + ECS, staging, launch checklist from blueprint §18.
 | 2026-12-04 | 0.7     | Zod 4.6.7 env validation, server/client split, live-key guard, /api/health. 66 tests                                                                                     |
 | 2026-12-04 | 0.8     | GitHub Actions CI: 4 jobs, Postgres/Valkey service containers, gitleaks. Fixed a build-breaking env bug it exposed. 68 tests. **Phase 0 complete**                       |
 | 2026-12-04 | 1.1–1.2 | Drizzle 0.45.4 schema: tracks, products, product_tracks, product_versions, product_media, prices. First migration applied to Docker Postgres and verified with 12 checks |
+| 2026-12-04 | 1.3     | Seed script: 6 tracks, 19 workbooks, 19 track links, 18 prices. Idempotent across 3 runs. Totals cross-checked against blueprint section 4 ($427.00)                     |
 
 ### Known deviations
 
+- The seed covers tracks, products, track links and prices only. Blueprint
+  section 10 also asks for 2 plans and 3 test users; those tables arrive with
+  Better Auth (phase 2) and Stripe (phase 3), so seeding them now would mean
+  inventing tables ahead of the features that define them.
+- Product subtitles and descriptions are not seeded. Section 4 lists "who
+  writes the product descriptions and makes cover mockups?" as an open
+  question for the team; nineteen invented marketing promises would read as
+  authoritative once in the database. Full-text search therefore indexes
+  titles only until real copy exists.
+- The six `--isk-track-*` colour tokens are PROVISIONAL. The blueprint names
+  a `colour_token` per track but not the colours. Revisit in step 1.5 with
+  the tiles on screen, and check contrast against both backgrounds then.
+- `tsx` was added as a dev dependency to run the seed. The project is
+  CommonJS, so Node cannot run a `.ts` file that uses extensionless imports,
+  and `node --experimental-strip-types` fails on them. Drizzle's own docs use
+  tsx for the same reason.
 - `prices.product_id` is NOT NULL for now. Blueprint section 10 also hangs
   prices off membership plans; when `plans` arrives in phase 3 this relaxes to
   nullable with a check that exactly one of product_id / plan_id is set.
