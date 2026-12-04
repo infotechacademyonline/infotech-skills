@@ -92,12 +92,13 @@ Terraform + ECS, staging, launch checklist from blueprint §18.
 
 ## Status log
 
-| Date       | Step    | Note                                                                                         |
-| ---------- | ------- | -------------------------------------------------------------------------------------------- |
-| 2026-11-27 | 0.1     | Repo created, plan written                                                                   |
-| 2026-12-03 | 0.2–0.3 | Next.js + TypeScript + Tailwind scaffold, design tokens, light/dark verified. Commit d7c551e |
-| 2026-12-04 | 0.4     | Biome 2.6.10, Husky pre-commit hook, lint-staged. Hook verified to reject a bad commit       |
-| 2026-12-04 | 0.5     | Vitest 5.1.2, src/lib/money.ts with 40 tests and 100% line coverage. Pre-push hook added     |
+| Date       | Step    | Note                                                                                             |
+| ---------- | ------- | ------------------------------------------------------------------------------------------------ |
+| 2026-11-27 | 0.1     | Repo created, plan written                                                                       |
+| 2026-12-03 | 0.2–0.3 | Next.js + TypeScript + Tailwind scaffold, design tokens, light/dark verified. Commit d7c551e     |
+| 2026-12-04 | 0.4     | Biome 2.6.10, Husky pre-commit hook, lint-staged. Hook verified to reject a bad commit           |
+| 2026-12-04 | 0.5     | Vitest 5.1.2, src/lib/money.ts with 40 tests and 100% line coverage. Pre-push hook added         |
+| 2026-12-04 | 0.6     | Docker Compose: Postgres 17.8, Valkey 9.0, Mailpit 1.28. All verified, volume persistence tested |
 
 ### Known deviations
 

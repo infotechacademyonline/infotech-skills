@@ -19,6 +19,11 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "check": "pnpm lint && pnpm typecheck && pnpm test",
+    "services:up": "docker compose up -d --wait",
+    "services:down": "docker compose down",
+    "services:reset": "docker compose down -v && docker compose up -d --wait",
+    "services:logs": "docker compose logs -f",
+    "services:psql": "docker compose exec db psql -U isk -d isk_dev",
     "prepare": "husky"
   },
   "dependencies": {

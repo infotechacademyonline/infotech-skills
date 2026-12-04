@@ -1,0 +1,87 @@
+# docker-compose.yml
+# The backing services the app needs while you develop: a database, a cache
+# and a mail catcher. The app itself runs with `pnpm dev` on your machine
+# (fast, hot reload); only the services it talks to live in containers.
+#
+# Start them:  pnpm services:up
+# Stop them:   pnpm services:down
+#
+# Versions deliberately match what production will run on AWS (blueprint
+# section 19), so a query that works here works there:
+#   postgres 17  ->  Amazon RDS for PostgreSQL 17
+#   valkey 9     ->  Amazon ElastiCache (Valkey)
+# Mailpit has no production equivalent; real mail goes through Resend or SES.
+
+name: infotech-skills
+
+services:
+  db:
+    image: postgres:17.8-alpine
+    container_name: isk-db
+    restart: unless-stopped
+    environment:
+      # Local development credentials only. These are not secrets: the port
+      # is bound to 127.0.0.1 and the data is seeded, disposable fixtures.
+      # Real credentials live in AWS Secrets Manager and never in a file.
+      POSTGRES_USER: isk
+      POSTGRES_PASSWORD: isk_local_dev
+      POSTGRES_DB: isk_dev
+      # Make local sorting and comparison behave like RDS.
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+    ports:
+      # 127.0.0.1 prefix means only this machine can reach it. Without it,
+      # Docker would expose the database to your whole network.
+      - "127.0.0.1:5432:5432"
+    volumes:
+      # A named volume keeps the data when the container is recreated.
+      # Delete it with `pnpm services:reset` to start from nothing.
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      # Compose uses this to know when the database is genuinely ready to
+      # accept queries, not merely when the process has started.
+      test: ["CMD-SHELL", "pg_isready -U isk -d isk_dev"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+  cache:
+    image: valkey/valkey:9.0-alpine
+    container_name: isk-cache
+    restart: unless-stopped
+    # Valkey is the open-source continuation of Redis. Used for rate limits
+    # (blueprint section 13) and hot-read caching (section 15).
+    command: ["valkey-server", "--save", "60", "1", "--loglevel", "warning"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - cache-data:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mail:
+    image: axllent/mailpit:v1.28
+    container_name: isk-mail
+    restart: unless-stopped
+    # Mailpit pretends to be an SMTP server and keeps every message instead
+    # of delivering it. Open http://localhost:8025 to read receipts, magic
+    # links and download emails without sending anything to a real inbox.
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: 1
+      MP_SMTP_AUTH_ALLOW_INSECURE: 1
+      MP_MAX_MESSAGES: 500
+    ports:
+      - "127.0.0.1:1025:1025" # SMTP, where the app sends
+      - "127.0.0.1:8025:8025" # web inbox, where you read
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  db-data:
+  cache-data:
