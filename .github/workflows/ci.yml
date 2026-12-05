@@ -7,6 +7,7 @@
 #   quality  does the code meet our standards?
 #   test     does it behave correctly, against real Postgres and Valkey?
 #   build    does it actually compile into something deployable?
+#   image    does the container build, boot, and serve real pages?
 #   secrets  did anyone commit a credential?
 
 name: CI
@@ -171,6 +172,128 @@ jobs:
         env:
           SKIP_ENV_VALIDATION: "true"
           NEXT_PUBLIC_SITE_URL: https://infotechskills.com
+
+  image:
+    name: Container image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    # The strongest gate in this file, and the last one added, because it
+    # was the only one that would have caught what `pnpm build` could not:
+    #
+    #   - the image built but the app had been prerendering catalogue pages
+    #     at build time, so it needed a database to compile at all;
+    #   - a container with a broken environment logged "Ready" and then
+    #     served 500s, because validation only ran on the first request.
+    #
+    # `pnpm build` on a developer's machine finds neither. Both are about
+    # the boundary between building and RUNNING, and only running the thing
+    # tests that.
+
+    # These match docker-compose.yml, because the containers these steps
+    # talk to are the ones compose started.
+    #
+    # Only DATABASE_URL is strictly required today: drizzle.config.ts and
+    # src/db/seed.ts both read process.env directly and import
+    # src/db/client.ts rather than src/db/index.ts, precisely so a
+    # command-line script does not have to satisfy the whole application
+    # schema. The rest are set at JOB level anyway, so that a step added
+    # later which does load src/lib/env.ts finds a complete environment
+    # instead of failing on a variable nobody thought about.
+    #
+    # Note what is NOT here: no BETTER_AUTH_SECRET, no Stripe key. The
+    # container gets those from docker-compose.yml, and they are fakes.
+    env:
+      DATABASE_URL: postgresql://isk:isk_local_dev@127.0.0.1:5432/isk_dev
+      REDIS_URL: redis://127.0.0.1:6379
+      SMTP_HOST: 127.0.0.1
+      SMTP_PORT: "1025"
+      EMAIL_FROM: "Infotech Skills <no-reply@infotechskills.test>"
+      NEXT_PUBLIC_SITE_URL: http://localhost:3000
+
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      # Node is here for the migration and seed scripts only. The image
+      # itself is built by Docker and needs none of this.
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Exactly the compose file developers use, so CI cannot drift away
+      # from "works on my machine" by testing something else.
+      - name: Start the database and cache
+        run: pnpm services:up
+
+      - name: Apply migrations
+        run: pnpm db:migrate
+
+      # Seeded here, unlike the test job. The smoke checks below ask for a
+      # real workbook page by slug, which needs rows to exist. The test job
+      # builds its own fixtures and deliberately does NOT seed.
+      - name: Seed the catalogue
+        run: pnpm db:seed
+
+      # --wait blocks until the container reports HEALTHY, not merely
+      # started, so a container that boots and immediately dies fails here
+      # rather than in a confusing curl error below.
+      - name: Build the image and start the container
+        run: pnpm prod:up
+
+      - name: Smoke test the running container
+        run: |
+          set -euo pipefail
+
+          echo "--- health"
+          curl -fsS http://localhost:3000/api/health | tee /tmp/health.json
+          echo
+          # Proves the container is running as production, not that it
+          # merely answered. A dev server would also return 200 here.
+          grep -q '"environment":"production"' /tmp/health.json
+
+          echo "--- pages"
+          for path in / /shop /workbooks/cloud-security; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:3000$path")
+            echo "$path -> $code"
+            [ "$code" = "200" ]
+          done
+
+          # A slug that does not exist must be a real 404. Serving a 200
+          # "not found" page would tell every crawler it exists.
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/workbooks/definitely-not-real)
+          echo "/workbooks/definitely-not-real -> $code"
+          [ "$code" = "404" ]
+
+          echo "--- the catalogue actually rendered"
+          # Guards against a page that returns 200 while showing nothing,
+          # which is what a silent database failure looks like.
+          curl -fsS http://localhost:3000/shop | grep -q "Cloud Security Workbook"
+
+      # A broken environment must kill the container, not make it serve
+      # errors. Verified by running the image with a database URL that the
+      # production guard rejects and asserting a NON-ZERO exit.
+      - name: A misconfigured container must refuse to start
+        run: |
+          set -euo pipefail
+          if docker run --rm               -e NODE_ENV=production               -e DATABASE_URL=postgresql://isk:x@127.0.0.1:5432/isk               -e BETTER_AUTH_SECRET=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa               -e STRIPE_SECRET_KEY=sk_test_x               -e NEXT_PUBLIC_SITE_URL=http://localhost:3000               infotech-skills:local; then
+            echo "FAIL: the container started with an invalid environment"
+            exit 1
+          fi
+          echo "OK: it refused to start"
+
+      # if: always() - when a smoke test fails, the container logs are the
+      # only way to find out why, and the next step tears them down.
+      - name: Container logs
+        if: always()
+        run: docker compose --profile prod logs app
+
+      - name: Stop everything
+        if: always()
+        run: pnpm prod:down
 
   secrets:
     name: Secret scan

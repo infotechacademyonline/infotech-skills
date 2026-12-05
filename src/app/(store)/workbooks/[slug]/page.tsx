@@ -37,9 +37,54 @@ import { catalog } from '@/features/catalog/server';
 
 type Params = { params: Promise<{ slug: string }> };
 
-export async function generateStaticParams() {
-  const slugs = await catalog().getVisibleSlugs();
-  return slugs.map(({ slug }) => ({ slug }));
+/*
+ * Rendered on demand and then CACHED for five minutes, rather than
+ * prerendered when the image is built.
+ *
+ * This replaced a generateStaticParams that listed every visible slug at
+ * build time. Two things were wrong with that, and the Docker build only
+ * exposed the first:
+ *
+ * 1. The build needed a database. `docker build` has no network to one and
+ *    should not: a build that reaches into infrastructure is not
+ *    reproducible, and handing it credentials is how credentials leak.
+ *
+ * 2. The worse one. Prerendering baked the CATALOGUE into the image. The
+ *    catalogue lives in a database that editors change; the image is built
+ *    once per deploy. So publishing a workbook would not have appeared on
+ *    the site until somebody rebuilt and redeployed - and nobody would have
+ *    understood why, because the database plainly contained the row.
+ *
+ * What happens instead: the first request for a workbook renders it and
+ * stores the result. Every request after that is served from that cache,
+ * which is as fast as a static file. Five minutes later the next request
+ * triggers a quiet re-render in the background. So an editor's change
+ * appears within five minutes, with no deploy, and visitors never wait for
+ * it.
+ *
+ * The cost is honest: the very first visitor after a deploy, or after the
+ * window expires, pays for one database query. The blueprint's section 15
+ * read cache will take even that away.
+ */
+export const revalidate = 300;
+
+/*
+ * Deliberately EMPTY, and deliberately still here.
+ *
+ * Returning no slugs means nothing is prerendered at build time, which is
+ * what keeps the Docker build hermetic. But the function's presence is
+ * what puts this route in Next's incremental-static mode at all: deleting
+ * it made the route fully dynamic - measured, not assumed, with
+ * `curl -I` returning `no-store` on every hit and the build table showing
+ * `f (Dynamic)` instead of a cached route.
+ *
+ * So: no paths known at build, every path generated on first request and
+ * then cached for `revalidate` seconds. `dynamicParams` defaults to true,
+ * which is what allows a slug that was not in this list to be served at
+ * all rather than 404.
+ */
+export function generateStaticParams(): { slug: string }[] {
+  return [];
 }
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {

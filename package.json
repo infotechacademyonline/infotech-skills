@@ -2,7 +2,7 @@
   "name": "infotech-skills",
   "version": "0.1.0",
   "private": true,
-  "description": "Infotech Skills — digital products store for IT learning workbooks",
+  "description": "Infotech Skills \u2014 digital products store for IT learning workbooks",
   "packageManager": "pnpm@10.11.0",
   "engines": {
     "node": ">=22"
@@ -24,6 +24,10 @@
     "services:reset": "docker compose down -v && docker compose up -d --wait",
     "services:logs": "docker compose logs -f",
     "services:psql": "docker compose exec db psql -U isk -d isk_dev",
+    "image:build": "docker build -t infotech-skills:local .",
+    "prod:up": "docker compose --profile prod up -d --build --wait",
+    "prod:down": "docker compose --profile prod down",
+    "prod:logs": "docker compose logs -f app",
     "prepare": "husky",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",

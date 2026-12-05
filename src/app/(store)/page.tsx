@@ -53,6 +53,21 @@ const HOW_IT_WORKS = [
   },
 ] as const;
 
+/*
+ * The home page shows live catalogue data, so it is NOT frozen into the
+ * build either. See the long note in workbooks/[slug]/page.tsx: the
+ * catalogue changes when an editor publishes, not when we deploy, and a
+ * page prerendered at build time cannot know that.
+ *
+ * `force-dynamic` rather than the `revalidate` used there, because this
+ * route has no dynamic segment: ISR needs a first request to cache
+ * AGAINST, and a single fixed path would simply be prerendered at build
+ * time regardless, which is the thing being avoided. Every visit therefore
+ * costs one query - small, local, and on the list to be cached in
+ * blueprint section 15.
+ */
+export const dynamic = 'force-dynamic';
+
 export default async function HomePage() {
   /*
    * One call, not two. getShopPage already returns the tracks alongside

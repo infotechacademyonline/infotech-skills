@@ -1,0 +1,54 @@
+# .dockerignore
+# What NOT to send to the Docker daemon when building.
+#
+# Everything not listed here is uploaded as "build context" before the first
+# instruction runs. Without this file that includes node_modules and .next -
+# hundreds of megabytes, copied on every build, only to be overwritten
+# inside the image anyway.
+#
+# It is also a SECURITY control. `COPY . .` in the builder stage copies
+# whatever reaches it, and a file that lands in any layer stays in the image
+# history even if a later stage deletes it. .env.local must never get that
+# far.
+
+# Secrets. The first entry, for a reason.
+.env
+.env.*
+!.env.example
+
+# Reinstalled from the lockfile inside the image.
+node_modules
+
+# Rebuilt inside the image. Copying a host build would mix a Windows build
+# into a Linux image, which fails in ways that are hard to read.
+.next
+out
+build
+coverage
+tsconfig.tsbuildinfo
+
+# History and local tooling the runtime has no use for.
+.git
+.gitignore
+.gitattributes
+.github
+.husky
+.vscode
+.idea
+
+# Tests, docs and editor config: none of it runs in production.
+**/*.test.ts
+**/*.test.tsx
+**/*.spec.ts
+vitest.config.mts
+biome.json
+.editorconfig
+docs
+README.md
+*.log
+
+# Docker's own files. Changing a comment in here should not invalidate the
+# build cache.
+Dockerfile
+.dockerignore
+docker-compose*.yml

@@ -6,6 +6,19 @@
 # Start them:  pnpm services:up
 # Stop them:   pnpm services:down
 #
+# There is also a PROD-LIKE profile, which adds the `app` service: the real
+# Docker image, running the way it will run on a server, talking to these
+# same containers over Docker's internal network.
+#
+#   pnpm prod:up     build the image and start everything
+#   pnpm prod:logs   watch the app container
+#   pnpm prod:down   stop it
+#
+# A `profiles:` key means a service is NOT started by a plain
+# `docker compose up`. So `pnpm services:up` keeps doing exactly what it did
+# before - database, cache and mail only - and the app container appears
+# only when you ask for it by name.
+#
 # Versions deliberately match what production will run on AWS (blueprint
 # section 19), so a query that works here works there:
 #   postgres 17  ->  Amazon RDS for PostgreSQL 17
@@ -81,6 +94,84 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  # ----------------------------------------------------------- prod-like ----
+  # The application itself, as a container. Only started with the `prod`
+  # profile; `pnpm dev` is still the way to write code.
+  #
+  # What this is FOR: `pnpm dev` and `pnpm build` both run on Windows, on
+  # your Node version, with your .env.local and your node_modules. A server
+  # runs none of those. This profile is where you find out - before a
+  # deploy does - that something only worked because of your machine.
+  app:
+    profiles: ["prod"]
+    build:
+      context: .
+      # The default, written out so it is obvious which file is in play.
+      dockerfile: Dockerfile
+      args:
+        # Baked into the browser bundle at BUILD time, so it has to be an
+        # argument rather than an environment variable. See the Dockerfile.
+        NEXT_PUBLIC_SITE_URL: http://localhost:3000
+    image: infotech-skills:local
+    container_name: isk-app
+    restart: unless-stopped
+
+    environment:
+      NODE_ENV: production
+
+      # `db`, not 127.0.0.1. Inside the container, localhost IS the
+      # container, so 127.0.0.1:5432 is nothing at all. Compose puts every
+      # service on one network where the SERVICE NAME resolves to it.
+      #
+      # This is also why the production guard in env.schema.ts passes here:
+      # it refuses a production start against a localhost database, and
+      # this is a real network hop to another host.
+      DATABASE_URL: postgresql://isk:isk_local_dev@db:5432/isk_dev
+      REDIS_URL: redis://cache:6379
+      SMTP_HOST: mail
+      SMTP_PORT: "1025"
+      EMAIL_FROM: "Infotech Skills <no-reply@infotechskills.test>"
+      NEXT_PUBLIC_SITE_URL: http://localhost:3000
+
+      # NODE_ENV=production makes the env guard demand these, which is the
+      # point: it proves the guard runs in the container. They are OBVIOUS
+      # fakes and they stay that way - this profile never touches a real
+      # key. Real values come from AWS Secrets Manager, injected by the
+      # task definition, never from a file in the repository.
+      BETTER_AUTH_SECRET: local-prod-like-not-a-real-secret-0000000000
+      BETTER_AUTH_URL: http://localhost:3000
+      STRIPE_SECRET_KEY: sk_test_local_prod_like_only
+
+      # Shows up in /api/health, so you can tell which build is running.
+      APP_VERSION: local
+
+    ports:
+      - "127.0.0.1:3000:3000"
+
+    # Wait for the database to be HEALTHY, not merely started. Without
+    # `condition`, compose starts the app the moment the database process
+    # exists, and the app loses the race perhaps one time in three - the
+    # kind of failure that looks random and is not.
+    depends_on:
+      db:
+        condition: service_healthy
+      cache:
+        condition: service_healthy
+
+    # The image already declares a HEALTHCHECK. It is repeated here only to
+    # shorten the interval for local use, where waiting 30s to learn that a
+    # container is up is tedious.
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
 
 volumes:
   db-data:
