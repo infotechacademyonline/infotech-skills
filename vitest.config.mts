@@ -1,34 +1,68 @@
 /**
- * vitest.config.ts
- * Configuration for the unit and integration test runner.
- * Read by: `pnpm test` and `pnpm test:watch`.
+ * vitest.config.mts
+ * Configuration for the unit, component and integration test runner.
+ * Read by: `pnpm test`, `pnpm test:watch` and `pnpm test:coverage`.
+ *
+ * Two PROJECTS, one command
+ * -------------------------
+ * Most of this codebase is pure logic or talks to a database. None of that
+ * needs a browser, and giving it one costs real time: jsdom builds a fake
+ * DOM, window, navigator and document for every test file that loads it.
+ *
+ * Component tests do need that fake browser. So the suite is split into two
+ * projects with different environments, and `pnpm test` runs both.
+ *
+ * The rule is the file extension, which means nobody has to remember it:
+ *
+ *   *.test.ts    Node. Logic, schemas, services, real Postgres.
+ *   *.test.tsx   jsdom. Anything that RENDERS a component.
+ *
+ * A .tsx test exists precisely because it returns JSX, so the extension
+ * already tells you a DOM is involved. Picking the environment per file
+ * with a magic comment at the top works too, and is one more thing to
+ * forget on the day it matters.
  */
 
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
+const alias = {
+  // Mirror the "@/..." alias from tsconfig.json, so tests import modules
+  // exactly the way the application does.
+  '@': fileURLToPath(new URL('./src', import.meta.url)),
+};
+
 export default defineConfig({
-  resolve: {
-    // Mirror the "@/..." alias from tsconfig.json, so tests import modules
-    // exactly the way the application does.
-    alias: {
-      '@': fileURLToPath(new URL('./src', import.meta.url)),
-    },
-  },
+  resolve: { alias },
   test: {
-    // Let test files use describe/it/expect without importing them.
-    globals: true,
-
-    // Most of our logic is pure or talks to a database, not a browser.
-    // Component tests will opt into a DOM environment per file later.
-    environment: 'node',
-
-    include: [
-      'src/**/*.test.ts',
-      'src/**/*.test.tsx',
-      'tests/unit/**/*.test.ts',
+    projects: [
+      {
+        resolve: { alias },
+        test: {
+          // Shows in the runner's output, so a failure says which world it
+          // happened in. That matters: the same assertion can pass in Node
+          // and fail in jsdom.
+          name: 'node',
+          globals: true,
+          environment: 'node',
+          include: ['src/**/*.test.ts', 'tests/unit/**/*.test.ts'],
+          exclude: ['node_modules', '.next', 'tests/e2e'],
+        },
+      },
+      {
+        resolve: { alias },
+        test: {
+          name: 'dom',
+          globals: true,
+          environment: 'jsdom',
+          include: ['src/**/*.test.tsx', 'tests/component/**/*.test.tsx'],
+          exclude: ['node_modules', '.next', 'tests/e2e'],
+          // Runs before every DOM test file: adds the extra matchers and
+          // unmounts components between tests. See the file for why.
+          setupFiles: ['./tests/setup/dom.ts'],
+        },
+      },
     ],
-    exclude: ['node_modules', '.next', 'tests/e2e'],
 
     coverage: {
       provider: 'v8',

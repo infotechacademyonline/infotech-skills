@@ -57,7 +57,7 @@ Downloads, the web reader and (later) video playback all check that one table. N
 | 1.5  | Design-system components: Button, Card, Badge, PriceTag, ProductCard                |
 | 1.6  | `/shop` grid with filters, `/workbooks/[slug]` product page                         |
 | 1.7  | All 5 screen states (loading, empty, error, offline, success)                       |
-| 1.8  | Component + integration tests, Playwright first E2E                                 |
+| 1.8  | Component + integration tests, Playwright first E2E ✅                              |
 
 ### Phase 2 — Accounts and access
 
@@ -108,8 +108,26 @@ Terraform + ECS, staging, launch checklist from blueprint §18.
 | 2026-12-04 | 1.6     | Site header with skip link, footer, (store) route group layout, real home page. Production build: 19 workbook pages prerendered, / static, /shop dynamic                                                                                                                                                                            |
 | 2026-12-04 | 1.5–1.6 | **Visual redesign.** Real logo, brand palette sampled from it, shadcn/ui, canvas hero, generated workbook covers, light/dark/system theme toggle. Rebuilt home, /shop and /workbooks/[slug]. Contrast re-measured in both themes: 0 failures. 108 tests, production build green                                                     |
 | 2026-12-05 | 0.6/0.8 | **Production image and the container gate.** Multi-stage Dockerfile (digest-pinned, non-root, standalone, 329 MB), prod-like compose profile, fifth CI job that builds the image and smoke-tests the running container. Catalogue pages moved off build-time prerendering; env now validated at server start via instrumentation.ts |
+| 2026-12-06 | 1.8     | **Component and E2E tests. Phase 1 complete.** Vitest split into node/jsdom projects (.test.ts vs .test.tsx), 22 component tests, Playwright with 12 tests x 2 viewports run against the production CONTAINER in CI. Each new test proved to fail before it passed. 130 tests, coverage 93.75%                                      |
 
 ### Known deviations
+
+- The E2E base URL is `localhost`, never `127.0.0.1`. The Next DEV server
+  binds its hot-reload WebSocket to the origin: served over 127.0.0.1 the
+  handshake failed, the dev runtime never finished booting, and React never
+  HYDRATED - every page rendered correctly and nothing was interactive.
+  Four theme tests failed against a component that was working. Worth
+  remembering as a shape: server HTML right, nothing interactive, suspect
+  hydration and read the console before the component.
+- `<html>` carries `suppressHydrationWarning`, scoped to that element only.
+  The inline theme script sets data-theme before React hydrates - which is
+  the point of it - and the server cannot render a value that lives in the
+  visitor's localStorage. A guard in tests/e2e/theme.spec.ts fails the
+  build if any OTHER hydration warning appears.
+- React logs "Encountered a script tag while rendering React component" for
+  the inline theme script. Dev-only: it does not appear against the
+  production container. The script only needs to run once per document
+  load, which is exactly when it does run.
 
 - The catalogue pages no longer prerender at build time. `/workbooks/[slug]`
   keeps a `generateStaticParams` that returns an EMPTY list — the function's

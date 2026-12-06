@@ -67,10 +67,38 @@ export const viewport: Viewport = {
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  /*
+   * On suppressHydrationWarning below.
+   *
+   * The theme script sets data-theme on <html> BEFORE React hydrates -
+   * that is the whole point of it, since waiting for React would mean a
+   * visitor who chose dark sees a frame of white on every navigation.
+   *
+   * React then finds an attribute on <html> that the server did not
+   * render, and reports a hydration mismatch:
+   *
+   *   A tree hydrated but some attributes of the server rendered HTML
+   *   didn't match the client properties.
+   *
+   * The server CANNOT render it: the choice lives in the visitor's
+   * localStorage, which no server has ever seen. So the mismatch is
+   * intended, and this tells React to expect it.
+   *
+   * Note how narrow it is. It covers THIS element's attributes only, not
+   * its children, so a genuine mismatch anywhere inside the app is still
+   * reported - which is why it is here and not on <body>. A hydration
+   * guard in tests/e2e/theme.spec.ts fails the build if one appears.
+   *
+   * (The comment lives out here, rather than beside the attribute it
+   * explains, because the inside of a JSX opening tag is parsed as markup
+   * and not as expressions. A block comment placed between two attributes
+   * is a syntax error there.)
+   */
   return (
     <html
       lang="en"
       className={`${inter.variable} ${jetbrainsMono.variable} ${manrope.variable}`}
+      suppressHydrationWarning
     >
       <head>
         {/* Before first paint, so a visitor who chose dark never sees a
