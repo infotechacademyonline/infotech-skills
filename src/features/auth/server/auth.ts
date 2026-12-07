@@ -24,6 +24,7 @@ import 'server-only';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { nextCookies } from 'better-auth/next-js';
+import { haveIBeenPwned } from 'better-auth/plugins/haveibeenpwned';
 import { magicLink } from 'better-auth/plugins/magic-link';
 import { getDb } from '@/db';
 import {
@@ -34,10 +35,50 @@ import {
   verifications,
 } from '@/db/schema/auth';
 import { env } from '@/lib/env';
-import { sendMagicLinkEmail } from './magic-link-email';
+import { MIN_PASSWORD_LENGTH } from '../password';
+import {
+  sendMagicLinkEmail,
+  sendResetPasswordEmail,
+  sendVerificationEmail,
+} from './emails';
 
 /** Fifteen minutes, in seconds. Blueprint section 17. */
 const MAGIC_LINK_TTL_SECONDS = 60 * 15;
+
+/**
+ * One hour, in seconds, for the two links that are not a sign-in.
+ *
+ * Longer than a magic link on purpose. A magic link IS a session: fifteen
+ * minutes limits how long a stolen one is useful. Confirming an address or
+ * choosing a new password is a one-off errand somebody may come back to
+ * after lunch, and a link that died while they were away sends them round
+ * the loop again for no gain in safety — the reset link still works once,
+ * and using it still ends every existing session.
+ */
+const EMAIL_ACTION_TTL_SECONDS = 60 * 60;
+
+/**
+ * The shortest password we accept.
+ *
+ * Longer than the usual eight. The reasoning, in order:
+ *
+ *   - composition rules ("one capital, one symbol") are not used at all.
+ *     NIST dropped them in SP 800-63B because they push people towards
+ *     Password1! and nothing else, and they make a password harder to
+ *     remember without making it harder to guess
+ *   - the breached-password check below does the work of catching the
+ *     passwords that are actually used in attacks, which is a far better
+ *     filter than any rule about characters
+ *   - what remains is offline cracking, if our hashes ever leak. scrypt
+ *     makes that expensive per guess; length is what makes the number of
+ *     guesses impossible. Twelve characters is where that curve turns
+ *
+ * It is friction, and it is the only friction imposed.
+ *
+ * The number itself lives in ../password.ts, which the browser can read
+ * too, so the hint printed under the field cannot drift away from the rule
+ * enforced here.
+ */
 
 /** Thirty days, in seconds. */
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
@@ -199,16 +240,71 @@ function createAuth() {
       },
     },
 
-    /*
-     * Email and password sign-in is deliberately off.
-     *
-     * Blueprint section 11 lists it as a v1 option alongside magic links
-     * and Google, and section 17 requires that passwords be hashed AND
-     * checked against breached-password lists. Turning the flag on without
-     * that check would ship the weakest of the three ways in. It arrives
-     * with the haveibeenpwned plugin, in its own step.
-     */
-    emailAndPassword: { enabled: false },
+    emailAndPassword: {
+      enabled: true,
+      minPasswordLength: MIN_PASSWORD_LENGTH,
+
+      /*
+       * Nobody signs in until the address is confirmed.
+       *
+       * This closes a real hole rather than a theoretical one. The sign-up
+       * form is public and takes any address, so without it I can register
+       * YOUR email with a password I choose. You later sign in with a
+       * magic link, find an account that works, and never learn that
+       * somebody else also holds a working password to it.
+       *
+       * With this on, that account cannot be signed into at all until
+       * somebody opens the confirmation email — which only the real owner
+       * of the address can do.
+       */
+      requireEmailVerification: true,
+
+      /*
+       * No session straight after sign-up, because there is nothing to
+       * give a session to yet: the address is unconfirmed. Leaving this at
+       * its default (true) would create a session the next request would
+       * refuse, which looks like a bug.
+       */
+      autoSignIn: false,
+
+      resetPasswordTokenExpiresIn: EMAIL_ACTION_TTL_SECONDS,
+
+      /*
+       * Resetting the password throws out every existing session.
+       *
+       * The case this is for: somebody else is in the account. Changing
+       * the password while their session stays valid does not remove
+       * them — it just means they cannot sign in AGAIN, which they have
+       * no need to do. "I changed my password" has to mean "and they are
+       * out", or the feature is theatre.
+       */
+      revokeSessionsOnPasswordReset: true,
+
+      sendResetPassword: async ({ user, url }) => {
+        await sendResetPasswordEmail({ email: user.email, url });
+      },
+    },
+
+    emailVerification: {
+      expiresIn: EMAIL_ACTION_TTL_SECONDS,
+      sendOnSignUp: true,
+
+      /*
+       * Also sent when somebody with an unconfirmed address tries to sign
+       * in. Without it, a person whose first email was lost to a spam
+       * folder has no way forward at all: they cannot sign in, and nothing
+       * on the page can send them another one.
+       */
+      sendOnSignIn: true,
+
+      // Confirming the address is proof enough; making them sign in again
+      // immediately afterwards is a step that protects nothing.
+      autoSignInAfterVerification: true,
+
+      sendVerificationEmail: async ({ user, url }) => {
+        await sendVerificationEmail({ email: user.email, url });
+      },
+    },
 
     plugins: [
       magicLink({
@@ -250,6 +346,40 @@ function createAuth() {
         sendMagicLink: async ({ email, url }) => {
           await sendMagicLinkEmail({ email, url });
         },
+      }),
+
+      /*
+       * Refuse passwords that appear in known breach corpora.
+       *
+       * Blueprint section 17: "passwords hashed (scrypt/argon2) and
+       * checked against breached-password lists". This is that check, and
+       * it is the single most effective password rule available — the
+       * passwords used in real credential-stuffing attacks are not weak
+       * in the "too short" sense, they are passwords that have already
+       * leaked from somewhere else.
+       *
+       * How it avoids sending us anyone's password anywhere
+       * ---------------------------------------------------
+       * It hashes the password with SHA-1 and sends only the FIRST FIVE
+       * characters of that hash to Have I Been Pwned. The service answers
+       * with every leaked hash sharing that prefix — several hundred of
+       * them — and the comparison happens here. So the service learns
+       * that somebody, somewhere, chose a password whose hash starts with
+       * those five characters, which narrows it to roughly one in a
+       * million of its corpus and identifies nothing. This is called
+       * k-anonymity, and it is the reason this check is acceptable at
+       * all; sending the password, or the whole hash, would not be.
+       *
+       * It fails CLOSED: if the service cannot be reached, sign-up is
+       * refused rather than waved through. That is the right default for
+       * a security check and it is worth knowing, because it means an
+       * outage at a third party stops new registrations. If that ever
+       * becomes the wrong trade, it is a decision to make deliberately
+       * and not to discover.
+       */
+      haveIBeenPwned({
+        customPasswordCompromisedMessage:
+          'That password has appeared in a known data breach. Choose a different one — it is not about how strong it looks, it is that attackers already have this exact password on a list.',
       }),
 
       /*

@@ -107,7 +107,39 @@ describe('getCurrentUser', () => {
     await getCurrentUser();
 
     expect(headersMock).toHaveBeenCalledTimes(1);
-    expect(getSession).toHaveBeenCalledWith({ headers: expect.any(Headers) });
+    expect(getSession).toHaveBeenCalledWith({
+      headers: expect.any(Headers),
+      query: { disableCookieCache: true },
+    });
+  });
+
+  it('never answers from the cookie cache', async () => {
+    /*
+     * Its own test, because this is a security property rather than a
+     * detail of the call above, and it was learned the hard way.
+     *
+     * Better Auth keeps a signed five-minute copy of the session in a
+     * second cookie so that reading one usually costs no query. That copy
+     * cannot be forged — but it cannot be REVOKED either, because deleting
+     * the session row does not reach into somebody's browser. An
+     * end-to-end test signed two browsers into one account, reset the
+     * password in the first, and watched the second carry on being served
+     * the account page.
+     *
+     * A password reset is usually done BECAUSE somebody else has the
+     * password, so those five minutes belong to exactly the person it is
+     * meant to lock out. `disableCookieCache` is what closes them, and it
+     * is one word that can be deleted without anything visibly breaking —
+     * which is precisely why it is pinned here.
+     */
+    getSession.mockResolvedValue(sessionFor());
+    await getCurrentUser();
+
+    const call = getSession.mock.calls[0]?.[0] as {
+      query?: { disableCookieCache?: boolean };
+    };
+
+    expect(call.query?.disableCookieCache).toBe(true);
   });
 
   it('turns a missing image into null rather than undefined', async () => {

@@ -68,22 +68,57 @@ export default defineConfig({
    */
   forbidOnly: !!process.env.CI,
 
-  // Retry in CI only. Locally a flake should be seen and fixed; in CI a
-  // single retry absorbs genuine infrastructure noise without hiding a
-  // test that fails consistently.
-  retries: process.env.CI ? 1 : 0,
+  /*
+   * One retry everywhere, which is a change from "CI only" and worth the
+   * explanation, because the usual advice is the opposite: locally a flake
+   * should be seen and fixed rather than retried away.
+   *
+   * The exception is a dependency we do not control. Sign-up and password
+   * reset both call api.pwnedpasswords.com, and the breach check fails
+   * CLOSED — if the service does not answer, the sign-up is refused with
+   * "Failed to check password. Please try again later." That is the right
+   * behaviour for the product: quietly accepting an unchecked password
+   * would defeat the point of checking. It also means a slow third party
+   * shows up as a failed test, and it was seen twice: once as a
+   * thirty-six-second cold DNS and TLS handshake, once mid-suite.
+   *
+   * A retry is honest about that. It absorbs a transient outage without
+   * hiding anything, because a test that fails for a real reason fails
+   * both times. What it must not become is a reason to stop reading
+   * failures — a test that needs its retry regularly is telling you
+   * something, and in this case it would be telling you that sign-up is
+   * unavailable whenever HIBP is slow. That risk is recorded in
+   * docs/IMPLEMENTATION-PLAN.md rather than hidden here.
+   */
+  retries: 1,
 
   /*
-   * One worker in CI. The runner has two cores, and parallel browsers on
-   * two cores produce timeouts that look like bugs.
+   * One worker in CI, four locally, and neither number is about CPU count.
    *
-   * Spread rather than `workers: process.env.CI ? 1 : undefined`, because
-   * tsconfig sets exactOptionalPropertyTypes: with that on, "absent" and
-   * "present and holding undefined" are different types, and Playwright's
-   * option is typed to accept the first but not the second. The spread
-   * leaves the key out entirely, which is what "use the default" means.
+   * CI's runner has two cores, and parallel browsers on two cores produce
+   * timeouts that look like bugs.
+   *
+   * Locally the limit is the server, not the machine. Playwright's default
+   * is half the cores — seven here — and seven browsers against one
+   * `next dev` process is far worse than it sounds, because the dev server
+   * compiles each route the first time it is asked for. Seven workers
+   * arriving at once all wait on the same compile, and the ones at the
+   * back of the queue blow their timeouts. Add the password suite, where
+   * every sign-up waits on a real request to api.pwnedpasswords.com, and
+   * the result was ten failures out of fifty-two — in a run where every
+   * spec passed when run on its own.
+   *
+   * That is the signature worth recognising: tests that pass alone and
+   * fail together are usually competing for something, and the fix is to
+   * stop competing rather than to raise every timeout until it hides.
+   *
+   * Spread rather than a ternary with undefined, because tsconfig sets
+   * exactOptionalPropertyTypes: with that on, "absent" and "present and
+   * holding undefined" are different types, and Playwright's option
+   * accepts the first but not the second. The spread leaves the key out
+   * entirely, which is what "use the default" means.
    */
-  ...(process.env.CI ? { workers: 1 } : {}),
+  workers: process.env.CI ? 1 : 4,
 
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
 
@@ -110,6 +145,30 @@ export default defineConfig({
     {
       name: 'mobile',
       use: { ...devices['Pixel 7'] },
+
+      /*
+       * The password suite runs on chromium only, and this exclusion is a
+       * deliberate decision rather than a workaround.
+       *
+       * Those tests assert server behaviour — a breach check refusing a
+       * password, an unconfirmed address being unable to sign in, a reset
+       * revoking another browser's session. None of it depends on the
+       * viewport, so running it a second time at phone width proves
+       * nothing new.
+       *
+       * It does cost something real. Every sign-up and reset in that file
+       * calls api.pwnedpasswords.com, which rate-limits, and running the
+       * file twice doubled the requests. The result was repeated failures
+       * with "Failed to check password. Please try again later." — our own
+       * fail-closed message, fired because a third party had had enough,
+       * and not fixed by a retry because the second attempt was throttled
+       * too.
+       *
+       * The forms themselves are shared components covered by the jsdom
+       * suite, and the phone layout of the surrounding page is covered by
+       * the other specs that do run here.
+       */
+      testIgnore: /password-auth\.spec\.ts/,
     },
   ],
 

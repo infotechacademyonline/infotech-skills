@@ -89,8 +89,18 @@ async function magicLinkFor(page: Page, address: string): Promise<string> {
   );
 }
 
-/** Fill in the sign-in form and submit it. */
+/**
+ * Switch the form to the magic-link method, fill it in and submit it.
+ *
+ * The toggle click is not optional, and its absence is what broke this
+ * helper when password sign-in arrived: the form now opens in password
+ * mode, so "Email me a sign-in link" is not on the page until the method
+ * is switched. Worth noting that every test in this file failed at once
+ * and all of them failed on the same missing button — the shape of a
+ * helper that has drifted from the UI, not of seven separate bugs.
+ */
 async function requestMagicLink(page: Page, address: string) {
+  await page.getByRole('button', { name: 'Email me a link instead' }).click();
   await page.getByLabel('Email address').fill(address);
   await page.getByRole('button', { name: 'Email me a sign-in link' }).click();
   await expect(page.getByText('Check your email')).toBeVisible();
@@ -133,8 +143,23 @@ test.describe('signing in', () => {
       page.getByRole('heading', { name: 'Your account' }),
     ).toBeVisible();
 
-    // The server knows who this is...
-    await expect(page.getByText(address)).toBeVisible();
+    /*
+     * The server knows who this is — asserted inside #main, not across
+     * the whole page.
+     *
+     * An unscoped getByText(address) matched twice and failed with a
+     * strict-mode violation: the address appears in the page body AND in
+     * the header's account menu. It had been passing by luck, because the
+     * header asks for the session separately from the browser and had not
+     * usually answered yet when this line ran. Any change that shifts
+     * that timing turns a passing test red for no reason connected to
+     * what it is checking.
+     *
+     * The header is the subject of the NEXT assertion, so keeping this
+     * one to the page body is also what makes the two lines test two
+     * different things.
+     */
+    await expect(page.locator('#main').getByText(address)).toBeVisible();
 
     // ...and so does the header, which asks separately, in the browser.
     await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();

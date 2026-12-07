@@ -15,7 +15,11 @@
  */
 export { authClient, type ClientSession } from './client';
 export { AccountMenu } from './components/account-menu';
+export { ForgotPasswordForm } from './components/forgot-password-form';
+export { ResetPasswordForm } from './components/reset-password-form';
 export { SignInForm } from './components/sign-in-form';
+export { SignUpForm } from './components/sign-up-form';
+export { MIN_PASSWORD_LENGTH, PASSWORD_HINT } from './password';
 export {
   ADMIN_PANEL_MIN_ROLE,
   canUseAdminPanel,

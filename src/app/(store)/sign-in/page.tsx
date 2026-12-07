@@ -1,6 +1,6 @@
 /**
  * sign-in/page.tsx
- * The one way into an account: type your email, get a link.
+ * The way into an account: a password, or a link emailed instead.
  * Called by: the header's account menu, and every requireUser() redirect.
  *
  * A server component wrapping one client component. The page itself has
@@ -76,15 +76,38 @@ export default async function SignInPage({
    */
   const linkFailed = typeof params.error === 'string';
 
+  /*
+   * Arrived here from a completed password reset. The reset revokes every
+   * session — including the one it creates — so this page is where the
+   * flow genuinely ends, and without a word of confirmation it looks like
+   * the reset silently failed and dumped you back at the start.
+   */
+  const justReset = params.reset === '1';
+
   return (
     <div className="mx-auto w-full max-w-md px-4 py-16 sm:px-6 sm:py-24">
       <h1 className="text-fg mb-2 text-3xl font-bold tracking-tight">
         Sign in
       </h1>
       <p className="text-fg-muted mb-8 text-base">
-        Enter your email and we will send you a link. New here? The same link
-        creates your account.
+        Sign in with your password, or have a one-time link emailed to you
+        instead — whichever you set up.
       </p>
+
+      {justReset && (
+        <p
+          /*
+           * `status`, not `alert`: good news, announced politely after
+           * whatever the screen reader is already saying rather than
+           * interrupting it.
+           */
+          role="status"
+          className="border-border-default bg-bg-raised text-fg mb-6 rounded-lg border px-4 py-3 text-sm"
+        >
+          Your password has been changed. Signing in again is the last step — we
+          ended every session on the old password, including this one.
+        </p>
+      )}
 
       {linkFailed && (
         <p
@@ -92,7 +115,8 @@ export default async function SignInPage({
           className="border-danger/30 bg-danger/10 text-fg mb-6 rounded-lg border px-4 py-3 text-sm"
         >
           That sign-in link no longer works — they expire after 15 minutes and
-          can only be used once. Ask for a new one below.
+          can only be used once. Sign in with your password below, or ask for a
+          new link.
         </p>
       )}
 

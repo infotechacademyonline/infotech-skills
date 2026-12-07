@@ -2,90 +2,136 @@
 
 /**
  * sign-in-form.tsx
- * Ask for an email address, send a magic link, say so.
+ * Sign in with a password, or have a link emailed instead.
  * Called by: src/app/(store)/sign-in/page.tsx
  *
- * This one has to be a Client Component, and it is worth being precise
- * about why, because almost everything else in this app is not. The form
- * does not navigate: on success the page it is on has to change into "check
- * your inbox" while staying put, and on failure it has to say what went
- * wrong in the same place. That is three states held in the browser, which
- * is what `useState` is for.
+ * This has to be a Client Component, and it is worth being precise about
+ * why, because almost everything else in this app is not. The form does not
+ * navigate on failure: it has to say what went wrong in the same place,
+ * keep what was typed, and show a pending state while the request is out.
+ * That is state held in the browser, which is what `useState` is for.
  *
- * A Server Action could do the submit — and will, for checkout — but it
- * would still need a client component around it to render the pending and
- * error states. The JavaScript cost is the same; this is shorter.
+ * ── Why two methods on one page ────────────────────────────────────────
  *
- * The form still works the way a form works: a real <form> with a real
- * submit button, a real `type="email"` input, and `onSubmit` with
- * preventDefault. Pressing Return submits it, the browser offers to
- * autofill it, and a password manager recognises it.
+ * The obvious design is two pages, /sign-in and /sign-in/link. It is the
+ * wrong one. Somebody who signed up with a magic link three months ago
+ * does not remember which method they used; they remember their email
+ * address. Making them guess the right URL first is a dead end with no
+ * error message. One page with a toggle means the wrong guess costs one
+ * click instead of a support email.
+ *
+ * The toggle is a <button type="button">, not a link and not a submit. A
+ * link would navigate and lose the typed address; a bare <button> inside a
+ * <form> defaults to type="submit", which would send the form every time
+ * somebody switched mode. That default is the single most common bug in
+ * hand-written forms.
+ *
+ * ── Why every failure says the same thing ──────────────────────────────
+ *
+ * With one exception, every error below renders one generic sentence. This
+ * is deliberate and it is the main security property of this file. If the
+ * form said "no account with that email" for an unknown address and "wrong
+ * password" for a known one, it would be a free tool for working out who
+ * has an account here — type addresses, read the difference. That matters
+ * for a store selling professional-certification material, where the
+ * customer list is itself worth something.
+ *
+ * The one exception is EMAIL_NOT_VERIFIED, and it is safe because you only
+ * reach it by supplying the correct password for that address. At that
+ * point you are the account holder, so telling you to check your inbox
+ * reveals nothing you did not already know.
  */
 
-import { cn } from 'cn';
-import { Mail } from 'lucide-react';
 import { useId, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { authClient } from '../client';
+import { CheckYourEmail, EmailField, FormError, PasswordField } from './fields';
+
+type Mode = 'password' | 'magic-link';
 
 type Status =
   | { kind: 'idle' }
-  | { kind: 'sending' }
-  | { kind: 'sent'; email: string }
+  | { kind: 'working' }
+  /** A link or a confirmation email is on its way; `what` picks the wording. */
+  | { kind: 'sent'; email: string; what: 'link' | 'verification' }
   | { kind: 'error'; message: string };
 
+/** The sentence shown for anything that is not EMAIL_NOT_VERIFIED. */
+const GENERIC_FAILURE =
+  'That email and password did not match an account. Check them and try again.';
+
 export function SignInForm({ returnTo }: { returnTo?: string }) {
+  const [mode, setMode] = useState<Mode>('password');
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
 
   /*
-   * useId, not a hard-coded string. The id has to be unique in the
-   * document for the <label> to point at the right input, and a component
-   * cannot know whether it has been rendered twice on a page.
+   * useId, not hard-coded strings. The id has to be unique in the document
+   * for the <label> to point at the right input, and a component cannot
+   * know whether it has been rendered twice on a page.
    */
   const emailId = useId();
+  const passwordId = useId();
   const errorId = useId();
 
-  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  /** Where a successful sign-in lands. Validated server-side already. */
+  const callbackURL = returnTo ?? '/account';
 
-    const address = email.trim();
-    if (!address) return;
+  async function signInWithPassword(address: string) {
+    const { error } = await authClient.signIn.email({
+      email: address,
+      password,
+      callbackURL,
+    });
 
-    setStatus({ kind: 'sending' });
+    if (!error) {
+      /*
+       * A full page load, not router.push. The session cookie was just
+       * set by the response to the request above, and every server
+       * component that reads it — the header, the account page — has to be
+       * re-rendered against the new cookie. A client-side navigation would
+       * reuse the cached render from before sign-in.
+       */
+      window.location.assign(callbackURL);
+      return;
+    }
 
+    if (error.code === 'EMAIL_NOT_VERIFIED') {
+      /*
+       * Better Auth has already sent a fresh confirmation email at this
+       * point (emailVerification.sendOnSignIn), so there is nothing to do
+       * here but say so. Safe to be specific — see the file comment.
+       */
+      setStatus({ kind: 'sent', email: address, what: 'verification' });
+      return;
+    }
+
+    setStatus({ kind: 'error', message: GENERIC_FAILURE });
+  }
+
+  async function sendMagicLink(address: string) {
     const { error } = await authClient.signIn.magicLink({
       email: address,
-
-      /*
-       * Where the link drops you after it is verified. Validated on the
-       * server before it is used (see isSafeReturnPath) — a value from a
-       * query string is a value someone else may have chosen.
-       */
-      callbackURL: returnTo ?? '/account',
+      callbackURL,
 
       /*
        * Where a link that does NOT work sends you.
        *
-       * Without this, Better Auth falls back to the success callback, so a
-       * link that had already been used redirected to /account?error=…,
-       * which bounced off requireUser() to the sign-in page with the error
-       * stripped. The visitor saw an empty form and no reason — the single
-       * most common complaint about magic links, and self-inflicted.
+       * Without this, Better Auth falls back to the success callback, so an
+       * already-used link redirected to /account?error=…, which bounced off
+       * requireUser() to the sign-in page with the error stripped. The
+       * visitor saw an empty form and no reason — the most common complaint
+       * about magic links, and self-inflicted.
        */
       errorCallbackURL: '/sign-in',
     });
 
     if (error) {
       /*
-       * Deliberately vague, and deliberately the same message whether the
-       * address exists or not. "No account with that email" is a free
-       * tool for working out who has an account here, which matters for a
-       * site people buy professional-certification material from.
-       *
-       * The real error is not shown because the useful ones are all about
-       * our infrastructure (SMTP refused the message, rate limit hit) and
-       * none of them are the visitor's to fix.
+       * Same message whether the address exists or not. The real errors
+       * are all about our infrastructure (SMTP refused it, rate limit hit)
+       * and none of them are the visitor's to fix.
        */
       setStatus({
         kind: 'error',
@@ -95,97 +141,116 @@ export function SignInForm({ returnTo }: { returnTo?: string }) {
       return;
     }
 
-    setStatus({ kind: 'sent', email: address });
+    setStatus({ kind: 'sent', email: address, what: 'link' });
+  }
+
+  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    const address = email.trim();
+    if (!address) return;
+
+    setStatus({ kind: 'working' });
+
+    if (mode === 'password') {
+      await signInWithPassword(address);
+    } else {
+      await sendMagicLink(address);
+    }
   }
 
   if (status.kind === 'sent') {
     return (
-      <div
-        /*
-         * role="status" so a screen reader announces this without the user
-         * having to go looking for it. The page did not navigate, so
-         * nothing else would tell them the form had succeeded.
-         */
-        role="status"
-        className="border-border-default bg-bg-raised rounded-xl border p-6"
+      <CheckYourEmail
+        address={status.email}
+        onBack={() => setStatus({ kind: 'idle' })}
       >
-        <Mail aria-hidden className="text-accent mb-3 size-6" />
-        <h2 className="text-fg mb-2 text-lg font-semibold">Check your email</h2>
-        <p className="text-fg-muted text-sm">
-          We sent a sign-in link to{' '}
-          <strong className="text-fg">{status.email}</strong>. It works once and
-          expires in 15 minutes.
-        </p>
-        <button
-          type="button"
-          onClick={() => setStatus({ kind: 'idle' })}
-          className="text-accent mt-4 text-sm underline underline-offset-4"
-        >
-          Use a different email
-        </button>
-      </div>
+        {status.what === 'link'
+          ? 'The sign-in link works once and expires in 15 minutes.'
+          : 'Confirm your address with the link in it, then sign in. The link expires in an hour.'}
+      </CheckYourEmail>
     );
   }
 
-  const isSending = status.kind === 'sending';
+  const isWorking = status.kind === 'working';
+  const failed = status.kind === 'error';
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4" noValidate={false}>
-      <div>
-        <label
-          htmlFor={emailId}
-          className="text-fg mb-2 block text-sm font-medium"
-        >
-          Email address
-        </label>
-        <input
-          id={emailId}
-          name="email"
-          type="email"
-          required
-          /*
-           * autoComplete tells the browser and password manager exactly
-           * which field this is, so it can be filled in one tap on a
-           * phone. "email" is the standard token; a guess like "username"
-           * quietly turns that off.
-           */
-          autoComplete="email"
-          inputMode="email"
-          /*
-           * No autoFocus, on purpose. It is the obvious thing to add to a
-           * page with one field, and Biome's a11y rule rejects it for a
-           * good reason: moving focus on load means a screen reader starts
-           * mid-page, so the heading that says WHICH form this is never
-           * gets announced. A sighted user loses nothing — the field is
-           * the only thing on the page.
-           */
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-          disabled={isSending}
-          aria-describedby={status.kind === 'error' ? errorId : undefined}
-          aria-invalid={status.kind === 'error'}
-          className={cn(
-            'border-border-default bg-bg text-fg placeholder:text-fg-subtle',
-            'focus-visible:border-ring focus-visible:ring-ring/50',
-            'h-11 w-full rounded-lg border px-3.5 text-base outline-none',
-            'transition-colors focus-visible:ring-3 disabled:opacity-50',
-          )}
-          placeholder="you@example.com"
-        />
-      </div>
+    <form onSubmit={onSubmit} className="space-y-4">
+      <EmailField
+        id={emailId}
+        value={email}
+        onChange={setEmail}
+        disabled={isWorking}
+        describedBy={failed ? errorId : undefined}
+        invalid={failed}
+      />
 
-      {status.kind === 'error' && (
-        <p id={errorId} role="alert" className="text-danger text-sm">
-          {status.message}
-        </p>
+      {mode === 'password' && (
+        <PasswordField
+          id={passwordId}
+          value={password}
+          onChange={setPassword}
+          disabled={isWorking}
+          describedBy={failed ? errorId : undefined}
+          invalid={failed}
+          /*
+           * `current-password`, because this field asks for one that
+           * already exists. `new-password` here would make a password
+           * manager offer to GENERATE one on the sign-in form.
+           */
+          autoComplete="current-password"
+        />
       )}
 
-      <Button type="submit" disabled={isSending} className="w-full">
-        {isSending ? 'Sending…' : 'Email me a sign-in link'}
+      {failed && <FormError id={errorId}>{status.message}</FormError>}
+
+      <Button type="submit" disabled={isWorking} className="w-full">
+        {isWorking
+          ? mode === 'password'
+            ? 'Signing in…'
+            : 'Sending…'
+          : mode === 'password'
+            ? 'Sign in'
+            : 'Email me a sign-in link'}
       </Button>
 
-      <p className="text-fg-subtle text-xs">
-        No password needed. We email you a link that signs you in.
+      <div className="text-fg-subtle flex flex-wrap justify-between gap-x-4 gap-y-2 text-xs">
+        <button
+          type="button"
+          onClick={() => {
+            setMode(mode === 'password' ? 'magic-link' : 'password');
+            /*
+             * Clear the error and the password, keep the email. The error
+             * described the other method and would be confusing left up;
+             * the address is the thing nobody wants to retype.
+             */
+            setStatus({ kind: 'idle' });
+            setPassword('');
+          }}
+          className="text-accent underline underline-offset-4"
+        >
+          {mode === 'password'
+            ? 'Email me a link instead'
+            : 'Use my password instead'}
+        </button>
+
+        {mode === 'password' && (
+          <a
+            href="/forgot-password"
+            className="text-accent underline underline-offset-4"
+          >
+            Forgot your password?
+          </a>
+        )}
+      </div>
+
+      <p className="text-fg-subtle border-border-default border-t pt-4 text-xs">
+        New here?{' '}
+        <a href="/sign-up" className="text-accent underline underline-offset-4">
+          Create an account
+        </a>
+        .
       </p>
     </form>
   );
