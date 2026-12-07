@@ -22,11 +22,30 @@ export const metadata: Metadata = {
 };
 
 /*
- * Static. Unlike the other auth pages this one reads no session and no
- * search parameters, so there is nothing to make it dynamic — it is
- * prerendered at build time like the catalogue, and only the form inside it
- * does any work.
+ * Rendered per request, like every other page in this group.
+ *
+ * The comment that used to sit here said the opposite: that because this
+ * page reads no session and no search parameters there was nothing to make
+ * it dynamic, so it was "prerendered at build time like the catalogue".
+ * Both halves were wrong, and the second explains the first.
+ *
+ * The catalogue stopped being prerendered at build time on purpose - see
+ * the long note in workbooks/[slug]/page.tsx. A build that reaches into a
+ * database is not reproducible, and `docker build` has no route to one.
+ *
+ * And this page reads no data itself, but it does not render alone: the
+ * (store) layout wraps it in SiteHeader, which awaits catalog().getTracks()
+ * to build the nav. Prerendering this page therefore ran that query at
+ * build time. Every sibling here already carries force-dynamic, so this was
+ * the only page in the group still being exported at build - which is why
+ * the whole production build and the Docker image both died on this one
+ * route with ECONNREFUSED 127.0.0.1:5432.
+ *
+ * Nothing caught it locally, because a developer's machine has Postgres
+ * running on that exact port. It took the CI build job, which deliberately
+ * builds with no database, to say so.
  */
+export const dynamic = 'force-dynamic';
 
 export default function ForgotPasswordPage() {
   return (
