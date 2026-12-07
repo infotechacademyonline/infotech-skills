@@ -156,3 +156,146 @@ describe('getAuth', () => {
     expect(getDb).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('googleIsConfigured', () => {
+  /*
+   * This decides two things at once — whether the OAuth endpoint exists
+   * and whether the button exists — so it is the one function that keeps
+   * those two answers the same. Tested directly rather than through the
+   * pages, because the pages can only show that they agreed on the day the
+   * test was written.
+   */
+  it('is off when neither credential is set', () => {
+    const { googleIsConfigured } = freshAuth(BASE_ENV);
+    expect(googleIsConfigured()).toBe(false);
+  });
+
+  it('is on when both are set', () => {
+    const { googleIsConfigured } = freshAuth({
+      ...BASE_ENV,
+      GOOGLE_CLIENT_ID: '123.apps.googleusercontent.com',
+      GOOGLE_CLIENT_SECRET: 'GOCSPX-abc',
+    });
+
+    expect(googleIsConfigured()).toBe(true);
+  });
+
+  it.each([
+    ['only the id', { GOOGLE_CLIENT_ID: '123.apps.googleusercontent.com' }],
+    ['only the secret', { GOOGLE_CLIENT_SECRET: 'GOCSPX-abc' }],
+  ])('is off with %s', (_label, partial) => {
+    /*
+     * env.schema.ts refuses to start on half a pair, so this state should
+     * never reach here. It is checked anyway: a guard that depends on a
+     * rule enforced in another file breaks silently the day that rule
+     * moves, and "silently" here means registering an OAuth endpoint with
+     * a blank secret.
+     */
+    const { googleIsConfigured } = freshAuth({ ...BASE_ENV, ...partial });
+    expect(googleIsConfigured()).toBe(false);
+  });
+});
+
+describe('the Google provider registration', () => {
+  /*
+   * Why this is asserted on the built instance rather than on the config
+   * object: Better Auth registers an HTTP endpoint for every provider it
+   * is handed, and a provider registered with a blank client id is worse
+   * than an absent one. /api/auth/sign-in/social would exist, answer, and
+   * fail at Google with an error none of our pages ever see. Absent means
+   * the route 404s, which is at least the truth.
+   */
+  it('registers no social provider when Google is not configured', () => {
+    const { getAuth } = freshAuth(BASE_ENV);
+    const auth = getAuth();
+
+    expect(auth.options.socialProviders).toBeUndefined();
+  });
+
+  it('registers Google with the configured credentials', () => {
+    const { getAuth } = freshAuth({
+      ...BASE_ENV,
+      GOOGLE_CLIENT_ID: '123.apps.googleusercontent.com',
+      GOOGLE_CLIENT_SECRET: 'GOCSPX-abc',
+    });
+
+    const google = getAuth().options.socialProviders?.google;
+
+    expect(google?.clientId).toBe('123.apps.googleusercontent.com');
+    expect(google?.clientSecret).toBe('GOCSPX-abc');
+  });
+});
+
+describe('account linking', () => {
+  /*
+   * ── The takeover these assertions are about ────────────────────────────
+   *
+   *   1. an attacker signs up with ada@gmail.com and a password of their
+   *      choosing, and never confirms the address
+   *   2. Ada later signs in with Google, which genuinely owns that address
+   *   3. if Google's identity is linked into the attacker's existing row,
+   *      the attacker's password now opens Ada's account
+   *
+   * Better Auth's defaults block it, which is exactly why these are
+   * pinned: a default is a decision somebody else made, it can change in a
+   * minor release, and nothing in our code would look different the day it
+   * did.
+   */
+  function options() {
+    const { getAuth } = freshAuth({
+      ...BASE_ENV,
+      GOOGLE_CLIENT_ID: '123.apps.googleusercontent.com',
+      GOOGLE_CLIENT_SECRET: 'GOCSPX-abc',
+    });
+
+    return getAuth().options.account;
+  }
+
+  it('never links accounts with different email addresses', () => {
+    /*
+     * The single most dangerous setting available here. With this on,
+     * "link my account to victim@example.com" becomes a request somebody
+     * can make, and the answer is yes.
+     */
+    expect(options()?.accountLinking?.allowDifferentEmails).toBe(false);
+  });
+
+  it('does not treat Google as a trusted provider', () => {
+    /*
+     * Deliberately absent, and the reasoning is the opposite of what the
+     * name suggests. Trusting a provider SKIPS the email-verification gate
+     * on linking. Google supplies an `email_verified` claim, so it passes
+     * that gate honestly — trusting it would remove a safeguard in
+     * exchange for nothing.
+     *
+     * The cast is needed because the key really is absent: TypeScript
+     * infers the literal type of the object we wrote, which has no
+     * `trustedProviders` at all, so reading it is an error rather than
+     * `undefined`. That is a pleasing thing to have to work around — the
+     * compiler is agreeing with the assertion — but the test still has to
+     * read the built config, because the point is to catch the day
+     * somebody ADDS the key.
+     */
+    const linking = options()?.accountLinking as
+      | { trustedProviders?: unknown }
+      | undefined;
+
+    expect(linking?.trustedProviders ?? []).not.toContain('google');
+  });
+
+  it('does not let the last account be unlinked', () => {
+    expect(options()?.accountLinking?.allowUnlinkingAll).toBe(false);
+  });
+
+  it('encrypts the provider tokens before storing them', () => {
+    /*
+     * Off by default in Better Auth, so Google's access and refresh tokens
+     * would sit in the accounts table as readable text. We never call a
+     * Google API and have no use for them — but a refresh token is a
+     * long-lived key to somebody's Google account, not merely to ours, and
+     * a leak of our database should not escalate into a leak of their
+     * mail.
+     */
+    expect(options()?.encryptOAuthTokens).toBe(true);
+  });
+});

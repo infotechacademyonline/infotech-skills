@@ -67,6 +67,21 @@ export const serverSchema = {
     .optional(),
   BETTER_AUTH_URL: z.url().optional(),
 
+  /*
+   * Google sign-in. Optional, and meant to stay optional: the store works
+   * perfectly without it, so a missing pair disables the button rather
+   * than stopping the app. See the pairing rule in assertEnvInvariants —
+   * ONE of these without the other is the failure worth catching, because
+   * it looks configured and is not.
+   *
+   * The client id is not a secret (it is in the redirect URL every visitor
+   * sees); the secret is. Neither is validated for shape beyond being a
+   * string: Google's id format has changed before, and a regex that
+   * rejects a valid new one would be a self-inflicted outage.
+   */
+  GOOGLE_CLIENT_ID: z.string().optional(),
+  GOOGLE_CLIENT_SECRET: z.string().optional(),
+
   STRIPE_SECRET_KEY: z.string().startsWith('sk_').optional(),
   STRIPE_WEBHOOK_SECRET: z.string().startsWith('whsec_').optional(),
 
@@ -118,11 +133,41 @@ export function assertEnvInvariants(parsed: {
   NODE_ENV: string;
   STRIPE_SECRET_KEY?: string | undefined;
   BETTER_AUTH_SECRET?: string | undefined;
+  GOOGLE_CLIENT_ID?: string | undefined;
+  GOOGLE_CLIENT_SECRET?: string | undefined;
   DATABASE_URL: string;
   NEXT_PHASE?: string | undefined;
 }): void {
   const isBuild = parsed.NEXT_PHASE === 'phase-production-build';
   const isProduction = parsed.NODE_ENV === 'production' && !isBuild;
+
+  /*
+   * Both Google credentials or neither, in every environment including the
+   * build.
+   *
+   * Half a pair is the dangerous state because of how it fails: the app
+   * boots, the sign-in page decides Google is configured because the id is
+   * there, and the button appears — then every click ends on Google's own
+   * error page, which says nothing about our missing secret. Nobody
+   * reports that as a bug; they just do not sign in.
+   *
+   * Refusing to start is louder and cheaper. The message names the one
+   * that is missing, because being told "the pair is incomplete" when you
+   * have just pasted one of them is not help.
+   */
+  const hasGoogleId = Boolean(parsed.GOOGLE_CLIENT_ID);
+  const hasGoogleSecret = Boolean(parsed.GOOGLE_CLIENT_SECRET);
+
+  if (hasGoogleId !== hasGoogleSecret) {
+    const missing = hasGoogleId ? 'GOOGLE_CLIENT_SECRET' : 'GOOGLE_CLIENT_ID';
+    const present = hasGoogleId ? 'GOOGLE_CLIENT_ID' : 'GOOGLE_CLIENT_SECRET';
+
+    throw new Error(
+      `Refusing to start: ${present} is set but ${missing} is not. ` +
+        'Google sign-in needs both, or neither — leave both unset to turn ' +
+        'it off.',
+    );
+  }
 
   if (!isProduction && parsed.STRIPE_SECRET_KEY?.startsWith('sk_live_')) {
     throw new Error(

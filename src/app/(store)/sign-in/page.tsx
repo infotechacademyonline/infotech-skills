@@ -16,6 +16,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { SignInForm } from '@/features/auth';
+import { googleIsConfigured } from '@/features/auth/server/auth';
 import {
   getCurrentUser,
   isSafeReturnPath,
@@ -120,7 +121,16 @@ export default async function SignInPage({
         </p>
       )}
 
-      <SignInForm {...(returnTo ? { returnTo } : {})} />
+      {/*
+       * googleIsConfigured() is read on the SERVER and passed down. The
+       * credentials are server-only, so the form cannot answer this for
+       * itself, and a NEXT_PUBLIC_ flag would be a second copy of the
+       * same fact that could disagree with the auth config.
+       */}
+      <SignInForm
+        {...(returnTo ? { returnTo } : {})}
+        googleEnabled={googleIsConfigured()}
+      />
     </div>
   );
 }

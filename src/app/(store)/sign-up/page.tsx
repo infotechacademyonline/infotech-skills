@@ -17,6 +17,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { SignUpForm } from '@/features/auth';
+import { googleIsConfigured } from '@/features/auth/server/auth';
 import { getCurrentUser } from '@/features/auth/server/session';
 
 export const metadata: Metadata = {
@@ -53,7 +54,7 @@ export default async function SignUpPage() {
         again whenever you need to.
       </p>
 
-      <SignUpForm />
+      <SignUpForm googleEnabled={googleIsConfigured()} />
     </div>
   );
 }

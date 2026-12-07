@@ -52,6 +52,7 @@ import {
   labelClasses,
   PasswordField,
 } from './fields';
+import { GoogleButton, OrDivider } from './google-button';
 
 type Status =
   | { kind: 'idle' }
@@ -60,7 +61,12 @@ type Status =
   /** `message` may come from the server when the server wrote it for people. */
   | { kind: 'error'; message: string; existing?: boolean };
 
-export function SignUpForm() {
+export function SignUpForm({
+  /** Whether to offer Google. See the note in sign-in-form.tsx. */
+  googleEnabled = false,
+}: {
+  googleEnabled?: boolean;
+} = {}) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -140,6 +146,20 @@ export function SignUpForm() {
 
   return (
     <form onSubmit={onSubmit} className="space-y-4">
+      {googleEnabled && (
+        <>
+          {/*
+           * Worth offering here as much as on sign-in. Google gives us a
+           * name, an address Google has already verified, and a picture —
+           * so this path skips the password rules AND the confirmation
+           * email, which is three fewer things to get wrong before
+           * somebody can buy something.
+           */}
+          <GoogleButton label="Sign up with Google" />
+          <OrDivider />
+        </>
+      )}
+
       <div>
         <label htmlFor={nameId} className={labelClasses}>
           Your name

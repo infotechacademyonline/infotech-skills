@@ -89,6 +89,26 @@ const SESSION_REFRESH_SECONDS = 60 * 60 * 24;
 /** Five minutes, in seconds. */
 const SESSION_COOKIE_CACHE_SECONDS = 60 * 5;
 
+/**
+ * Whether Google sign-in is switched on.
+ *
+ * One source of truth, called from two places that must agree: this
+ * config, which decides whether the endpoint exists, and the sign-in page,
+ * which decides whether the button exists. A button with no endpoint
+ * behind it is a dead end; an endpoint with no button is merely unused, so
+ * the two failures are not symmetrical — but both come from asking the
+ * question twice in two slightly different ways, which is what this
+ * prevents.
+ *
+ * env.schema.ts refuses to start on half a pair, so by the time this runs,
+ * "one is set" is not a state that exists. Both are still checked here,
+ * because a guard that relies on a rule enforced in another file is a
+ * guard that breaks silently when that rule moves.
+ */
+export function googleIsConfigured(): boolean {
+  return Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
+}
+
 function createAuth() {
   /*
    * A missing secret is not a warning. It is the key that signs session
@@ -303,6 +323,104 @@ function createAuth() {
 
       sendVerificationEmail: async ({ user, url }) => {
         await sendVerificationEmail({ email: user.email, url });
+      },
+    },
+
+    /*
+     * Google sign-in, and only when it is configured.
+     *
+     * `socialProviders` is spread in conditionally rather than listing
+     * google with empty strings, because Better Auth registers an endpoint
+     * for every provider it is given. A registered provider with a blank
+     * client id is worse than an absent one: /api/auth/sign-in/social
+     * exists, answers, and fails at Google with an error our pages never
+     * see. Absent means the endpoint 404s, which is the truth.
+     *
+     * It is read through `googleIsConfigured()` so the sign-in page and
+     * this config cannot disagree about whether the button should exist.
+     */
+    ...(googleIsConfigured()
+      ? {
+          socialProviders: {
+            google: {
+              // Non-null assertions are safe behind the guard: it checks
+              // both, and env.schema.ts refuses to start on half a pair.
+              // biome-ignore lint/style/noNonNullAssertion: guarded above
+              clientId: env.GOOGLE_CLIENT_ID!,
+              // biome-ignore lint/style/noNonNullAssertion: guarded above
+              clientSecret: env.GOOGLE_CLIENT_SECRET!,
+            },
+          },
+        }
+      : {}),
+
+    account: {
+      /*
+       * Encrypt the OAuth tokens before they are stored.
+       *
+       * Off by default in Better Auth, which means Google's access and
+       * refresh tokens sit in the accounts table as readable text. We
+       * never call a Google API, so we have no use for them at all — but
+       * they are still there, and a refresh token is a long-lived key to
+       * somebody's Google account rather than merely to ours. A database
+       * leak should not escalate into "and also their Gmail".
+       *
+       * XChaCha20-Poly1305, keyed from BETTER_AUTH_SECRET. Rotating that
+       * secret therefore makes stored tokens unreadable, which for us is
+       * acceptable: we do not use them, and the worst case is that a
+       * provider token has to be re-issued on the next sign-in.
+       */
+      encryptOAuthTokens: true,
+
+      accountLinking: {
+        /*
+         * ── The account-takeover scenario this is about ────────────────
+         *
+         * One person can arrive at one email address two ways: sign up
+         * with a password, or sign in with Google. If those produce two
+         * unconnected rows, they get two separate accounts and their
+         * purchases are split across them. So linking is on — Better
+         * Auth's default — and the question that matters is what counts
+         * as proof that the two are the same person.
+         *
+         * The attack, concretely:
+         *
+         *   1. the attacker signs up with ada@gmail.com, a password of
+         *      their choosing, and never confirms the address
+         *   2. Ada later signs in with Google, which really does own
+         *      ada@gmail.com
+         *   3. if Google's identity is linked into the attacker's row,
+         *      the attacker's password now opens Ada's account
+         *
+         * Two defaults block that, and both are left ON deliberately
+         * rather than by accident:
+         *
+         *   - implicit linking requires the provider's `email_verified`
+         *     claim. Google sets it, so this path is available.
+         *   - `requireLocalEmailVerified` (default true) additionally
+         *     requires OUR row to be confirmed. Step 2.2 made email
+         *     confirmation mandatory before a password account can be
+         *     used at all, so the attacker's unconfirmed row in step 1 is
+         *     never a link target.
+         *
+         * Note what is NOT set: google is absent from
+         * `trustedProviders`. Trusting a provider skips the verification
+         * gate, and Google has no need of that — it supplies
+         * `email_verified`, so it passes the strict check honestly.
+         * Adding it would buy nothing and remove a safeguard.
+         */
+        allowDifferentEmails: false,
+
+        /*
+         * Explicit, though it is also the default. Linking two addresses
+         * that are not the same address is the one operation here that
+         * genuinely enables takeover: "link my account to
+         * victim@example.com" is a request nobody should be able to make.
+         *
+         * Written out because a default that matters is a default worth
+         * being able to see in the file that depends on it.
+         */
+        allowUnlinkingAll: false,
       },
     },
 

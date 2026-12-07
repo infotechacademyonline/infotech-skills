@@ -399,3 +399,58 @@ test.describe('resetting a password', () => {
     ).toBeVisible();
   });
 });
+
+test.describe('Google sign-in', () => {
+  /*
+   * This project has no Google credentials, so these tests assert the
+   * SWITCHED-OFF state — which is the half that can be checked without
+   * them, and the half with a failure mode worth catching.
+   *
+   * A button offered without a provider behind it is a dead end on the
+   * sign-in page of a store: the click reaches
+   * /api/auth/sign-in/social, which is not registered, and the person
+   * gets an error for a sign-in method we never actually had. The server
+   * decides this from GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET and
+   * passes it down to the form, and nothing in the unit tests can see
+   * whether the PAGE passes the real answer rather than a hard-coded one
+   * — which is exactly the mistake that would ship the dead end.
+   *
+   * When credentials are added these should be inverted (and a real
+   * round trip through Google's consent screen needs a browser profile
+   * signed in to a Google account, which is a separate exercise).
+   */
+  test('is not offered when the server has no credentials', async ({
+    page,
+  }) => {
+    await page.goto('/sign-in');
+
+    // The email form is there...
+    await expect(page.getByLabel('Email address')).toBeVisible();
+
+    // ...and Google is not pretended at.
+    await expect(page.getByRole('button', { name: /google/i })).toHaveCount(0);
+  });
+
+  test('is not offered on the sign-up page either', async ({ page }) => {
+    await page.goto('/sign-up');
+
+    await expect(page.getByLabel('Choose a password')).toBeVisible();
+    await expect(page.getByRole('button', { name: /google/i })).toHaveCount(0);
+  });
+
+  test('has no social endpoint to call', async ({ page }) => {
+    /*
+     * The other half of the same fact, checked at the HTTP level rather
+     * than through the UI. An unconfigured provider must leave the route
+     * genuinely absent, not registered-and-broken — asserted here because
+     * it is the thing that makes hiding the button safe rather than
+     * merely tidy.
+     */
+    const response = await page.request.post('/api/auth/sign-in/social', {
+      data: { provider: 'google', callbackURL: '/account' },
+      failOnStatusCode: false,
+    });
+
+    expect(response.ok()).toBe(false);
+  });
+});

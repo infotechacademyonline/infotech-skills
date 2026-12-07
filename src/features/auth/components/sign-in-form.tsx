@@ -46,6 +46,7 @@ import { useId, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { authClient } from '../client';
 import { CheckYourEmail, EmailField, FormError, PasswordField } from './fields';
+import { GoogleButton, OrDivider } from './google-button';
 
 type Mode = 'password' | 'magic-link';
 
@@ -60,7 +61,22 @@ type Status =
 const GENERIC_FAILURE =
   'That email and password did not match an account. Check them and try again.';
 
-export function SignInForm({ returnTo }: { returnTo?: string }) {
+export function SignInForm({
+  returnTo,
+  /**
+   * Whether to offer Google.
+   *
+   * Passed down from the page rather than read here, because the answer
+   * lives in server-only environment variables. The alternative is a
+   * NEXT_PUBLIC_ flag, which would be a second copy of the same fact and
+   * could disagree with the one the auth config reads — a button with no
+   * endpoint behind it. A prop cannot drift.
+   */
+  googleEnabled = false,
+}: {
+  returnTo?: string;
+  googleEnabled?: boolean;
+}) {
   const [mode, setMode] = useState<Mode>('password');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -177,6 +193,19 @@ export function SignInForm({ returnTo }: { returnTo?: string }) {
 
   return (
     <form onSubmit={onSubmit} className="space-y-4">
+      {googleEnabled && (
+        <>
+          {/*
+           * Above the email form, because somebody who uses Google wants
+           * one click and should not have to read past a form they are not
+           * going to fill in. It is also where every other site puts it,
+           * and sign-in is the wrong place to be original.
+           */}
+          <GoogleButton callbackURL={callbackURL} label="Sign in with Google" />
+          <OrDivider />
+        </>
+      )}
+
       <EmailField
         id={emailId}
         value={email}

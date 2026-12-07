@@ -154,6 +154,65 @@ describe('assertEnvInvariants', () => {
     ).not.toThrow();
   });
 
+  describe('the Google credential pair', () => {
+    /*
+     * Half a pair is the only state worth a test here, and it is worth one
+     * because of how it fails without this rule: the app boots, the
+     * sign-in page sees a client id and renders the button, and every
+     * click lands on Google's own error page about a bad secret. Nobody
+     * files that as a bug — they give up on signing in.
+     *
+     * Enforced in every environment, not only production, because the
+     * person most likely to paste one of two values is the one setting
+     * this up on a laptop for the first time.
+     */
+    it('accepts both credentials together', () => {
+      expect(() =>
+        assertEnvInvariants({
+          ...base,
+          GOOGLE_CLIENT_ID: '123.apps.googleusercontent.com',
+          GOOGLE_CLIENT_SECRET: 'GOCSPX-abc',
+        }),
+      ).not.toThrow();
+    });
+
+    it('accepts neither, because Google sign-in is optional', () => {
+      // The store works without it. A missing pair turns the button off;
+      // it must not stop the app.
+      expect(() => assertEnvInvariants(base)).not.toThrow();
+    });
+
+    it('refuses an id with no secret, and names the missing one', () => {
+      expect(() =>
+        assertEnvInvariants({
+          ...base,
+          GOOGLE_CLIENT_ID: '123.apps.googleusercontent.com',
+        }),
+      ).toThrow(/GOOGLE_CLIENT_SECRET is not/);
+    });
+
+    it('refuses a secret with no id, and names the missing one', () => {
+      /*
+       * The mirror case, and not redundant: an implementation that checked
+       * only "id without secret" would pass the test above and let this
+       * one through, leaving the button switched off with a secret sitting
+       * in the environment looking like it should work.
+       */
+      expect(() =>
+        assertEnvInvariants({ ...base, GOOGLE_CLIENT_SECRET: 'GOCSPX-abc' }),
+      ).toThrow(/GOOGLE_CLIENT_ID is not/);
+    });
+
+    it('says how to turn Google sign-in off', () => {
+      // The error is the only interface this failure has. "Invalid
+      // configuration" would leave somebody guessing whether they must
+      // now go and create a Google project.
+      expect(() =>
+        assertEnvInvariants({ ...base, GOOGLE_CLIENT_SECRET: 'GOCSPX-abc' }),
+      ).toThrow(/leave both unset/);
+    });
+  });
+
   it('refuses production without the secrets it cannot work without', () => {
     expect(() =>
       assertEnvInvariants({

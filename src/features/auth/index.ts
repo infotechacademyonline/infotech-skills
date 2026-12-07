@@ -16,6 +16,7 @@
 export { authClient, type ClientSession } from './client';
 export { AccountMenu } from './components/account-menu';
 export { ForgotPasswordForm } from './components/forgot-password-form';
+export { GoogleButton, OrDivider } from './components/google-button';
 export { ResetPasswordForm } from './components/reset-password-form';
 export { SignInForm } from './components/sign-in-form';
 export { SignUpForm } from './components/sign-up-form';
