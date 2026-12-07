@@ -278,6 +278,25 @@ jobs:
           # which is what a silent database failure looks like.
           curl -fsS http://localhost:3000/shop | grep -q "Cloud Security Workbook"
 
+          echo "--- a protected page is actually protected"
+          # The cheapest possible check that the guard is wired up at all.
+          # The E2E suite below signs a real account in; this runs first and
+          # in one second, so a container whose auth never booted fails here
+          # with an obvious message rather than in a browser timeout.
+          location=$(curl -s -o /dev/null -w '%{redirect_url}' http://localhost:3000/account)
+          echo "/account -> $location"
+          case "$location" in
+            */sign-in*) ;;
+            *) echo "FAIL: /account did not redirect to sign-in"; exit 1 ;;
+          esac
+
+          echo "--- the auth endpoints are mounted"
+          # Better Auth answers this with the current session, or null when
+          # there is no cookie. A 404 here means the catch-all route did not
+          # build; a 500 means the instance could not be created.
+          curl -fsS http://localhost:3000/api/auth/get-session | tee /tmp/session.json
+          echo
+
       # A broken environment must kill the container, not make it serve
       # errors. Verified by running the image with a database URL that the
       # production guard rejects and asserting a NON-ZERO exit.
@@ -298,6 +317,11 @@ jobs:
 
       # E2E_BASE_URL points the suite at the CONTAINER started above, so
       # Playwright starts no server of its own (see playwright.config.ts).
+      #
+      # The auth suite also reaches Mailpit directly on port 8025, which
+      # `pnpm services:up` published above. That is how a sign-in email can
+      # be read back: the container posts it to the `mail` service over the
+      # compose network, and the runner reads it over the published port.
       #
       # This is the part worth understanding: the end-to-end tests run
       # against the artifact that actually ships, not against `pnpm dev`.

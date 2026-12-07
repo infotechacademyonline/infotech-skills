@@ -47,6 +47,15 @@ export const serverSchema = {
   EMAIL_FROM: z.string().min(1),
 
   /*
+   * Optional, because Mailpit wants no credentials and rejects an auth
+   * block it did not ask for. A real relay requires both, so the mailer
+   * sends them only when both are present — one without the other is a
+   * half-configured relay that fails on the first message.
+   */
+  SMTP_USER: z.string().optional(),
+  SMTP_PASSWORD: z.string().optional(),
+
+  /*
    * Everything below is not wired up yet. Optional for now so the app boots
    * during phase 0, then required in production by the refinement at the
    * bottom of this file. An optional variable that is silently missing in

@@ -30,6 +30,17 @@ const alias = {
   // Mirror the "@/..." alias from tsconfig.json, so tests import modules
   // exactly the way the application does.
   '@': fileURLToPath(new URL('./src', import.meta.url)),
+
+  /*
+   * `server-only` throws on import by design — that is how it stops server
+   * code reaching a client bundle. Next swaps it for an empty module when
+   * building the server; Vitest is neither, so without this alias every
+   * test of a server module fails on load. See the stub for the full
+   * reasoning.
+   */
+  'server-only': fileURLToPath(
+    new URL('./tests/setup/server-only-stub.ts', import.meta.url),
+  ),
 };
 
 export default defineConfig({

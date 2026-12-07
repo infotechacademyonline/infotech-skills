@@ -61,8 +61,12 @@ Downloads, the web reader and (later) video playback all check that one table. N
 
 ### Phase 2 — Accounts and access
 
-Better Auth, magic links, roles, `requireRole()` / `requireEntitlement()` helpers,
-`/account/library`.
+| Step | What                                                                                     |
+| ---- | ---------------------------------------------------------------------------------------- |
+| 2.1  | Better Auth: `users`/`sessions`/`accounts`/`verifications`, magic link, roles, guards ✅ |
+| 2.2  | Google sign-in, and email + password with a breached-password check                      |
+| 2.3  | `entitlements` table and `requireEntitlement()`                                          |
+| 2.4  | `/account/library`, orders list, session management                                      |
 
 ### Phase 3 — Money
 
@@ -92,25 +96,91 @@ Terraform + ECS, staging, launch checklist from blueprint §18.
 
 ## Status log
 
-| Date       | Step    | Note                                                                                                                                                                                                                                                                                                                                |
-| ---------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2026-11-27 | 0.1     | Repo created, plan written                                                                                                                                                                                                                                                                                                          |
-| 2026-12-03 | 0.2–0.3 | Next.js + TypeScript + Tailwind scaffold, design tokens, light/dark verified. Commit d7c551e                                                                                                                                                                                                                                        |
-| 2026-12-04 | 0.4     | Biome 2.6.10, Husky pre-commit hook, lint-staged. Hook verified to reject a bad commit                                                                                                                                                                                                                                              |
-| 2026-12-04 | 0.5     | Vitest 5.1.2, src/lib/money.ts with 40 tests and 100% line coverage. Pre-push hook added                                                                                                                                                                                                                                            |
-| 2026-12-04 | 0.6     | Docker Compose: Postgres 17.8, Valkey 9.0, Mailpit 1.28. All verified, volume persistence tested                                                                                                                                                                                                                                    |
-| 2026-12-04 | 0.7     | Zod 4.6.7 env validation, server/client split, live-key guard, /api/health. 66 tests                                                                                                                                                                                                                                                |
-| 2026-12-04 | 0.8     | GitHub Actions CI: 4 jobs, Postgres/Valkey service containers, gitleaks. Fixed a build-breaking env bug it exposed. 68 tests. **Phase 0 complete**                                                                                                                                                                                  |
-| 2026-12-04 | 1.1–1.2 | Drizzle 0.45.4 schema: tracks, products, product_tracks, product_versions, product_media, prices. First migration applied to Docker Postgres and verified with 12 checks                                                                                                                                                            |
-| 2026-12-04 | 1.3     | Seed script: 6 tracks, 19 workbooks, 19 track links, 18 prices. Idempotent across 3 runs. Totals cross-checked against blueprint section 4 ($427.00)                                                                                                                                                                                |
-| 2026-12-04 | 1.4     | Catalog repository + service + public index. 29 tests (9 unit, 20 integration against real Postgres). 97 tests overall. CI test job now runs migrations first                                                                                                                                                                       |
-| 2026-12-04 | 1.5–1.7 | Design system (Button, Card, Badge, TrackChip, PriceTag, ProductCard), /shop with filters, search, sort and paging, /workbooks/[slug]. Track colours settled: 30 contrast checks, 0 below 4.5:1. 105 tests                                                                                                                          |
-| 2026-12-04 | 1.6     | Site header with skip link, footer, (store) route group layout, real home page. Production build: 19 workbook pages prerendered, / static, /shop dynamic                                                                                                                                                                            |
-| 2026-12-04 | 1.5–1.6 | **Visual redesign.** Real logo, brand palette sampled from it, shadcn/ui, canvas hero, generated workbook covers, light/dark/system theme toggle. Rebuilt home, /shop and /workbooks/[slug]. Contrast re-measured in both themes: 0 failures. 108 tests, production build green                                                     |
-| 2026-12-05 | 0.6/0.8 | **Production image and the container gate.** Multi-stage Dockerfile (digest-pinned, non-root, standalone, 329 MB), prod-like compose profile, fifth CI job that builds the image and smoke-tests the running container. Catalogue pages moved off build-time prerendering; env now validated at server start via instrumentation.ts |
-| 2026-12-06 | 1.8     | **Component and E2E tests. Phase 1 complete.** Vitest split into node/jsdom projects (.test.ts vs .test.tsx), 22 component tests, Playwright with 12 tests x 2 viewports run against the production CONTAINER in CI. Each new test proved to fail before it passed. 130 tests, coverage 93.75%                                      |
+| Date       | Step    | Note                                                                                                                                                                                                                                                                                                                                                   |
+| ---------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 2026-11-27 | 0.1     | Repo created, plan written                                                                                                                                                                                                                                                                                                                             |
+| 2026-12-03 | 0.2–0.3 | Next.js + TypeScript + Tailwind scaffold, design tokens, light/dark verified. Commit d7c551e                                                                                                                                                                                                                                                           |
+| 2026-12-04 | 0.4     | Biome 2.6.10, Husky pre-commit hook, lint-staged. Hook verified to reject a bad commit                                                                                                                                                                                                                                                                 |
+| 2026-12-04 | 0.5     | Vitest 5.1.2, src/lib/money.ts with 40 tests and 100% line coverage. Pre-push hook added                                                                                                                                                                                                                                                               |
+| 2026-12-04 | 0.6     | Docker Compose: Postgres 17.8, Valkey 9.0, Mailpit 1.28. All verified, volume persistence tested                                                                                                                                                                                                                                                       |
+| 2026-12-04 | 0.7     | Zod 4.6.7 env validation, server/client split, live-key guard, /api/health. 66 tests                                                                                                                                                                                                                                                                   |
+| 2026-12-04 | 0.8     | GitHub Actions CI: 4 jobs, Postgres/Valkey service containers, gitleaks. Fixed a build-breaking env bug it exposed. 68 tests. **Phase 0 complete**                                                                                                                                                                                                     |
+| 2026-12-04 | 1.1–1.2 | Drizzle 0.45.4 schema: tracks, products, product_tracks, product_versions, product_media, prices. First migration applied to Docker Postgres and verified with 12 checks                                                                                                                                                                               |
+| 2026-12-04 | 1.3     | Seed script: 6 tracks, 19 workbooks, 19 track links, 18 prices. Idempotent across 3 runs. Totals cross-checked against blueprint section 4 ($427.00)                                                                                                                                                                                                   |
+| 2026-12-04 | 1.4     | Catalog repository + service + public index. 29 tests (9 unit, 20 integration against real Postgres). 97 tests overall. CI test job now runs migrations first                                                                                                                                                                                          |
+| 2026-12-04 | 1.5–1.7 | Design system (Button, Card, Badge, TrackChip, PriceTag, ProductCard), /shop with filters, search, sort and paging, /workbooks/[slug]. Track colours settled: 30 contrast checks, 0 below 4.5:1. 105 tests                                                                                                                                             |
+| 2026-12-04 | 1.6     | Site header with skip link, footer, (store) route group layout, real home page. Production build: 19 workbook pages prerendered, / static, /shop dynamic                                                                                                                                                                                               |
+| 2026-12-04 | 1.5–1.6 | **Visual redesign.** Real logo, brand palette sampled from it, shadcn/ui, canvas hero, generated workbook covers, light/dark/system theme toggle. Rebuilt home, /shop and /workbooks/[slug]. Contrast re-measured in both themes: 0 failures. 108 tests, production build green                                                                        |
+| 2026-12-05 | 0.6/0.8 | **Production image and the container gate.** Multi-stage Dockerfile (digest-pinned, non-root, standalone, 329 MB), prod-like compose profile, fifth CI job that builds the image and smoke-tests the running container. Catalogue pages moved off build-time prerendering; env now validated at server start via instrumentation.ts                    |
+| 2026-12-06 | 2.1     | **Sign-in works.** Better Auth 1.7.29 on four hand-written tables, magic links through Mailpit (hashed tokens, 15 min, single use), five roles with `requireUser()` / `requireRole()`, session-aware header that keeps the catalogue cacheable, `/sign-in` and `/account`. 210 tests, coverage 94.35%, 7 new E2E tests signing in through a real email |
+| 2026-12-06 | 1.8     | **Component and E2E tests. Phase 1 complete.** Vitest split into node/jsdom projects (.test.ts vs .test.tsx), 22 component tests, Playwright with 12 tests x 2 viewports run against the production CONTAINER in CI. Each new test proved to fail before it passed. 130 tests, coverage 93.75%                                                         |
 
 ### Known deviations
+
+- Sign-in is magic link ONLY. Blueprint section 11 lists Google and
+  password as v1 options too. Password sign-in is held back because
+  section 17 requires passwords to be checked against breached-password
+  lists, and shipping the flag without that check would make the weakest
+  of the three ways in also the easiest. Both arrive in step 2.2.
+- The auth tables are hand-written rather than generated by Better Auth's
+  CLI. The generated file uses text primary keys, `timestamp` without a
+  timezone and no triggers — four tables that look nothing like the six
+  already here. The cost is that the TypeScript property names are not
+  ours to choose: the Drizzle adapter looks up `user.emailVerified` by
+  that exact name. The library re-checks them at startup, so a mistake
+  surfaces as a clear error rather than a missing session.
+- `advanced.database.generateId: false`, so Postgres fills auth ids from
+  `uuidv7()` like every other table. Better Auth would otherwise insert a
+  random 32-character string into a `uuid` column.
+- `users` has no `deleted_at`, unlike `products`. Soft delete only works
+  if every query filters on it, and the queries against this table are
+  inside Better Auth where no `where` can be added — a row marked deleted
+  would still sign in. Real account deletion is phase 5.
+- The header's account corner is a CLIENT component that fetches the
+  session, not a server component that reads the cookie. Reading cookies
+  on the server would make every page dynamic, and the header is on every
+  page — which would cost the static rendering that blueprint section 16
+  asks for on the home page, the shop and all nineteen product pages.
+  Verified in the production build: `/workbooks/[slug]` is still `●` SSG
+  after the change. The cost is a brief moment with the corner empty,
+  held open by a fixed-width placeholder so nothing moves.
+- A magic-link failure redirects to `/sign-in?error=...` and shows ONE
+  message for every cause. Used, expired and forged are indistinguishable
+  to an honest visitor, and naming which one happened would tell someone
+  probing the site whether a token they guessed ever existed.
+- The sign-in form shows the same message whether or not an account
+  exists. "No account with that email" is a free tool for working out who
+  has an account on a site people buy certification material from.
+- `input: false` on the `role` field. Without it the public sign-up
+  endpoint would accept `{"email": "...", "role": "owner"}` and store it.
+  Roles are changed only by code that writes to the database directly.
+- Rate limiting on the magic-link endpoint is Better Auth's own in-memory
+  limiter (5 per minute per address), so it counts per container and
+  resets on deploy. Blueprint section 17 calls for Upstash, which lands
+  with the other rate limits.
+- `vitest.config.mts` aliases `server-only` to an empty stub. The real
+  package throws on import by design, which is how it stops server code
+  reaching a client bundle; Next swaps it for an empty module when
+  building the server, and Vitest is neither, so without the alias every
+  test of a server module died on load with an error about Client
+  Components. Nothing is weakened — the guard protects the browser
+  bundle, and test files are never in one.
+- `isUserRole` uses `Object.hasOwn`, not `role in RANK`. `in` walks the
+  prototype chain, so `isUserRole('toString')` returned true until a test
+  asked it to. Nothing was actually let through — comparing a function to
+  a number is NaN — but a type guard that lies is a bug waiting for its
+  second caller.
+- Two E2E tests failed once in a 38-test run across both browser projects
+  and passed in every smaller run since, including a full repeat. The
+  likeliest cause is the DEV server compiling a route on demand under
+  parallel load, exceeding a 5s assertion timeout; CI runs the suite
+  against the production container with one worker, where no compilation
+  happens. Recorded rather than explained away — if it recurs, that is
+  the first hypothesis to test.
+- `auth.test.ts` raises its own timeout to 30s. The first test in the
+  file pays to load better-auth from cold, which takes about five
+  seconds, so it failed on the 5s default while four identical tests
+  passed — a result that looks like flakiness and is a cold start.
 
 - The E2E base URL is `localhost`, never `127.0.0.1`. The Next DEV server
   binds its hot-reload WebSocket to the origin: served over 127.0.0.1 the

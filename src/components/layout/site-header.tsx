@@ -21,6 +21,7 @@ import { Logo } from '@/components/brand/logo';
 import { MobileNav } from '@/components/layout/mobile-nav';
 import { ThemeToggle } from '@/components/layout/theme-toggle';
 import { buttonClasses } from '@/components/ui/button';
+import { AccountMenu } from '@/features/auth';
 import { catalog } from '@/features/catalog/server';
 
 export async function SiteHeader() {
@@ -77,6 +78,14 @@ export async function SiteHeader() {
 
         <div className="ml-auto flex items-center gap-2">
           <ThemeToggle />
+          {/*
+            The only part of the header that knows who you are, and it asks
+            the browser rather than the server on purpose — see the comment
+            at the top of account-menu.tsx. Keeping that read out of this
+            server component is what lets the home page, the shop and all
+            nineteen product pages stay cacheable.
+          */}
+          <AccountMenu />
           <Link
             href="/shop"
             className={cn(
