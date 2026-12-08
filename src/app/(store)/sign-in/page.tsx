@@ -16,6 +16,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { SignInForm } from '@/features/auth';
+import { AuthShell } from '@/features/auth/components/auth-shell';
 import { googleIsConfigured } from '@/features/auth/server/auth';
 import {
   getCurrentUser,
@@ -86,15 +87,11 @@ export default async function SignInPage({
   const justReset = params.reset === '1';
 
   return (
-    <div className="mx-auto w-full max-w-md px-4 py-16 sm:px-6 sm:py-24">
-      <h1 className="text-fg mb-2 text-3xl font-bold tracking-tight">
-        Sign in
-      </h1>
-      <p className="text-fg-muted mb-8 text-base">
-        Sign in with your password, or have a one-time link emailed to you
-        instead — whichever you set up.
-      </p>
-
+    <AuthShell
+      title="Sign in"
+      lead="Sign in with your password, or have a one-time link emailed to you instead — whichever you set up."
+      panelHeading="Everything you have bought, waiting where you left it."
+    >
       {justReset && (
         <p
           /*
@@ -131,6 +128,6 @@ export default async function SignInPage({
         {...(returnTo ? { returnTo } : {})}
         googleEnabled={googleIsConfigured()}
       />
-    </div>
+    </AuthShell>
   );
 }

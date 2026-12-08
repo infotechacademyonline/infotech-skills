@@ -17,6 +17,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { SignUpForm } from '@/features/auth';
+import { AuthShell } from '@/features/auth/components/auth-shell';
 import { googleIsConfigured } from '@/features/auth/server/auth';
 import { getCurrentUser } from '@/features/auth/server/session';
 
@@ -45,16 +46,12 @@ export default async function SignUpPage() {
   if (user) redirect('/account');
 
   return (
-    <div className="mx-auto w-full max-w-md px-4 py-16 sm:px-6 sm:py-24">
-      <h1 className="text-fg mb-2 text-3xl font-bold tracking-tight">
-        Create your account
-      </h1>
-      <p className="text-fg-muted mb-8 text-base">
-        Your workbooks stay in your library for good — you can download them
-        again whenever you need to.
-      </p>
-
+    <AuthShell
+      title="Create your account"
+      lead="It takes a moment, and your library is yours from then on."
+      panelHeading="Buy a workbook once. Keep it for good."
+    >
       <SignUpForm googleEnabled={googleIsConfigured()} />
-    </div>
+    </AuthShell>
   );
 }

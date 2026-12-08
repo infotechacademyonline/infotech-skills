@@ -13,7 +13,6 @@
  * placeholder; it is a claim that ships.
  */
 
-import { cn } from 'cn';
 import {
   ArrowRight,
   BookOpen,
@@ -25,7 +24,8 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { buttonClasses } from '@/components/ui/button';
 import { HeroNetwork } from '@/components/visual/hero-network';
-import { ProductCard, shopFiltersSchema, TrackChip } from '@/features/catalog';
+import { TrackGallery } from '@/components/visual/track-gallery';
+import { ProductCard, shopFiltersSchema } from '@/features/catalog';
 import { catalog } from '@/features/catalog/server';
 
 export const metadata: Metadata = {
@@ -171,41 +171,9 @@ export default async function HomePage() {
           </p>
         </div>
 
-        <ul className="grid list-none grid-cols-1 gap-4 p-0 sm:grid-cols-2 lg:grid-cols-3">
-          {featured.tracks.map((track) => (
-            <li key={track.id}>
-              <Link
-                href={`/shop?track=${track.slug}`}
-                className={cn(
-                  'group relative flex h-full flex-col gap-4 overflow-hidden rounded-lg p-6',
-                  'border-border-default bg-bg-raised border shadow-sm',
-                  'hover:border-border-strong transition-all duration-300 hover:-translate-y-1 hover:shadow-md',
-                )}
-              >
-                {/* A wash in the track's own colour, revealed on hover.
-                    color-mix keeps it derived from the one token. */}
-                <span
-                  aria-hidden="true"
-                  className="absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100"
-                  style={{
-                    background: `linear-gradient(135deg, color-mix(in srgb, var(--isk-${track.colourToken}) 10%, transparent), transparent 60%)`,
-                  }}
-                />
-                <TrackChip name={track.name} colourToken={track.colourToken} />
-                <span className="font-display text-fg text-lg font-bold">
-                  {track.name}
-                </span>
-                <span className="text-accent mt-auto inline-flex items-center gap-1.5 text-sm font-medium">
-                  Browse workbooks
-                  <ArrowRight
-                    className="size-4 transition-transform duration-300 group-hover:translate-x-1"
-                    aria-hidden="true"
-                  />
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        {/* The six scenes are built in track-gallery.tsx, which keeps
+            three.js out of the first paint. See the long note there. */}
+        <TrackGallery tracks={[...featured.tracks]} />
       </section>
 
       {/* ======================== How it works ======================== */}
