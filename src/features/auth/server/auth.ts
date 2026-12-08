@@ -384,6 +384,58 @@ function createAuth() {
      */
     rateLimit: {
       customRules: {
+        /*
+         * NOT rate limited, and this is a correctness fix rather than a
+         * convenience. Found by CI: one end-to-end test failed in the
+         * production container while fifty-nine passed, and the captured
+         * DOM showed the page body server-rendered for a signed-in user
+         * with the header beside it reading "Sign in".
+         *
+         * The chain that produces that:
+         *
+         *   1. account-menu.tsx reads the session in the BROWSER, by
+         *      design, so every page stays cacheable. It fires roughly
+         *      three get-session requests per page view - measured, not
+         *      assumed.
+         *   2. Better Auth's default allowance is 100 requests per 60s,
+         *      and it is keyed on CLIENT IP, not on the account.
+         *   3. Over the limit the endpoint answers 429.
+         *   4. The client cannot tell "refused" from "nobody is signed
+         *      in", so it reports no session and the header draws the
+         *      signed-out state.
+         *
+         * Measured on the real image: 140 requests in a row returned 110
+         * × 200 then 30 × 429.
+         *
+         * The suite only exposed it. The production bug is worse, because
+         * the bucket is per IP: everyone in one office, campus or behind
+         * one mobile-carrier NAT shares a single allowance, and at three
+         * calls a page view they spend it quickly. Worse still, the note
+         * below about `advanced.ipAddress.trustedProxies` means that
+         * where no client IP can be resolved EVERY visitor shares one
+         * bucket - about thirty page views a minute for the whole site
+         * before signed-in people start seeing themselves signed out.
+         *
+         * Why removing the limit is safe here, rather than raising it:
+         * this is an idempotent READ that returns null without a valid
+         * cookie. There is no credential to brute force - a session token
+         * is 32 bytes of randomness, and guessing one through this
+         * endpoint is no cheaper than guessing it anywhere else - and it
+         * discloses only what the cookie's holder already has. Any number
+         * we picked instead would keep the same failure mode and merely
+         * move the population size that triggers it.
+         *
+         * What this is NOT: a DoS control. Flooding is a real concern and
+         * it belongs at the edge, where it can see the whole fleet;
+         * Better Auth's limiter is in-memory and per container, so an
+         * attacker spreading requests across containers never meets it
+         * anyway. Blueprint section 17 puts that at CloudFront and
+         * Upstash, and the limits that genuinely protect a credential -
+         * sign-in, sign-up, password reset, magic link - stay exactly as
+         * they are below.
+         */
+        '/get-session': false,
+
         '/sign-in/email': {
           window: 10,
           max: env.AUTH_CREDENTIAL_MAX_PER_10S,

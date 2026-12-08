@@ -299,3 +299,83 @@ describe('account linking', () => {
     expect(options()?.encryptOAuthTokens).toBe(true);
   });
 });
+
+describe('the rate limiter', () => {
+  /*
+   * ── The failure these assertions are about ─────────────────────────────
+   *
+   * Found by CI, in the production container, after fifty-nine tests
+   * passed: the account page rendered correctly for the signed-in user
+   * while the header beside it said "Sign in".
+   *
+   *   1. account-menu.tsx reads the session in the BROWSER, by design, so
+   *      every page stays cacheable - about three get-session requests per
+   *      page view
+   *   2. Better Auth allows 100 per 60s, keyed on CLIENT IP
+   *   3. past that it answers 429
+   *   4. the client cannot tell "refused" from "nobody is signed in", so
+   *      it reports no session and the header draws the signed-out state
+   *
+   * One office, campus or carrier NAT shares a single bucket, so this is a
+   * production bug the suite merely exposed.
+   *
+   * Why this is pinned when this file's own header argues against unit
+   * testing configuration - and the argument is a good one, since
+   * `expect(x).toBe('lax')` beside `sameSite: 'lax'` only proves two lines
+   * agree. Two reasons it is different:
+   *
+   *   - the regression is INVISIBLE in development. Better Auth switches
+   *     the limiter off when NODE_ENV is not production, so removing this
+   *     exemption breaks nothing any developer would see, and the next
+   *     person to learn about it would be a customer behind a NAT.
+   *   - the number it protects against is Better Auth's DEFAULT. As the
+   *     account-linking block above puts it: a default is a decision
+   *     somebody else made, it can change in a minor release, and nothing
+   *     in our code would look different the day it did.
+   */
+  function rateLimit() {
+    const { getAuth } = freshAuth(BASE_ENV);
+    return getAuth().options.rateLimit;
+  }
+
+  it('does not rate limit the session read', () => {
+    /*
+     * `false` specifically, not merely a generous number. Better Auth
+     * reads it as "no rule applies to this path" - verified in
+     * node_modules/better-auth/dist/api/rate-limiter/index.mjs, where a
+     * resolved rule of `false` returns null and skips the check. Any
+     * number instead would keep the same failure mode and only change how
+     * large a group has to share an IP before it bites.
+     */
+    expect(rateLimit()?.customRules?.['/get-session']).toBe(false);
+  });
+
+  it('still limits the paths where a credential is guessed', () => {
+    /*
+     * The other half of the decision, and the reason the exemption above
+     * is narrow rather than `rateLimit: { enabled: false }`. These are the
+     * paths where repetition is an attack rather than a page view: each
+     * one either accepts a password or sends mail to an address somebody
+     * else owns.
+     *
+     * The env values are supplied explicitly rather than left to BASE_ENV.
+     * The first version of this test asserted `max: expect.any(Number)`
+     * and failed, because BASE_ENV omits them and the `env` module is
+     * MOCKED in this file - so the defaults that env.schema.ts guarantees
+     * in the real application never apply here. Passing them in is both
+     * honest about that and a stronger assertion: it pins the wiring from
+     * environment variable to rule, which `any(Number)` would not have
+     * noticed being crossed over.
+     */
+    const { getAuth } = freshAuth({
+      ...BASE_ENV,
+      AUTH_CREDENTIAL_MAX_PER_10S: 3,
+      AUTH_MAGIC_LINK_MAX_PER_MINUTE: 5,
+    });
+    const rules = getAuth().options.rateLimit?.customRules ?? {};
+
+    expect(rules['/sign-in/email']).toEqual({ window: 10, max: 3 });
+    expect(rules['/sign-up/email']).toEqual({ window: 10, max: 3 });
+    expect(rules['/request-password-reset']).toEqual({ window: 60, max: 3 });
+  });
+});
