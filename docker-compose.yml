@@ -143,6 +143,18 @@ services:
       BETTER_AUTH_URL: http://localhost:3000
       STRIPE_SECRET_KEY: sk_test_local_prod_like_only
 
+      # Magic-link requests allowed per client IP per minute.
+      #
+      # Passed THROUGH from whoever runs compose, defaulting to the shipped
+      # 5 when they say nothing - so `pnpm prod:up` on your own machine
+      # gets production's real limit, and only CI raises it.
+      #
+      # CI has to. Better Auth keys this per IP and path, the limiter is on
+      # in production and off in dev, and every Playwright request arrives
+      # from one address - so the whole suite shares one allowance and the
+      # E2E job returned 429s the first time it ran against this image.
+      AUTH_MAGIC_LINK_MAX_PER_MINUTE: ${AUTH_MAGIC_LINK_MAX_PER_MINUTE:-5}
+
       # Shows up in /api/health, so you can tell which build is running.
       APP_VERSION: local
 

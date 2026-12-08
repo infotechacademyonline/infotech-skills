@@ -135,6 +135,9 @@ export default defineConfig({
     {
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
+
+      /* Runs in its own project, last. See that project for why. */
+      testIgnore: /zz-rate-limit\.spec\.ts/,
     },
     /*
      * A phone viewport, because this store's visitors are largely on one
@@ -168,7 +171,38 @@ export default defineConfig({
        * suite, and the phone layout of the surrounding page is covered by
        * the other specs that do run here.
        */
-      testIgnore: /password-auth\.spec\.ts/,
+      testIgnore: /(password-auth|zz-rate-limit)\.spec\.ts/,
+    },
+
+    /*
+     * The rate-limit check gets a project of its own, and it has to be
+     * this rather than merely a file that sorts last.
+     *
+     * That spec deliberately spends a whole rate-limit allowance, and
+     * Better Auth's counter does NOT slide: it resets only after sixty
+     * seconds with no request at all, and otherwise accumulates.
+     *
+     *     if (now - data.lastRequest >= windowInMs) -> count = 1
+     *     if (data.count >= rule.max)               -> refuse
+     *
+     * So anything that runs afterwards, with no sixty-second gap, inherits
+     * an exhausted bucket.
+     *
+     * Naming the file `zz-` was the first attempt and it was not enough,
+     * which is worth writing down: alphabetical order is only order WITHIN
+     * a project. The spec ran at the end of chromium, mobile started
+     * immediately after, and mobile's magic-link tests failed on a budget
+     * chromium had already spent. The symptom was three failures that
+     * looked like a broken sign-in and were nothing of the kind.
+     *
+     * `dependencies` is the real fix: Playwright finishes both other
+     * projects before this one starts, whatever the files are called.
+     */
+    {
+      name: 'rate-limit',
+      use: { ...devices['Desktop Chrome'] },
+      testMatch: /zz-rate-limit\.spec\.ts/,
+      dependencies: ['chromium', 'mobile'],
     },
   ],
 

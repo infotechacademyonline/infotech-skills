@@ -1,21 +1,65 @@
 # pre-commit
-# Git runs this before it will create a commit. A non-zero exit aborts
-# the commit. Keep it fast: anything slower than a few seconds here and
-# people start reaching for --no-verify, which defeats the point.
+# Git runs this before a commit is created. A non-zero exit cancels it, so
+# badly formatted or type-broken code never becomes a commit at all.
 #
-# Slow and whole-project checks (tests, build, security scans) belong in
-# CI, which cannot be bypassed.
+# Why this calls the binaries directly instead of through `pnpm exec`
+# ------------------------------------------------------------------
+# This hook used to be `pnpm exec lint-staged`, and it began hanging
+# forever - three commits in a row sat at its spinner until killed. It was
+# tempting to blame lint-staged, whose `--debug` stops at
+#
+#   lint-staged:runParallelTasks: Running workers with concurrency: 1
+#
+# with the worker never reporting back. That was the wrong conclusion. The
+# measurements that settle it:
+#
+#   xargs ... node_modules/.bin/biome   ->  26ms, exit 0
+#   xargs ... pnpm exec biome           ->  hangs forever
+#   pnpm exec biome </dev/null          ->  works
+#
+# pnpm BLOCKS READING STDIN when stdin is a pipe. A git hook's stdin is not
+# a terminal, so every `pnpm exec` in here was waiting for input that was
+# never coming. lint-staged was simply the thing pnpm was asked to launch;
+# it never got to run at all. `pnpm run` was unaffected, which is why
+# `pnpm check` in the pre-push hook kept working and hid the problem.
+#
+# So: no pnpm in this file. `node_modules/.bin/` is where pnpm would have
+# looked anyway, and these binaries do not read stdin.
+#
+# The staged-file bookkeeping also went with lint-staged, and is not
+# missed: Biome checks all 115 files in this repository in under 100ms, so
+# the machinery cost more than the work it saved.
+#
+# One behaviour IS genuinely lost and is worth knowing about: lint-staged
+# stashed unstaged changes first, so formatting could never reach into a
+# half-staged file. Here, if a file has both staged and unstaged edits and
+# Biome reformats it, the `git add` below stages the formatting of the whole
+# file. That is a real trade-off, and an uncommon situation; anyone using
+# `git add -p` should check `git diff --cached` before committing.
 
-# Stop at the first failing command, so a lint-staged failure cannot be
-# masked by a later command succeeding.
 set -e
 
 echo "→ formatting and linting staged files"
-pnpm exec lint-staged
 
-# Type errors usually span files, so checking only the staged ones would
-# miss them: changing an exported type breaks its callers, not itself.
+# ACMR: added, copied, modified, renamed. Deleted paths are excluded -
+# formatting a file that is being removed is pointless and an error.
+# -z plus the tr keeps paths with spaces intact through the pipe.
+STAGED=$(git diff --cached --name-only --diff-filter=ACMR -z | tr '\0' '\n')
+
+if [ -n "$STAGED" ]; then
+  # --files-ignore-unknown so a .yml or lockfile in the commit is skipped
+  # rather than failing the run; --no-errors-on-unmatched so a commit made
+  # up entirely of such files is not an error either.
+  echo "$STAGED" | xargs -d '\n' -r node_modules/.bin/biome check --write \
+    --files-ignore-unknown=true --no-errors-on-unmatched
+
+  # Re-stage, because --write may have reformatted a file after it was
+  # staged. Without this the commit records the unformatted version and the
+  # fix is left in the working tree looking like an unrelated change.
+  echo "$STAGED" | xargs -d '\n' -r git add --
+fi
+
 echo "→ typechecking the project"
-pnpm exec tsc --noEmit
+node_modules/.bin/tsc --noEmit
 
 echo "✓ pre-commit checks passed"

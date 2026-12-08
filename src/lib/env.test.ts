@@ -6,9 +6,14 @@
  * process.env the moment it is imported, so a test importing it would
  * check the machine it happens to run on instead of the case under test.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { assertEnvInvariants, clientSchema, serverSchema } from './env.schema';
+import {
+  assertEnvInvariants,
+  clientSchema,
+  MAGIC_LINK_DEFAULT_MAX_PER_MINUTE,
+  serverSchema,
+} from './env.schema';
 
 const server = z.object(serverSchema);
 const client = z.object(clientSchema);
@@ -277,5 +282,108 @@ describe('assertEnvInvariants', () => {
         NEXT_PHASE: BUILD,
       }),
     ).toThrow(/LIVE key/);
+  });
+
+  /*
+   * The magic-link rate limit.
+   *
+   * These tests exist because the variable that controls it is a security
+   * control with a test-only reason to be raised, which is the exact
+   * shape of thing that gets widened once for a good reason and then
+   * never put back. So the default is pinned by a test, and widening it
+   * in production is required to be loud.
+   */
+  describe('the magic-link rate limit', () => {
+    const prod = {
+      NODE_ENV: 'production',
+      DATABASE_URL: 'postgresql://isk@db:5432/isk',
+      BETTER_AUTH_SECRET: 'x'.repeat(32),
+      STRIPE_SECRET_KEY: 'sk_live_abc',
+    };
+
+    it('says nothing when production runs the shipped default', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+      assertEnvInvariants({
+        ...prod,
+        AUTH_MAGIC_LINK_MAX_PER_MINUTE: MAGIC_LINK_DEFAULT_MAX_PER_MINUTE,
+      });
+
+      expect(warn).not.toHaveBeenCalled();
+      warn.mockRestore();
+    });
+
+    it('warns, with the number, when production widens it', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+      assertEnvInvariants({
+        ...prod,
+        AUTH_MAGIC_LINK_MAX_PER_MINUTE: 120,
+      });
+
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0]?.[0]).toMatch(/120/);
+      expect(warn.mock.calls[0]?.[0]).toMatch(/AUTH_MAGIC_LINK_MAX_PER_MINUTE/);
+      warn.mockRestore();
+    });
+
+    /*
+     * Not a nitpick. The container CI drives runs NODE_ENV=production and
+     * is the one place that legitimately raises this, so a refusal here
+     * would break the case the variable was added for. The warning is the
+     * whole safeguard; if it ever became a throw, this test says so.
+     */
+    it('warns rather than refusing, so the container can still boot', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+      expect(() =>
+        assertEnvInvariants({
+          ...prod,
+          AUTH_MAGIC_LINK_MAX_PER_MINUTE: 10_000,
+        }),
+      ).not.toThrow();
+
+      warn.mockRestore();
+    });
+
+    it('stays quiet outside production, where the limiter is off anyway', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+      assertEnvInvariants({
+        ...base,
+        AUTH_MAGIC_LINK_MAX_PER_MINUTE: 10_000,
+      });
+
+      expect(warn).not.toHaveBeenCalled();
+      warn.mockRestore();
+    });
+  });
+});
+
+describe('the magic-link rate limit variable', () => {
+  it('defaults to the shipped limit when nothing sets it', () => {
+    const parsed = server.parse(validServer);
+    expect(parsed.AUTH_MAGIC_LINK_MAX_PER_MINUTE).toBe(
+      MAGIC_LINK_DEFAULT_MAX_PER_MINUTE,
+    );
+  });
+
+  it('is five, and a test has to be edited to change that', () => {
+    expect(MAGIC_LINK_DEFAULT_MAX_PER_MINUTE).toBe(5);
+  });
+
+  it('coerces the string an environment variable actually arrives as', () => {
+    const parsed = server.parse({
+      ...validServer,
+      AUTH_MAGIC_LINK_MAX_PER_MINUTE: '120',
+    });
+    expect(parsed.AUTH_MAGIC_LINK_MAX_PER_MINUTE).toBe(120);
+    expect(typeof parsed.AUTH_MAGIC_LINK_MAX_PER_MINUTE).toBe('number');
+  });
+
+  it.each(['0', '-1', '2.5', 'lots'])('refuses %s', (value) => {
+    expect(() =>
+      server.parse({ ...validServer, AUTH_MAGIC_LINK_MAX_PER_MINUTE: value }),
+    ).toThrow();
   });
 });

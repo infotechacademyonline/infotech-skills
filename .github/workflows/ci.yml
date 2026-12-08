@@ -216,6 +216,29 @@ jobs:
       EMAIL_FROM: "Infotech Skills <no-reply@infotechskills.test>"
       NEXT_PUBLIC_SITE_URL: http://localhost:3000
 
+      # Read by docker-compose.yml and handed to the container.
+      #
+      # The shipped limit is 5 magic-link requests per client IP per
+      # minute, and that is what a developer's `pnpm prod:up` gets. This
+      # job cannot live inside it, for reasons that are a property of the
+      # test harness rather than of the application:
+      #
+      #   - Better Auth's limiter is OFF in development and ON in
+      #     production, so the suite never met it until the day this job
+      #     first ran against the real image;
+      #   - its buckets are keyed on IP and path, not on the email address,
+      #     and every Playwright request reaches the container from one
+      #     address - so forty-odd independent "users" share one allowance;
+      #   - the rule covers requesting a link AND clicking it, so each
+      #     sign-in spends two.
+      #
+      # 120 is ample for ~90 requests inside any rolling 60s window, with
+      # the limiter still enabled and still enforcing - which the last spec
+      # in the suite asserts directly. Loosening the shipped limit to fit
+      # the tests would have been the wrong way round: a real person does
+      # not sign in twenty times a minute from one address.
+      AUTH_MAGIC_LINK_MAX_PER_MINUTE: "120"
+
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4

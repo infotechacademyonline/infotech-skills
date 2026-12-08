@@ -23,6 +23,20 @@
 import { z } from 'zod';
 
 /**
+ * Magic-link requests allowed per client IP per minute.
+ *
+ * Declared here, once, because three places need to agree on it: the Zod
+ * default below, the production warning in `assertEnvInvariants`, and the
+ * Better Auth plugin that enforces it. Two copies of a number like this
+ * drift, and the drift is silent - the limit says one thing and the
+ * warning threshold says another.
+ *
+ * Five is also the magic-link plugin's own default, so this is the shipped
+ * behaviour written down rather than a change to it.
+ */
+export const MAGIC_LINK_DEFAULT_MAX_PER_MINUTE = 5;
+
+/**
  * Variables that stay on the server. These may hold secrets. Reading one
  * from a Client Component is a build error, which is the point.
  */
@@ -82,6 +96,38 @@ export const serverSchema = {
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
 
+  /*
+   * How many magic-link requests one client IP may make per minute.
+   *
+   * Five is the product decision and the default; this variable exists so
+   * the end-to-end suite can raise it, and for no other reason.
+   *
+   * Why it has to exist at all. Better Auth's limiter is off in
+   * development and on in production, and it keys its buckets on IP and
+   * path - not on the email address. The whole E2E suite reaches the
+   * container from a single address, and the rule covers requesting a link
+   * AND clicking it, so forty-odd tests signing in share an allowance of
+   * two and a half sign-ins a minute. The suite passed for weeks against
+   * `pnpm dev`, where the limiter is disabled, and returned 429s the first
+   * time CI ran it against the real image.
+   *
+   * The alternative was to loosen the shipped limit so the tests fit
+   * inside it. That is backwards: a real person does not sign in twenty
+   * times a minute from one address, so the test suite is the unrealistic
+   * party and the test environment is the thing that should bend.
+   *
+   * Hence the shape of this: production keeps five whether or not anyone
+   * sets the variable, CI sets it high for the container it drives, and
+   * `assertEnvInvariants` warns loudly if a production deployment ever
+   * raises it - because that is a security control being widened, and it
+   * should never happen quietly.
+   */
+  AUTH_MAGIC_LINK_MAX_PER_MINUTE: z.coerce
+    .number()
+    .int('AUTH_MAGIC_LINK_MAX_PER_MINUTE must be a whole number')
+    .positive('AUTH_MAGIC_LINK_MAX_PER_MINUTE must be greater than zero')
+    .default(MAGIC_LINK_DEFAULT_MAX_PER_MINUTE),
+
   STRIPE_SECRET_KEY: z.string().startsWith('sk_').optional(),
   STRIPE_WEBHOOK_SECRET: z.string().startsWith('whsec_').optional(),
 
@@ -137,6 +183,7 @@ export function assertEnvInvariants(parsed: {
   GOOGLE_CLIENT_SECRET?: string | undefined;
   DATABASE_URL: string;
   NEXT_PHASE?: string | undefined;
+  AUTH_MAGIC_LINK_MAX_PER_MINUTE?: number | undefined;
 }): void {
   const isBuild = parsed.NEXT_PHASE === 'phase-production-build';
   const isProduction = parsed.NODE_ENV === 'production' && !isBuild;
@@ -195,6 +242,31 @@ export function assertEnvInvariants(parsed: {
     if (parsed.DATABASE_URL.includes('127.0.0.1')) {
       throw new Error(
         'Refusing to start: production DATABASE_URL points at localhost.',
+      );
+    }
+
+    /*
+     * A WARNING, not a refusal, and the distinction is forced on us.
+     *
+     * The container CI drives runs with NODE_ENV=production - that is the
+     * whole point of testing the real image - and it is exactly the thing
+     * that has to raise this limit. So throwing here would break the case
+     * the variable exists to serve.
+     *
+     * What is left is to make it impossible to do accidentally and
+     * invisible to nobody: a real deployment that widens a rate limit says
+     * so on every boot, in its logs, with the number it widened it to. The
+     * default is restored by removing the variable.
+     */
+    const max = parsed.AUTH_MAGIC_LINK_MAX_PER_MINUTE;
+
+    if (max !== undefined && max > MAGIC_LINK_DEFAULT_MAX_PER_MINUTE) {
+      console.warn(
+        `[env] AUTH_MAGIC_LINK_MAX_PER_MINUTE is ${max}, above the default ` +
+          `of ${MAGIC_LINK_DEFAULT_MAX_PER_MINUTE}. A magic-link rate limit ` +
+          'is a brute-force and mail-spam control; this is expected only on ' +
+          'a machine running the end-to-end suite. Unset the variable to ' +
+          'restore the default.',
       );
     }
   }

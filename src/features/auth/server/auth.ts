@@ -450,16 +450,60 @@ function createAuth() {
         disableSignUp: false,
 
         /*
-         * Five requests a minute per address. Enough for a person pressing
-         * the button again because the first email was slow; not enough to
-         * use this endpoint to send mail to someone else repeatedly.
+         * Five requests a minute. NOT per address - per CLIENT IP AND PATH.
+         *
+         * The comment here used to say "per address", which is wrong in a
+         * way that matters. Better Auth builds the bucket key from the
+         * request's IP, not from the email in the body:
+         *
+         *     const key = createRateLimitKey(ip ?? NO_TRUSTED_IP_KEY, path);
+         *
+         * So this does not stop someone spamming one mailbox from many
+         * machines, and it DOES mean everybody sharing an IP shares the
+         * allowance - an office, a school, a mobile carrier's NAT.
+         *
+         * Worse, the plugin's matcher covers both ends of the flow:
+         *
+         *     path.startsWith('/sign-in/magic-link') ||
+         *     path.startsWith('/magic-link/verify')
+         *
+         * Requesting a link and then clicking it are two requests against
+         * the same five. So this is really two and a half sign-ins a minute
+         * for every person behind that address.
+         *
+         * Five is also the plugin's own default, so the shipped behaviour
+         * is unchanged by any of this. `AUTH_MAGIC_LINK_MAX_PER_MINUTE`
+         * exists so the end-to-end suite can raise it for the container it
+         * drives, and for no other reason - see the long note on it in
+         * env.schema.ts. A production deployment that raises it says so in
+         * its logs on every boot.
+         *
+         * Two things to know before tuning them:
+         *
+         * 1. The limiter is OFF in development and ON in production -
+         *    `enabled: options.rateLimit?.enabled ?? isProduction`. That is
+         *    why the end-to-end suite passed for weeks against `pnpm dev`
+         *    and then returned 429s the first time CI ran it against the
+         *    real container.
+         *
+         * 2. If no trusted client IP can be resolved, every request on the
+         *    planet shares ONE bucket per path. Behind a single proxy that
+         *    sets x-forwarded-for this resolves; behind a chain of them
+         *    (CloudFront in front of an ALB) the header has several values
+         *    and Better Auth refuses to guess, returning null. Setting
+         *    `advanced.ipAddress.trustedProxies` is therefore part of
+         *    deploying this, not an optimisation - and it logs a warning
+         *    saying so.
          *
          * This is Better Auth's own in-memory limiter, which means it
          * counts per container and resets on deploy. Blueprint section 17
          * calls for Upstash here so the count is shared; that lands with
          * the other rate limits.
          */
-        rateLimit: { window: 60, max: 5 },
+        rateLimit: {
+          window: 60,
+          max: env.AUTH_MAGIC_LINK_MAX_PER_MINUTE,
+        },
 
         sendMagicLink: async ({ email, url }) => {
           await sendMagicLinkEmail({ email, url });
