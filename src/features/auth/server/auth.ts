@@ -354,6 +354,51 @@ function createAuth() {
         }
       : {}),
 
+    /*
+     * Rate limits on the credential endpoints.
+     *
+     * Better Auth already ships two rules of its own, and they are
+     * stricter than anything we would have thought to write:
+     *
+     *     /sign-in*, /sign-up*, /change-password*, /change-email*
+     *         window 10, max 3
+     *     /request-password-reset, /forget-password*, ...
+     *         window 60, max 3
+     *
+     * Three attempts per ten seconds is a good limit for a sign-in form
+     * and we are not loosening it in production. `customRules` is the
+     * supported way to override them, and the numbers below ARE those
+     * numbers unless the environment says otherwise.
+     *
+     * The override exists for the same single caller as the magic-link
+     * one: the end-to-end suite, which reaches the container from one
+     * address and so shares one allowance across every test. The reset
+     * test alone signs in or up four times within a few seconds - create
+     * the account, sign in on a second browser, fail with the old
+     * password, succeed with the new one - so the fourth request is
+     * refused and the test reads it as a wrong password.
+     *
+     * Remember that none of these windows slide. The counter resets only
+     * after a full window with NO requests at all, so a suite that keeps
+     * going never gets a reset; see the note in env.schema.ts.
+     */
+    rateLimit: {
+      customRules: {
+        '/sign-in/email': {
+          window: 10,
+          max: env.AUTH_CREDENTIAL_MAX_PER_10S,
+        },
+        '/sign-up/email': {
+          window: 10,
+          max: env.AUTH_CREDENTIAL_MAX_PER_10S,
+        },
+        '/request-password-reset': {
+          window: 60,
+          max: env.AUTH_CREDENTIAL_MAX_PER_10S,
+        },
+      },
+    },
+
     account: {
       /*
        * Encrypt the OAuth tokens before they are stored.

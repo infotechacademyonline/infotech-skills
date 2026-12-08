@@ -10,6 +10,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import {
   assertEnvInvariants,
+  CREDENTIAL_DEFAULT_MAX_PER_10S,
   clientSchema,
   MAGIC_LINK_DEFAULT_MAX_PER_MINUTE,
   serverSchema,
@@ -313,6 +314,29 @@ describe('assertEnvInvariants', () => {
       warn.mockRestore();
     });
 
+    it('warns for the credential limit too, naming it', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+      assertEnvInvariants({ ...prod, AUTH_CREDENTIAL_MAX_PER_10S: 120 });
+
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0]?.[0]).toMatch(/AUTH_CREDENTIAL_MAX_PER_10S/);
+      warn.mockRestore();
+    });
+
+    it('warns once per widened limit, not once for both', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+      assertEnvInvariants({
+        ...prod,
+        AUTH_MAGIC_LINK_MAX_PER_MINUTE: 120,
+        AUTH_CREDENTIAL_MAX_PER_10S: 120,
+      });
+
+      expect(warn).toHaveBeenCalledTimes(2);
+      warn.mockRestore();
+    });
+
     it('warns, with the number, when production widens it', () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
@@ -370,6 +394,32 @@ describe('the magic-link rate limit variable', () => {
 
   it('is five, and a test has to be edited to change that', () => {
     expect(MAGIC_LINK_DEFAULT_MAX_PER_MINUTE).toBe(5);
+  });
+
+  /*
+   * Three is not our number - it is Better Auth's own built-in rule for
+   * /sign-in*, /sign-up*, /change-password* and /change-email*. Pinning it
+   * here means that if a future version of the library changes its default,
+   * our `customRules` override silently stops matching it and this test is
+   * the thing that notices.
+   */
+  it('matches the Better Auth default of three per ten seconds', () => {
+    expect(CREDENTIAL_DEFAULT_MAX_PER_10S).toBe(3);
+  });
+
+  it('defaults the credential limit when nothing sets it', () => {
+    const parsed = server.parse(validServer);
+    expect(parsed.AUTH_CREDENTIAL_MAX_PER_10S).toBe(
+      CREDENTIAL_DEFAULT_MAX_PER_10S,
+    );
+  });
+
+  it('coerces the credential limit from its string form', () => {
+    const parsed = server.parse({
+      ...validServer,
+      AUTH_CREDENTIAL_MAX_PER_10S: '120',
+    });
+    expect(parsed.AUTH_CREDENTIAL_MAX_PER_10S).toBe(120);
   });
 
   it('coerces the string an environment variable actually arrives as', () => {

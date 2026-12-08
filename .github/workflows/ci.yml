@@ -239,6 +239,15 @@ jobs:
       # not sign in twenty times a minute from one address.
       AUTH_MAGIC_LINK_MAX_PER_MINUTE: "120"
 
+      # The stricter of the two, and the one that actually broke the suite
+      # a second time. Better Auth limits anything under /sign-in or
+      # /sign-up to 3 per 10 seconds, and the reset test signs in or up
+      # four times within a few seconds by design: create the account, sign
+      # in on a second browser, fail with the old password, succeed with
+      # the new one. The fourth was refused, and the sign-in form reported
+      # it as a wrong password - which is a bug this also fixed.
+      AUTH_CREDENTIAL_MAX_PER_10S: "120"
+
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4

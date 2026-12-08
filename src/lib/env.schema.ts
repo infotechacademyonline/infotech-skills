@@ -37,6 +37,17 @@ import { z } from 'zod';
 export const MAGIC_LINK_DEFAULT_MAX_PER_MINUTE = 5;
 
 /**
+ * Sign-in / sign-up attempts allowed per client IP per ten seconds.
+ *
+ * Three is Better Auth's own built-in number for anything starting with
+ * /sign-in, /sign-up, /change-password or /change-email, and this is it
+ * written down rather than changed. Same reasoning as the constant above:
+ * the Zod default, the production warning and the `customRules` entry in
+ * auth.ts all have to agree, so the number lives in one place.
+ */
+export const CREDENTIAL_DEFAULT_MAX_PER_10S = 3;
+
+/**
  * Variables that stay on the server. These may hold secrets. Reading one
  * from a Client Component is a build error, which is the point.
  */
@@ -128,6 +139,25 @@ export const serverSchema = {
     .positive('AUTH_MAGIC_LINK_MAX_PER_MINUTE must be greater than zero')
     .default(MAGIC_LINK_DEFAULT_MAX_PER_MINUTE),
 
+  /*
+   * Sign-in and sign-up attempts allowed per client IP per ten seconds.
+   *
+   * Three is Better Auth's own default and what production runs. Raised
+   * only by the end-to-end suite, for the same reason as the magic-link
+   * limit: every test arrives from one address, so one allowance is shared
+   * across all of them, and the counter does not reset until a full window
+   * passes with no requests at all.
+   *
+   * This one is the stricter of the two in practice. Three per ten seconds
+   * is a sensible brute-force limit for a login form and a bad fit for a
+   * test that signs in four times in a row on purpose.
+   */
+  AUTH_CREDENTIAL_MAX_PER_10S: z.coerce
+    .number()
+    .int('AUTH_CREDENTIAL_MAX_PER_10S must be a whole number')
+    .positive('AUTH_CREDENTIAL_MAX_PER_10S must be greater than zero')
+    .default(CREDENTIAL_DEFAULT_MAX_PER_10S),
+
   STRIPE_SECRET_KEY: z.string().startsWith('sk_').optional(),
   STRIPE_WEBHOOK_SECRET: z.string().startsWith('whsec_').optional(),
 
@@ -184,6 +214,7 @@ export function assertEnvInvariants(parsed: {
   DATABASE_URL: string;
   NEXT_PHASE?: string | undefined;
   AUTH_MAGIC_LINK_MAX_PER_MINUTE?: number | undefined;
+  AUTH_CREDENTIAL_MAX_PER_10S?: number | undefined;
 }): void {
   const isBuild = parsed.NEXT_PHASE === 'phase-production-build';
   const isProduction = parsed.NODE_ENV === 'production' && !isBuild;
@@ -258,15 +289,27 @@ export function assertEnvInvariants(parsed: {
      * so on every boot, in its logs, with the number it widened it to. The
      * default is restored by removing the variable.
      */
-    const max = parsed.AUTH_MAGIC_LINK_MAX_PER_MINUTE;
+    const widened = (
+      [
+        [
+          'AUTH_MAGIC_LINK_MAX_PER_MINUTE',
+          parsed.AUTH_MAGIC_LINK_MAX_PER_MINUTE,
+          MAGIC_LINK_DEFAULT_MAX_PER_MINUTE,
+        ],
+        [
+          'AUTH_CREDENTIAL_MAX_PER_10S',
+          parsed.AUTH_CREDENTIAL_MAX_PER_10S,
+          CREDENTIAL_DEFAULT_MAX_PER_10S,
+        ],
+      ] as const
+    ).filter(([, value, base]) => value !== undefined && value > base);
 
-    if (max !== undefined && max > MAGIC_LINK_DEFAULT_MAX_PER_MINUTE) {
+    for (const [name, value, base] of widened) {
       console.warn(
-        `[env] AUTH_MAGIC_LINK_MAX_PER_MINUTE is ${max}, above the default ` +
-          `of ${MAGIC_LINK_DEFAULT_MAX_PER_MINUTE}. A magic-link rate limit ` +
-          'is a brute-force and mail-spam control; this is expected only on ' +
-          'a machine running the end-to-end suite. Unset the variable to ' +
-          'restore the default.',
+        `[env] ${name} is ${value}, above the default of ${base}. These are ` +
+          'brute-force and mail-spam controls; a raised limit is expected ' +
+          'only on a machine running the end-to-end suite. Unset the ' +
+          'variable to restore the default.',
       );
     }
   }

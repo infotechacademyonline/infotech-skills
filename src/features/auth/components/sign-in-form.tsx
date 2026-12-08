@@ -123,6 +123,36 @@ export function SignInForm({
       return;
     }
 
+    /*
+     * A rate limit is not a wrong password, and saying so was a real bug.
+     *
+     * Better Auth limits anything under /sign-in to three attempts per ten
+     * seconds. Until this branch existed, a 429 fell through to
+     * GENERIC_FAILURE - so somebody who mistyped their password twice and
+     * tried again was told, with total confidence, that their CORRECT
+     * password did not match an account. The natural next step is to reset
+     * a password that was never wrong.
+     *
+     * It cost real time to find, too: the end-to-end suite signs in four
+     * times in a few seconds, and the failure it reported was "that email
+     * and password did not match" on a password the test had just set. The
+     * sign-up form showed "Too many requests" for the same condition,
+     * which is what gave it away.
+     *
+     * No privacy argument against being specific here: the limit is keyed
+     * on the caller's own IP, so the only thing disclosed is how often they
+     * themselves have just tried.
+     */
+    if (error.status === 429) {
+      setStatus({
+        kind: 'error',
+        message:
+          'Too many sign-in attempts from here. Wait about ten seconds and ' +
+          'try again — your password has not changed.',
+      });
+      return;
+    }
+
     setStatus({ kind: 'error', message: GENERIC_FAILURE });
   }
 

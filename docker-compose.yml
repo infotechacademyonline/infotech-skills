@@ -155,6 +155,10 @@ services:
       # E2E job returned 429s the first time it ran against this image.
       AUTH_MAGIC_LINK_MAX_PER_MINUTE: ${AUTH_MAGIC_LINK_MAX_PER_MINUTE:-5}
 
+      # Sign-in / sign-up attempts allowed per client IP per ten seconds.
+      # Better Auth's own default is 3; same pass-through, same reason.
+      AUTH_CREDENTIAL_MAX_PER_10S: ${AUTH_CREDENTIAL_MAX_PER_10S:-3}
+
       # Shows up in /api/health, so you can tell which build is running.
       APP_VERSION: local
 
