@@ -30,7 +30,6 @@
 
 import { cn } from 'cn';
 import { Check } from 'lucide-react';
-import { Logo } from '@/components/brand/logo';
 import { HeroNetwork } from '@/components/visual/hero-network';
 
 /*
@@ -77,10 +76,9 @@ export function AuthShell({
           />
           <HeroNetwork className="isk-fade-edges absolute inset-0 h-full w-full" />
 
-          <div className="relative">
-            <Logo onNavy className="h-8" />
-          </div>
-
+          {/* No logo here on purpose. The site header already carries it
+              directly above this panel, and a second copy a few hundred
+              pixels below the first adds nothing but noise. */}
           <div className="relative flex flex-col gap-6">
             <h2 className="font-display text-on-navy text-2xl leading-tight font-extrabold">
               {panelHeading}
