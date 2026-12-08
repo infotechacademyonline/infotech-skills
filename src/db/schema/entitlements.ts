@@ -37,10 +37,12 @@ import {
   pgTable,
   timestamp,
   uniqueIndex,
+  uuid,
 } from 'drizzle-orm/pg-core';
 import { fkId, primaryId, timestamps } from './_columns';
 import { users } from './auth';
 import { products } from './catalog';
+import { orders } from './orders';
 
 /**
  * How much access a grant gives.
@@ -117,6 +119,32 @@ export const entitlements = pgTable(
     source: entitlementSource('source').notNull(),
 
     /**
+     * The order that caused this grant, which is blueprint section 10's
+     * `source_id` for the `purchase` case. Null for `membership` and
+     * `manual`, which have no order behind them.
+     *
+     * The column this file's header promised when `orders` arrived. It earns
+     * its place at refund time: "revoke everything this order granted" is
+     * one query with it, and guesswork without it — matching on user,
+     * product and a timestamp window, which gets the wrong row the second
+     * somebody buys the same workbook twice.
+     *
+     * restrict, because an order with live grants hanging off it must not be
+     * deletable. Orders are never deleted anyway; this makes that structural
+     * rather than a habit.
+     *
+     * Not yet enforced: `source = 'purchase'` implies this is set. The check
+     * is correct and will be added in the step that wires the webhook, when
+     * the grant path actually has an order id to pass. Adding it now, while
+     * every caller passes null, would mean rewriting the existing grant
+     * tests to satisfy a constraint nothing populates — a change that reads
+     * like progress and verifies nothing.
+     */
+    orderId: uuid('order_id').references(() => orders.id, {
+      onDelete: 'restrict',
+    }),
+
+    /**
      * When access ends. NULL means never.
      *
      * Nullable rather than a far-future date because "forever" and "until
@@ -148,6 +176,9 @@ export const entitlements = pgTable(
 
     /* "Who has access to this product", for support and for admin. */
     index('entitlements_product_id_idx').on(t.productId),
+
+    /* "Revoke everything this order granted", the refund path. */
+    index('entitlements_order_id_idx').on(t.orderId),
 
     /*
      * One LIVE grant per user, product and access level.
