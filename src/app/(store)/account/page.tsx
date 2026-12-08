@@ -1,7 +1,7 @@
 /**
  * account/page.tsx
- * Where a magic link lands you: proof that you are signed in, and what the
- * server thinks you are.
+ * Where a magic link lands you: proof that you are signed in, what the
+ * server thinks you are, and where else you are signed in.
  * Called by: the magic-link callback, and the header's account menu.
  *
  * This is the first protected page in the app, so it is worth reading as a
@@ -11,16 +11,21 @@
  * it. A check that returns a boolean invites `if (!ok) return null`, and
  * the day somebody forgets the `return` is the day the page leaks.
  *
- * `/account/library`, orders and the membership panel are phase 3 and 4
- * work: a library listing needs entitlements, and entitlements need
- * Stripe. What is here now is the half that does not depend on them.
+ * The library moved to /account/library in step 2.4, now that entitlements
+ * exist to list. Orders are NOT here, and that is not an oversight: there
+ * is no orders table yet, because an order is created by Stripe checkout
+ * and that is phase 3. A page listing an empty table we had invented early
+ * would be scaffolding pretending to be a feature.
  */
 
-import { ShieldCheck } from 'lucide-react';
+import { ChevronRight, Library, ShieldCheck } from 'lucide-react';
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { Card } from '@/components/ui/card';
 import { canUseAdminPanel } from '@/features/auth';
+import { SessionList } from '@/features/auth/components/session-list';
 import { requireUser } from '@/features/auth/server/session';
+import { sessions } from '@/features/auth/server/sessions';
 
 export const metadata: Metadata = {
   title: 'Your account',
@@ -31,16 +36,47 @@ export const dynamic = 'force-dynamic';
 
 export default async function AccountPage() {
   const user = await requireUser('/account');
+  const activeSessions = await sessions().listForUser(user.id);
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 py-12 sm:px-6 sm:py-16">
-      <h1 className="text-fg mb-2 text-3xl font-bold tracking-tight">
-        Your account
-      </h1>
-      <p className="text-fg-muted mb-8 text-base">
-        You are signed in. Your workbook library appears here once you own
-        something.
-      </p>
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-10 px-4 py-12 sm:px-6 sm:py-16">
+      <div>
+        <h1 className="text-fg mb-2 text-3xl font-bold tracking-tight">
+          Your account
+        </h1>
+        <p className="text-fg-muted text-base">
+          Your details, your library, and the devices you are signed in on.
+        </p>
+      </div>
+
+      {/* A way into the library, rather than a sentence about it. */}
+      <Link
+        href="/account/library"
+        className="group focus-visible:ring-accent rounded-lg focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
+      >
+        <Card
+          interactive
+          className="flex items-center justify-between gap-4 p-5"
+        >
+          <span className="flex items-center gap-3">
+            <span className="bg-accent-subtle text-accent grid size-9 place-items-center rounded-md">
+              <Library className="size-4" aria-hidden="true" />
+            </span>
+            <span>
+              <span className="text-fg block text-sm font-semibold">
+                Your library
+              </span>
+              <span className="text-fg-muted block text-xs">
+                Everything you have access to
+              </span>
+            </span>
+          </span>
+          <ChevronRight
+            className="text-fg-subtle size-4 transition-transform group-hover:translate-x-1"
+            aria-hidden="true"
+          />
+        </Card>
+      </Link>
 
       <Card className="p-6">
         <dl className="grid gap-4 sm:grid-cols-2">
@@ -89,6 +125,8 @@ export default async function AccountPage() {
           </p>
         )}
       </Card>
+
+      <SessionList sessions={activeSessions} />
     </div>
   );
 }
