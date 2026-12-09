@@ -40,6 +40,29 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
+/*
+ * Per-request, declared rather than inferred - which is the convention
+ * every other page in this route group already follows, and the one this
+ * file was missing.
+ *
+ * The page reads headers (via `requireUser`) and a query string, so it
+ * could never have been served from a static file. But "cannot be static"
+ * and "will not be ATTEMPTED statically" are different things: the build
+ * tries to prerender a page it has not been told about, and this one gets
+ * as far as constructing Better Auth, which refuses to exist without
+ * BETTER_AUTH_SECRET. A build machine has no such secret and should not
+ * need one, so the attempt failed the whole build:
+ *
+ *   Error occurred prerendering page "/checkout/success"
+ *   Error: BETTER_AUTH_SECRET is not set.
+ *
+ * Pages that merely read `searchParams`, like /shop, bail out of
+ * prerendering cleanly and need no directive. Pages that touch AUTH throw
+ * first and bail never - which is why all of /account, /sign-in, /sign-up
+ * and the password routes carry this same line.
+ */
+export const dynamic = 'force-dynamic';
+
 export default async function CheckoutSuccessPage({
   searchParams,
 }: {
