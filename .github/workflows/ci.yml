@@ -335,7 +335,7 @@ jobs:
       - name: A misconfigured container must refuse to start
         run: |
           set -euo pipefail
-          if docker run --rm               -e NODE_ENV=production               -e DATABASE_URL=postgresql://isk:x@127.0.0.1:5432/isk               -e BETTER_AUTH_SECRET=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa               -e STRIPE_SECRET_KEY=sk_test_x               -e NEXT_PUBLIC_SITE_URL=http://localhost:3000               infotech-skills:local; then
+          if docker run --rm               -e NODE_ENV=production               -e DATABASE_URL=postgresql://isk:x@127.0.0.1:5432/isk               -e BETTER_AUTH_SECRET=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa               -e STRIPE_SECRET_KEY=sk_test_x               -e STRIPE_WEBHOOK_SECRET=whsec_test_x               -e NEXT_PUBLIC_SITE_URL=http://localhost:3000               infotech-skills:local; then
             echo "FAIL: the container started with an invalid environment"
             exit 1
           fi

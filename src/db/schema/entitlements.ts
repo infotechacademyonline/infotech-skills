@@ -133,12 +133,11 @@ export const entitlements = pgTable(
      * deletable. Orders are never deleted anyway; this makes that structural
      * rather than a habit.
      *
-     * Not yet enforced: `source = 'purchase'` implies this is set. The check
-     * is correct and will be added in the step that wires the webhook, when
-     * the grant path actually has an order id to pass. Adding it now, while
-     * every caller passes null, would mean rewriting the existing grant
-     * tests to satisfy a constraint nothing populates — a change that reads
-     * like progress and verifies nothing.
+     * Enforced from 3.3 by `entitlements_purchase_has_order` below: a grant
+     * whose source is `purchase` must name the order that paid for it. The
+     * check waited for the webhook because until then every caller passed
+     * null, and a constraint nothing can satisfy is just a broken test
+     * suite wearing the costume of rigour.
      */
     orderId: uuid('order_id').references(() => orders.id, {
       onDelete: 'restrict',
@@ -209,6 +208,28 @@ export const entitlements = pgTable(
     check(
       'entitlements_ends_after_start',
       sql`${t.endsAt} is null or ${t.endsAt} > ${t.createdAt}`,
+    ),
+
+    /**
+     * A purchase must say which order bought it.
+     *
+     * The column has existed since 3.1; this is the rule that makes it
+     * trustworthy. Without it `order_id` is merely usually populated, and
+     * "usually" is useless at refund time: "revoke everything this order
+     * granted" silently misses the rows where somebody forgot to pass it,
+     * and the customer keeps access to a workbook they have been refunded
+     * for. A column that is null in 1% of rows cannot be the basis of a
+     * money-handling query.
+     *
+     * Only `purchase` is constrained. A `membership` grant comes from a
+     * subscription period and a `manual` one from support or marketing;
+     * neither has an order, and forcing one would mean inventing fake
+     * orders to satisfy a check - which is how a constraint stops meaning
+     * anything.
+     */
+    check(
+      'entitlements_purchase_has_order',
+      sql`${t.source} <> 'purchase' or ${t.orderId} is not null`,
     ),
   ],
 );

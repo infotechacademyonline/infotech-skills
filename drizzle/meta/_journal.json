@@ -29,6 +29,13 @@
       "when": 1796744700309,
       "tag": "0003_orders",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796804718265,
+      "tag": "0004_entitlements_purchase_has_order",
+      "breakpoints": true
     }
   ]
 }

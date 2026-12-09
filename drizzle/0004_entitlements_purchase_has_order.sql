@@ -1,0 +1,1 @@
+ALTER TABLE "entitlements" ADD CONSTRAINT "entitlements_purchase_has_order" CHECK ("entitlements"."source" <> 'purchase' or "entitlements"."order_id" is not null);

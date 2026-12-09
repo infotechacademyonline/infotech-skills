@@ -271,6 +271,20 @@ export function createOrdersService(
       return repository.findOwnedById(orderId, userId);
     },
 
+    /**
+     * One order by Stripe session, for a caller with no user.
+     *
+     * The webhook's read. Unscoped on purpose - Stripe is the caller and
+     * there is no signed-in person - which is exactly why it is named
+     * differently from `getOwnedBySession` sitting beside it. Two lookups
+     * that differ only in a WHERE clause are easy to pick wrongly, so the
+     * names say who each is for rather than leaving an optional argument
+     * to decide something this important.
+     */
+    getBySession(sessionId: string) {
+      return repository.findByCheckoutSessionId(sessionId);
+    },
+
     /** One order by Stripe session, only for the person who placed it. */
     getOwnedBySession(sessionId: string, userId: string) {
       return repository.findOwnedByCheckoutSessionId(sessionId, userId);

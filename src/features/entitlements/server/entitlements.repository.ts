@@ -130,6 +130,15 @@ export function createEntitlementsRepository(db: Db) {
       productId: string;
       access: EntitlementAccess;
       source: 'purchase' | 'membership' | 'manual';
+      /*
+       * Required in practice for `source: 'purchase'`, and the database
+       * says so (`entitlements_purchase_has_order`). Typed optional rather
+       * than split into two overloads because membership and manual grants
+       * genuinely have no order, and a union here would make every caller
+       * narrow a type to express something the check constraint already
+       * states once, in the place that cannot be bypassed.
+       */
+      orderId?: string | null;
       endsAt?: Date | null;
     }): Promise<{ id: string }> {
       const [row] = await db
@@ -139,6 +148,7 @@ export function createEntitlementsRepository(db: Db) {
           productId: input.productId,
           access: input.access,
           source: input.source,
+          orderId: input.orderId ?? null,
           endsAt: input.endsAt ?? null,
         })
         .onConflictDoUpdate({
@@ -148,7 +158,17 @@ export function createEntitlementsRepository(db: Db) {
             entitlements.access,
           ],
           targetWhere: isNull(entitlements.revokedAt),
-          set: { endsAt: input.endsAt ?? null },
+          /*
+           * The live grant now points at the order that MOST RECENTLY
+           * justified it. Someone who buys the same workbook twice has one
+           * live grant, and refunding the latest order revokes it - which
+           * is the right default, since that is the payment being undone.
+           * An earlier order that also paid for the same thing is a
+           * support case, and a rare one; the alternative, keeping the
+           * first order forever, makes the common refund silently fail
+           * instead.
+           */
+          set: { endsAt: input.endsAt ?? null, orderId: input.orderId ?? null },
         })
         .returning({ id: entitlements.id });
 

@@ -208,6 +208,7 @@ export const clientSchema = {
 export function assertEnvInvariants(parsed: {
   NODE_ENV: string;
   STRIPE_SECRET_KEY?: string | undefined;
+  STRIPE_WEBHOOK_SECRET?: string | undefined;
   BETTER_AUTH_SECRET?: string | undefined;
   GOOGLE_CLIENT_ID?: string | undefined;
   GOOGLE_CLIENT_SECRET?: string | undefined;
@@ -259,6 +260,21 @@ export function assertEnvInvariants(parsed: {
       [
         ['BETTER_AUTH_SECRET', parsed.BETTER_AUTH_SECRET],
         ['STRIPE_SECRET_KEY', parsed.STRIPE_SECRET_KEY],
+        /*
+         * Required from 3.3, when the webhook arrived.
+         *
+         * Without it `webhooksAreConfigured()` is false, so the endpoint
+         * answers 503 to every delivery - which means a production site
+         * that can TAKE money and can never FULFIL it. Orders sit pending,
+         * customers are charged and see nothing in their library, and
+         * nothing anywhere raises its voice; the first report comes from
+         * a customer, days later.
+         *
+         * A server that refuses to start is a far better failure than a
+         * shop that silently sells nothing, so this joins the list rather
+         * than becoming a warning.
+         */
+        ['STRIPE_WEBHOOK_SECRET', parsed.STRIPE_WEBHOOK_SECRET],
       ] as const
     )
       .filter(([, value]) => !value)

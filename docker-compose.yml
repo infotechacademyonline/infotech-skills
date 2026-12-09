@@ -142,6 +142,11 @@ services:
       BETTER_AUTH_SECRET: local-prod-like-not-a-real-secret-0000000000
       BETTER_AUTH_URL: http://localhost:3000
       STRIPE_SECRET_KEY: sk_test_local_prod_like_only
+      # Required in production from 3.3: without it the webhook answers
+      # 503 to everything, so the shop could take money and never fulfil
+      # an order. Another obvious fake; it verifies no real signature,
+      # which is fine because nothing posts a real Stripe event here.
+      STRIPE_WEBHOOK_SECRET: whsec_local_prod_like_only
 
       # Magic-link requests allowed per client IP per minute.
       #

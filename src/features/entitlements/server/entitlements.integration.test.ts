@@ -17,7 +17,7 @@ import { existsSync } from 'node:fs';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createDbClient, type Db } from '@/db/client';
-import { entitlements, products, users } from '@/db/schema';
+import { entitlements, orders, products, users } from '@/db/schema';
 import { createEntitlementsRepository } from './entitlements.repository';
 import { createEntitlementsService } from './entitlements.service';
 
@@ -41,6 +41,7 @@ describe.runIf(DATABASE_URL)('entitlements against real Postgres', () => {
   let service: ReturnType<typeof createEntitlementsService>;
   let userId: string;
   let productId: string;
+  let orderId: string;
 
   beforeAll(async () => {
     client = createDbClient(DATABASE_URL as string);
@@ -66,6 +67,31 @@ describe.runIf(DATABASE_URL)('entitlements against real Postgres', () => {
     if (!user || !product) throw new Error('fixtures were not created');
     userId = user.id;
     productId = product.id;
+
+    /*
+     * An order to hang purchases on, added in 3.3 when
+     * `entitlements_purchase_has_order` started requiring one. Left
+     * `pending` deliberately: `orders_paid_has_payment` would demand a
+     * payment intent id for `paid`, and nothing in this file is about the
+     * order lifecycle. The grants under test only need an order that
+     * EXISTS, which is exactly what the constraint asks for.
+     */
+    const [order] = await db
+      .insert(orders)
+      .values({
+        userId,
+        email: EMAIL,
+        status: 'pending',
+        subtotalCents: 1000,
+        discountCents: 0,
+        taxCents: 0,
+        totalCents: 1000,
+        currency: 'USD',
+      })
+      .returning({ id: orders.id });
+
+    if (!order) throw new Error('order fixture was not created');
+    orderId = order.id;
   });
 
   /* Each test starts with no grants, so order between tests cannot matter. */
@@ -84,10 +110,17 @@ describe.runIf(DATABASE_URL)('entitlements against real Postgres', () => {
       .from(users)
       .where(eq(users.email, EMAIL));
 
-    /* Grants cascade with the user; the product is restrict, so it is last. */
+    /*
+     * Order matters, and each step is dictated by a delete rule:
+     * grants CASCADE with the user, so deleting the user clears the rows
+     * that would otherwise RESTRICT the order; the order's own user_id is
+     * SET NULL by the same delete, so it survives and has to go explicitly;
+     * the product is RESTRICT, so it is last.
+     */
     for (const u of existing) {
       await db.delete(users).where(eq(users.id, u.id));
     }
+    await db.delete(orders).where(eq(orders.email, EMAIL));
     await db.delete(products).where(eq(products.slug, SLUG));
   }
 
@@ -107,6 +140,7 @@ describe.runIf(DATABASE_URL)('entitlements against real Postgres', () => {
         productId,
         access: 'download',
         source: 'purchase',
+        orderId,
       });
 
       expect(await service.hasAccess(userId, productId, 'download')).toBe(true);
@@ -185,6 +219,7 @@ describe.runIf(DATABASE_URL)('entitlements against real Postgres', () => {
         productId,
         access: 'download',
         source: 'purchase',
+        orderId,
       });
       expect(await service.hasAccess(userId, productId, 'download')).toBe(true);
 
@@ -201,6 +236,7 @@ describe.runIf(DATABASE_URL)('entitlements against real Postgres', () => {
         productId,
         access: 'download',
         source: 'purchase',
+        orderId,
       });
 
       const [other] = await db
@@ -229,12 +265,14 @@ describe.runIf(DATABASE_URL)('entitlements against real Postgres', () => {
         productId,
         access: 'download',
         source: 'purchase',
+        orderId,
       });
       const second = await service.grant({
         userId,
         productId,
         access: 'download',
         source: 'purchase',
+        orderId,
       });
 
       expect(second.id).toBe(first.id);
@@ -280,6 +318,7 @@ describe.runIf(DATABASE_URL)('entitlements against real Postgres', () => {
         productId,
         access: 'download',
         source: 'purchase',
+        orderId,
       });
       await service.grant({
         userId,
@@ -308,6 +347,7 @@ describe.runIf(DATABASE_URL)('entitlements against real Postgres', () => {
         productId,
         access: 'download',
         source: 'purchase',
+        orderId,
       });
       await service.revoke(userId, productId);
 
@@ -316,6 +356,7 @@ describe.runIf(DATABASE_URL)('entitlements against real Postgres', () => {
         productId,
         access: 'download',
         source: 'purchase',
+        orderId,
       });
 
       expect(second.id).not.toBe(first.id);
@@ -336,6 +377,7 @@ describe.runIf(DATABASE_URL)('entitlements against real Postgres', () => {
         productId,
         access: 'download',
         source: 'purchase',
+        orderId,
       });
       await service.grant({
         userId,
@@ -357,6 +399,7 @@ describe.runIf(DATABASE_URL)('entitlements against real Postgres', () => {
         productId,
         access: 'download',
         source: 'purchase',
+        orderId,
       });
       await service.grant({
         userId,
@@ -382,6 +425,7 @@ describe.runIf(DATABASE_URL)('entitlements against real Postgres', () => {
         productId,
         access: 'download',
         source: 'purchase',
+        orderId,
       });
       expect(await service.revoke(userId, productId)).toBe(1);
 
@@ -407,6 +451,7 @@ describe.runIf(DATABASE_URL)('entitlements against real Postgres', () => {
         productId,
         access: 'download',
         source: 'purchase',
+        orderId,
       });
       await service.revoke(userId, productId);
 
@@ -426,6 +471,7 @@ describe.runIf(DATABASE_URL)('entitlements against real Postgres', () => {
         productId,
         access: 'download',
         source: 'purchase',
+        orderId,
       });
 
       const library = await service.listForUser(userId);
@@ -439,6 +485,93 @@ describe.runIf(DATABASE_URL)('entitlements against real Postgres', () => {
       });
     });
 
+    /*
+     * Separate from the test above, because it is a different claim. That
+     * one says the library page needs no second query for the product's
+     * name; this one says the grant remembers which order paid for it.
+     *
+     * It matters for refunds. `entitlements_purchase_has_order` guarantees
+     * the column is NOT NULL for a purchase, which is worth a great deal -
+     * but a constraint cannot check that the value is the RIGHT order, and
+     * "revoke everything this order granted" is only as good as that value.
+     */
+    /*
+     * The constraint itself, which is the only thing that makes the column
+     * above trustworthy. Asserted on `cause.constraint_name` rather than a
+     * message regex: Drizzle wraps the driver error, so `error.message` is
+     * only "Failed query: ...", and a regex over it would pass if the row
+     * were refused for any reason at all - including the wrong one.
+     */
+    it('refuses a purchase that names no order', async () => {
+      try {
+        await service.grant({
+          userId,
+          productId,
+          access: 'download',
+          source: 'purchase',
+          /* orderId deliberately absent. */
+        });
+      } catch (error) {
+        const cause = (error as { cause?: { constraint_name?: string } }).cause;
+        expect(cause?.constraint_name).toBe('entitlements_purchase_has_order');
+        return;
+      }
+
+      throw new Error(
+        'expected entitlements_purchase_has_order to refuse this write, but it succeeded',
+      );
+    });
+
+    /*
+     * The other half, and the reason the check is written as an
+     * implication rather than "order_id is not null". A membership grant
+     * comes from a subscription period and a manual one from support;
+     * neither has an order, and a constraint that demanded one would force
+     * us to invent fake orders - at which point it stops meaning anything.
+     */
+    it('still allows membership and manual grants with no order', async () => {
+      await expect(
+        service.grant({
+          userId,
+          productId,
+          access: 'read_online',
+          source: 'membership',
+          endsAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+        }),
+      ).resolves.toBeDefined();
+
+      await expect(
+        service.grant({
+          userId,
+          productId,
+          access: 'download',
+          source: 'manual',
+        }),
+      ).resolves.toBeDefined();
+    });
+
+    it('remembers which order paid for a purchase', async () => {
+      await service.grant({
+        userId,
+        productId,
+        access: 'download',
+        source: 'purchase',
+        orderId,
+      });
+
+      const [row] = await db
+        .select({ orderId: entitlements.orderId })
+        .from(entitlements)
+        .where(
+          and(
+            eq(entitlements.userId, userId),
+            eq(entitlements.productId, productId),
+          ),
+        );
+
+      expect(row?.orderId).toBe(orderId);
+    });
+
     it('leaves out revoked and expired grants', async () => {
       const tenDaysAgo = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000);
       const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
@@ -448,6 +581,7 @@ describe.runIf(DATABASE_URL)('entitlements against real Postgres', () => {
         productId,
         access: 'download',
         source: 'purchase',
+        orderId,
       });
       await service.revoke(userId, productId, 'download');
 
@@ -473,6 +607,7 @@ describe.runIf(DATABASE_URL)('entitlements against real Postgres', () => {
         productId,
         access: 'download',
         source: 'purchase',
+        orderId,
       });
 
       await db

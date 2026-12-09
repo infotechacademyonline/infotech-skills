@@ -61,6 +61,9 @@ export function createEntitlementsService(repo: Repo) {
       productId: string;
       access: EntitlementAccess;
       source: 'purchase' | 'membership' | 'manual';
+      /* The order that paid for it. The database requires one when the
+       * source is `purchase`; see `entitlements_purchase_has_order`. */
+      orderId?: string | null;
       endsAt?: Date | null;
     }): Promise<{ id: string }> {
       return repo.grant(input);

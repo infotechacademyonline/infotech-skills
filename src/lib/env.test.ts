@@ -155,6 +155,7 @@ describe('assertEnvInvariants', () => {
         NODE_ENV: 'production',
         DATABASE_URL: 'postgresql://isk@db.internal:5432/isk',
         STRIPE_SECRET_KEY: 'sk_live_abc',
+        STRIPE_WEBHOOK_SECRET: 'whsec_live_abc',
         BETTER_AUTH_SECRET: 'a'.repeat(32),
       }),
     ).not.toThrow();
@@ -220,12 +221,22 @@ describe('assertEnvInvariants', () => {
   });
 
   it('refuses production without the secrets it cannot work without', () => {
-    expect(() =>
-      assertEnvInvariants({
-        NODE_ENV: 'production',
-        DATABASE_URL: 'postgresql://isk@db.internal:5432/isk',
-      }),
-    ).toThrow(/BETTER_AUTH_SECRET, STRIPE_SECRET_KEY/);
+    expect(
+      () =>
+        assertEnvInvariants({
+          NODE_ENV: 'production',
+          DATABASE_URL: 'postgresql://isk@db.internal:5432/isk',
+        }),
+      /*
+       * The exact list, in order, rather than a substring. A regex that
+       * merely matches the first two names keeps passing when a third
+       * requirement is added and then forgotten - which is precisely what
+       * happened when STRIPE_WEBHOOK_SECRET joined in 3.3.
+       */
+    ).toThrow(
+      'Refusing to start in production without: BETTER_AUTH_SECRET, ' +
+        'STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET',
+    );
   });
 
   it('refuses a production SERVER pointed at a local database', () => {
@@ -234,6 +245,7 @@ describe('assertEnvInvariants', () => {
         NODE_ENV: 'production',
         DATABASE_URL: 'postgresql://isk@127.0.0.1:5432/isk_dev',
         STRIPE_SECRET_KEY: 'sk_live_abc',
+        STRIPE_WEBHOOK_SECRET: 'whsec_live_abc',
         BETTER_AUTH_SECRET: 'a'.repeat(32),
       }),
     ).toThrow(/points at localhost/);
@@ -300,6 +312,7 @@ describe('assertEnvInvariants', () => {
       DATABASE_URL: 'postgresql://isk@db:5432/isk',
       BETTER_AUTH_SECRET: 'x'.repeat(32),
       STRIPE_SECRET_KEY: 'sk_live_abc',
+      STRIPE_WEBHOOK_SECRET: 'whsec_live_abc',
     };
 
     it('says nothing when production runs the shipped default', () => {
