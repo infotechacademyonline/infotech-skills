@@ -33,30 +33,59 @@ const PAID_SLUG = 'ai-code-fix-lab';
 const FREE_SLUG = 'certready';
 
 test.describe('the buy panel', () => {
-  test('offers a disabled control and an honest reason when payments are off', async ({
+  test('offers exactly one honest control, whichever way the server is configured', async ({
     page,
   }) => {
     await page.goto(`/workbooks/${PAID_SLUG}`);
 
+    /*
+     * This test is written to be TRUE IN BOTH ENVIRONMENTS, and the first
+     * draft was not - which is worth recording, because the mistake is the
+     * one that has already cost this project a red build once.
+     *
+     * Development has no STRIPE_SECRET_KEY, so the panel renders disabled
+     * with a reason. But these specs also run against the production
+     * container, and docker-compose sets a key there (production refuses
+     * to boot without one), so the panel renders the live form. A test
+     * asserting only the disabled state passes locally and fails on CI -
+     * the same dev/prod asymmetry as Better Auth's rate limiter, which is
+     * switched off in development and on in production.
+     *
+     * So rather than pin one environment's accident, this pins the RULE
+     * that has to hold in both: the panel offers a live form, or a
+     * disabled control with an explanation beside it. What it must never
+     * offer is a live-looking button that does nothing, which is the bug
+     * the placeholder this replaced was written to avoid.
+     */
+    const form = page.locator('form:has(input[name="productId"])');
+    const paymentsConfigured = (await form.count()) === 1;
+
     const buy = page.getByRole('button', { name: 'Buy this workbook' });
     await expect(buy).toBeVisible();
 
-    /*
-     * Development has no STRIPE_SECRET_KEY, so the server tells the button
-     * payments are unavailable and it renders disabled WITH a reason. The
-     * reason is the part worth asserting: a disabled button on its own is
-     * the bug report the old placeholder was trying to avoid.
-     *
-     * Note this does not hardcode "disabled" as the expected end state
-     * forever. Once a key is configured, this test should be updated to
-     * expect the live form - and it will fail loudly until someone does,
-     * which is the correct amount of friction for a change that makes the
-     * site able to take money.
-     */
-    await expect(buy).toBeDisabled();
-    await expect(
-      page.getByText('Card payments are not set up on this site yet.'),
-    ).toBeVisible();
+    if (paymentsConfigured) {
+      await expect(buy).toBeEnabled();
+
+      /*
+       * The security property, and the reason it is worth running this
+       * branch on CI at all: the form carries a product id and NOTHING
+       * with a money value attached. A Server Action is a public POST
+       * endpoint, so any amount, currency or title in this markup would be
+       * a number an attacker gets to choose. Prices are read from our own
+       * tables; there is deliberately nothing here to tamper with.
+       */
+      await expect(form.locator('input[name="productId"]')).toHaveCount(1);
+      await expect(
+        form.locator(
+          'input[name="price"], input[name="amount"], input[name="currency"], input[name="total"]',
+        ),
+      ).toHaveCount(0);
+    } else {
+      await expect(buy).toBeDisabled();
+      await expect(
+        page.getByText('Card payments are not set up on this site yet.'),
+      ).toBeVisible();
+    }
   });
 
   test('never offers a card payment for the free workbook', async ({
