@@ -117,21 +117,18 @@ test.describe('a workbook page', () => {
     await expect(page.getByText('$29.00')).toBeVisible();
   });
 
-  test('does not pretend checkout works yet', async ({ page }) => {
-    await page.goto('/workbooks/cloud-security');
-
-    const buy = page.getByRole('button', { name: 'Buy this workbook' });
-    await expect(buy).toBeVisible();
-
-    /*
-     * Payments are phase 3. A live-looking button that silently does
-     * nothing is worse than an honest disabled one, so the disabled state
-     * and its explanation are both asserted - if someone enables the
-     * button before Stripe exists, this fails.
-     */
-    await expect(buy).toBeDisabled();
-    await expect(page.getByText(/Payments are not live yet/)).toBeVisible();
-  });
+  /*
+   * A test of the buy panel used to live here, asserting that the button
+   * was disabled because "Payments are not live yet". Step 3.2 built
+   * checkout, so that copy is gone and the panel now has three states
+   * rather than one.
+   *
+   * Its replacement is checkout.spec.ts, which covers all three - paid,
+   * free, and a server with no key - plus the pages Stripe returns to. It
+   * was moved rather than updated so that one behaviour has one owner: the
+   * shop spec is about FINDING a workbook, and the buy panel belongs to
+   * the checkout feature.
+   */
 
   test('an unknown slug is a 404', async ({ page }) => {
     const response = await page.goto('/workbooks/definitely-not-a-workbook');

@@ -25,7 +25,6 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Badge } from '@/components/ui/badge';
-import { buttonClasses } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import {
   LEVEL_LABELS,
@@ -34,6 +33,8 @@ import {
   WorkbookCover,
 } from '@/features/catalog';
 import { catalog } from '@/features/catalog/server';
+import { BuyButton } from '@/features/checkout/components/buy-button';
+import { paymentsAreConfigured } from '@/features/checkout/server';
 
 type Params = { params: Promise<{ slug: string }> };
 
@@ -275,20 +276,16 @@ export default async function WorkbookPage({ params }: Params) {
             />
 
             {/*
-              Checkout arrives in phase 3 with Stripe. Disabled with a
-              reason beside it, rather than a live-looking button that does
-              nothing — a dead button is a bug report waiting to happen.
+              `paymentsAreConfigured()` is read HERE, on the server, and
+              passed down as a boolean. The alternative - letting the button
+              ask - would mean a Client Component importing the module that
+              reads the secret key, which `server-only` rightly refuses.
             */}
-            <button
-              type="button"
-              className={buttonClasses('primary', 'lg', 'w-full', 'pill')}
-              disabled
-            >
-              {product.isFree ? 'Get it free' : 'Buy this workbook'}
-            </button>
-            <p className="text-fg-subtle text-center text-xs">
-              Checkout opens soon. Payments are not live yet.
-            </p>
+            <BuyButton
+              productId={product.id}
+              isFree={product.isFree}
+              paymentsEnabled={paymentsAreConfigured()}
+            />
 
             <ul className="border-border-default text-fg-muted flex list-none flex-col gap-3 border-t p-0 pt-5 text-sm">
               {INCLUDED.map(({ icon: Icon, text }) => (

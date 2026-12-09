@@ -344,6 +344,45 @@ export function createOrdersRepository(db: Db) {
     },
 
     /**
+     * One order by its Stripe session id, but only if it belongs to this
+     * user.
+     *
+     * Added in 3.2 for the checkout success page, and the `userId` in the
+     * WHERE clause is the whole reason it is a separate method from
+     * `findByCheckoutSessionId` above. That one is the WEBHOOK's lookup: it
+     * runs with no user, because Stripe is the caller, and it must be able
+     * to find any order.
+     *
+     * This one runs with a session id that arrived in a QUERY STRING, where
+     * a customer can read it, share it in a support ticket, or leave it in
+     * a referrer header. Unscoped, it would be a way to read a stranger's
+     * receipt - amount, email and all - by pasting their session id. So
+     * ownership is part of the query, not a comparison made afterwards.
+     */
+    async findOwnedByCheckoutSessionId(
+      sessionId: string,
+      userId: string,
+    ): Promise<OrderRow | null> {
+      const [order] = await db
+        .select(orderColumns)
+        .from(orders)
+        .where(
+          and(
+            eq(orders.stripeCheckoutSessionId, sessionId),
+            eq(orders.userId, userId),
+          ),
+        )
+        .limit(1);
+
+      if (!order) return null;
+      return {
+        ...order,
+        status: order.status as OrderStatus,
+        items: await itemsFor(db, order.id),
+      };
+    },
+
+    /**
      * This user's orders, newest first, without their lines.
      *
      * No items, deliberately: an orders LIST shows a date, a total and a

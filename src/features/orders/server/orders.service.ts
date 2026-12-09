@@ -271,6 +271,11 @@ export function createOrdersService(
       return repository.findOwnedById(orderId, userId);
     },
 
+    /** One order by Stripe session, only for the person who placed it. */
+    getOwnedBySession(sessionId: string, userId: string) {
+      return repository.findOwnedByCheckoutSessionId(sessionId, userId);
+    },
+
     /** The account page's list. Newest first, no line items. */
     listForUser(userId: string) {
       return repository.listForUser(userId);

@@ -195,6 +195,16 @@ export function createCatalogService(repo: CatalogRepository) {
       const amount = price ? money(price.amountCents) : null;
 
       return {
+        /*
+         * The primary key, added in 3.2 so the Buy form has something to
+         * post. Worth saying why this is fine while `storage_key` below is
+         * not: a product id is an opaque handle to a PUBLIC row - this
+         * whole page is public - and the checkout path re-checks that the
+         * product is published and has an active price before charging
+         * anybody, so a tampered value buys nothing a different product
+         * page would not. A storage key, by contrast, IS the download.
+         */
+        id: product.id,
         slug: product.slug,
         title: product.title,
         subtitle: product.subtitle,
