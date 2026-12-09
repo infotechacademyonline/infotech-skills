@@ -23,6 +23,26 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
+/*
+ * Rendered per request, even though every word on it is a constant.
+ *
+ * Without this the page is fully static, so Next prerenders it during
+ * `next build` - and prerendering it runs the `(store)` layout, which
+ * queries the database for the header's track navigation. That turns
+ * `pnpm build` into something that needs a live database, which it is not
+ * supposed to be: CI builds the image with no Postgres anywhere, and the
+ * build failed there with ECONNREFUSED on port 5432 while passing locally,
+ * purely because a database happened to be running on the laptop.
+ *
+ * Every other page under `(store)` is already per-request or
+ * revalidate-based - `generateStaticParams` on the product route returns
+ * an empty array for the same reason - so this was the only statically
+ * exported page in the group, and the only one dragging the layout's query
+ * into build time. The cost of rendering it per request is nil: the layout
+ * runs that query on every request to every other page anyway.
+ */
+export const dynamic = 'force-dynamic';
+
 export default function CheckoutCancelledPage() {
   return (
     <main className="mx-auto w-full max-w-2xl px-4 py-16 sm:px-6">
