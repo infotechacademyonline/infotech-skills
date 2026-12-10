@@ -39,7 +39,7 @@ export default async function AccountPage() {
   const activeSessions = await sessions().listForUser(user.id);
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-10 px-4 py-12 sm:px-6 sm:py-16">
+    <main className="mx-auto flex w-full max-w-3xl flex-col gap-10 px-4 py-12 sm:px-6 sm:py-16">
       <div>
         <h1 className="text-fg mb-2 text-3xl font-bold tracking-tight">
           Your account
@@ -127,6 +127,6 @@ export default async function AccountPage() {
       </Card>
 
       <SessionList sessions={activeSessions} />
-    </div>
+    </main>
   );
 }

@@ -60,7 +60,7 @@ export default async function LibraryPage() {
   const owned = await entitlements().listForUser(user.id);
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 py-12 sm:px-6 sm:py-16">
+    <main className="mx-auto w-full max-w-3xl px-4 py-12 sm:px-6 sm:py-16">
       <h1 className="text-fg mb-2 text-3xl font-bold tracking-tight">
         Your library
       </h1>
@@ -144,6 +144,6 @@ export default async function LibraryPage() {
           already recorded, so nothing here will need buying again.
         </p>
       )}
-    </div>
+    </main>
   );
 }
