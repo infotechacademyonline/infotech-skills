@@ -12,9 +12,13 @@ build/
 dist/
 
 # Secrets — these must NEVER reach git history
-.env
-.env.local
-.env.*.local
+#
+# A catch-all, because the previous three patterns matched those exact
+# names and nothing else: a .env.local.bak left behind by an edit, or a
+# .env.save from an editor, was committable. Found the hard way while
+# fixing a stray space in .env.local.
+.env*
+!.env.example
 *.pem
 *.key
 
