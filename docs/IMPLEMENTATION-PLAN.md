@@ -191,14 +191,29 @@ Terraform + ECS, staging, launch checklist from blueprint §18.
   somebody revokes by hand. The alternative is guessing, and both ways of
   guessing are worse.
 
-- **No automated test has seen a real refund.** The refund path is proven
-  by 11 unit tests over the handler and 4 integration tests over the
-  lookup, which is the same standing as the rest of the webhook: the
-  signature-accepting path is still a manual pass with `stripe listen`.
-  A live `stripe refunds create` against a real test payment has not been
-  run, so "Stripe's actual `charge.refunded` payload has the field names
-  this code reads" is reasoned from their documentation rather than
-  measured.
+- **No automated test sees a real refund, but one manual pass did.** The
+  refund path is proven by 11 unit tests over the handler and 4
+  integration tests over the lookup, and then by a live
+  `stripe refunds create` against the real sandbox payment from 3.3's
+  verification: `charge.refunded` forwarded, answered 200, order
+  `paid -> refunded`, the entitlement revoked at 10:05:58, `webhook_events`
+  finished with no error, `/api/v1/library` empty, `/account/library`
+  showing its empty state, and `/api/v1/orders` still listing the order as
+  `refunded` - the record of the sale surviving the loss of the permission,
+  which is the whole reason those are two tables.
+
+  **The live run also answered a question the unit tests could not.** This
+  Stripe account's default API version is **2017-04-06**, older than
+  PaymentIntents, which raised a real doubt that `charge.refunded` would
+  carry `payment_intent` at all - and the entire lookup depends on it. It
+  does. That is now measured rather than assumed, and it is the kind of
+  thing no amount of unit testing could have told us, because the fakes
+  were built from the same documentation as the code.
+
+  Also corrected: `stripe listen` does **not** mint a fresh signing secret
+  per session. `stripe listen --print-secret` returned the value already in
+  `.env.local`, byte for byte, so re-verifying later needs no edit to that
+  file.
 - **No test sends a genuinely signed Stripe event.** Forging a valid
   signature would mean reimplementing Stripe's HMAC scheme, at which point
   the test checks our reimplementation rather than their verifier. The
