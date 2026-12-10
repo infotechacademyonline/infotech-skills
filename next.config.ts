@@ -6,10 +6,21 @@
 import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
-  // Produce a self-contained server bundle in .next/standalone.
-  // Required for the Docker image (blueprint section 19): the image then holds
-  // only what the server needs, not the whole node_modules tree.
-  output: 'standalone',
+  /*
+   * A self-contained server bundle in .next/standalone - but only when we
+   * are the ones building it.
+   *
+   * The Docker image needs it (blueprint section 19): the image then holds
+   * only what the server needs, not the whole node_modules tree. Vercel
+   * builds its own output format and does not want a standalone server
+   * handed to it, so the key is left out entirely there.
+   *
+   * Spread rather than `output: undefined`, because tsconfig sets
+   * exactOptionalPropertyTypes: with that on, "absent" and "present and
+   * holding undefined" are different types, and only the first means
+   * "use the default".
+   */
+  ...(process.env.VERCEL ? {} : { output: 'standalone' as const }),
 
   // Fail the production build on type errors instead of shipping them.
   typescript: { ignoreBuildErrors: false },

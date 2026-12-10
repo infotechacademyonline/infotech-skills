@@ -64,7 +64,19 @@ export const serverSchema = {
       'DATABASE_URL must be a PostgreSQL connection string',
     ),
 
-  REDIS_URL: z.string().min(1, 'REDIS_URL is required'),
+  /*
+   * OPTIONAL, and that is a correction rather than a relaxation.
+   *
+   * Nothing in src/ reads this yet - the cache container runs with no
+   * client, which is already recorded as a known deviation. Requiring it
+   * meant a deployment had to buy and wire up a Redis that no line of code
+   * would ever talk to, and the first real deployment hit exactly that.
+   *
+   * A required variable should mean "this cannot work without it". The day
+   * something stores sessions or rate limits here, this goes back to
+   * required - and that change will be a one-line diff with a reason.
+   */
+  REDIS_URL: z.string().min(1).optional(),
 
   // Mail. Locally these point at Mailpit; in production at Resend or SES.
   SMTP_HOST: z.string().min(1),

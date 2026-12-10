@@ -28,8 +28,31 @@ export interface DbClientOptions {
  * the event loop alive and Node has no reason to exit.
  */
 export function createDbClient(url: string, options: DbClientOptions = {}) {
+  /*
+   * Prepared statements, and when they have to go.
+   *
+   * A serverless host (Vercel, Lambda) runs many short-lived copies of the
+   * app, so each one opening its own database connections exhausts Postgres
+   * long before traffic does. The answer is a connection POOLER - PgBouncer,
+   * or the pooled endpoint Neon and Supabase give you - which hands one real
+   * connection to whichever copy needs it next.
+   *
+   * In transaction mode a pooler can give the next query a different real
+   * connection, and a PREPARED statement lives on the connection that
+   * created it. So prepared statements must be turned off against a pooler
+   * or queries fail, intermittently, with "prepared statement does not
+   * exist" - the worst kind of bug, because it depends on which connection
+   * you happened to land on.
+   *
+   * Driven by the URL rather than guessed: add `?pgbouncer=true` to a pooled
+   * connection string (the convention other tools use too). Directly against
+   * Postgres, prepared statements stay on, which is where they help.
+   */
+  const pooled = url.includes('pgbouncer=true');
+
   const sql = postgres(url, {
     max: options.max ?? 1,
+    ...(pooled ? { prepare: false } : {}),
     /*
      * Postgres emits notices for things like "table does not exist,
      * skipping". Useful interactively, noise in a script's output.
