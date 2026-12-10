@@ -101,13 +101,14 @@ dormant without its credentials, and a production server refuses to boot at all
 
 ### Phase 4 — Delivery
 
-| Step | What                                                                         |
-| ---- | ---------------------------------------------------------------------------- |
-| 4.1  | Private bucket: the storage port, its S3 adapter, signed URLs that expire ✅ |
-| 4.2  | The download route: entitlement check, signed redirect, download events      |
-| 4.3  | PDF stamping job                                                             |
-| 4.4  | Download limits                                                              |
-| 4.5  | Secure web reader (page images, never the PDF)                               |
+| Step | What                                                                           |
+| ---- | ------------------------------------------------------------------------------ |
+| 4.1  | Private bucket: the storage port, its S3 adapter, signed URLs that expire ✅   |
+| 4.1+ | Publishing: a versions service and a CLI, so the bucket has something in it ✅ |
+| 4.2  | The download route: entitlement check, signed redirect, download events        |
+| 4.3  | PDF stamping job                                                               |
+| 4.4  | Download limits                                                                |
+| 4.5  | Secure web reader (page images, never the PDF)                                 |
 
 Split into five because the original one-line scope - "private bucket adapter,
 access-checked download route, 5-minute signed URLs, PDF stamping job, download limits,
@@ -171,7 +172,27 @@ Terraform + ECS, staging, launch checklist from blueprint §18.
 
 | 2026-12-10 | 4.1 | **The private bucket: a storage port, an S3 adapter, and signed URLs that expire.** Four things went wrong before a line of the feature was written, and each is the reason a decision reads the way it does. **MinIO, which the blueprint names, no longer exists to pull** - not from Docker Hub, not from quay.io, current tags and old ones alike. **LocalStack's current image wants a licence**: `localstack/localstack:2026.11.3` exits 55 with "License activation failed", so the pin is `4.9`, the last version that boots without a token. **LocalStack skips signature validation by default**, which a probe caught before any test relied on it: an unsigned request, a tampered signature and a URL that expired minutes ago all answered **200**. With `S3_SKIP_SIGNATURE_VALIDATION=0` the last two correctly answer 403 - but only when signing with the `test`/`test` pair, because that is the one secret LocalStack knows; any other credentials make a **valid** signed URL fail 403. **And the health check passed only while the bucket was idle**: LocalStack reports a service as `available` until something uses it and `running` afterwards, so a check for `available` alone went unhealthy at the exact moment the container started doing its job, 106 failures deep before `docker compose up --wait` refused to start the stack. A health check that fails on success is worse than none, because it fails later and looks like the service. The bucket is now created by a **ready.d hook inside the container** rather than a companion service, because a one-shot container exits as soon as it succeeds and `--wait` counts an exited container as a failed one - every `pnpm services:up` ended in `exited (0)` and a non-zero code, which is how people learn to ignore output. On the code itself: **expiry is clamped, not validated** (a caller asking for a week gets fifteen minutes, because throwing shows a paying customer an error page over a number they never chose), the **filename is sanitised because it lands in a header** (`attachment; filename="..."`, where a quote ends the string and a CRLF ends the header - so a product title somebody typed becomes a response header), **keys are built from ids and not titles** so a rename never orphans an object, and **key validation is in bytes rather than characters** because S3's 1024 limit is bytes and 400 emoji are 1600 of them. `exists` **refuses to call 403 a missing object**: flattening it would turn "our credentials are wrong" into "every workbook is missing", a total outage reported as a content problem. That branch is tested against a stub HTTP server answering a fixed status, after the first attempt - a deliberately wrong secret against LocalStack - returned `true`, because LocalStack validates presigned signatures but accepts a bad SigV4 header on an ordinary SDK call. Mutation-tested: dropping the clamp fails 1, skipping key validation fails 1, and flattening 403 to false fails 1. 37 storage tests (25 pure, 12 against the real S3 API); 626 unit and integration tests |
 
+| 2026-12-10 | 4.1+ | **Publishing a workbook: the versions service, and a CLI instead of an admin panel.** 4.1 built a bucket and nothing could put a file in it - 19 products, **zero** `product_versions` rows - so 4.2 would have been a download route whose happy path had never run with real bytes. A CLI rather than a route, deliberately: an upload endpoint is the highest-risk surface in this application (arbitrary bytes, from a privileged account, into a bucket whose contents are sold) and deserves its own step; a script nobody can reach has no attack surface. All of its logic lives in the service the admin panel will call, so none of it is written twice. **The design is an order: BYTES FIRST, ROW SECOND.** The obvious shape is the reverse, because then the row holds the id the key is built from - and it is wrong, by an asymmetry: a row without bytes is a customer who pays, clicks download and gets a 404, found by the customer days later, while bytes without a row cost a fraction of a cent a month and are invisible to everybody. So the id is fetched from the database's own `uuidv7()` up front (never `crypto.randomUUID()`, which would mix v4 and v7 in one column and quietly stop `order by id` approximating `order by created_at`), the bytes go up, their arrival is **confirmed**, and only then does the catalogue claim the file exists. Content types are an **allowlist, never a lookup with a fallback** - a fallback to `octet-stream` is how attacker-authored HTML ends up in a bucket we serve from our own domain - plus a magic-number check that catches the ordinary mistake: a Word document saved as `.pdf`, or an HTML error page written over a download, both of which otherwise arrive as "my file is corrupt" days later with nothing to point at. Promoting a release demotes the previous one **in one transaction**, because `product_versions_one_current_idx` is a partial unique index: inserting a second current row is refused outright, and the window where a product has NO current version must not be readable. A `--placeholder` flag generates a real, valid, one-page PDF (byte offsets in the cross-reference table computed, not guessed), because the point of a fixture is to exercise the whole path and a fake PDF stops at the first check. **Three environment traps, each costing a run**: `server-only` THROWS outside Next, so the script needs `--conditions=react-server` rather than removing the guard that stops a client component importing the bucket; **imports evaluate before top-level statements**, so `process.loadEnvFile()` on line 30 runs long after `src/lib/env.ts` has already killed the process over a missing DATABASE_URL - hence `--env-file-if-exists`; and `getDb()` caches its pool on `globalThis` on purpose, which in a short-lived process means the work finishes and the script hangs forever, so publishing takes an injected `Db` the CLI can close. **Proved end to end, not asserted**: a placeholder published for `trace-incident-investigation`, downloaded through a signed URL, and the sha-256 of the returned bytes matched the checksum in the database exactly - with `application/pdf`, an `attachment` disposition, and a cross-reference offset pointing at a real `xref`. **Mutation-tested, including one that found a gap**: dropping the magic-number check fails 1, skipping the demote fails 1, always stamping `published_at` fails 1 - and removing the post-upload existence confirmation broke **nothing**, because no integration test can make a real bucket accept a `put` and then not have the object. That line was decoration rather than a guarantee, so three unit tests with a fake port now assert the property that is ours: no row may claim a file the bucket does not hold. 25 versions tests; 651 unit and integration tests |
+
 ### Known deviations
+
+- **There is still no admin panel, and no audit entry for a publish.** A
+  file reaches the bucket because somebody typed `pnpm workbook:publish` at
+  a terminal, which means the only record of who published what is the
+  `product_versions` row itself - no actor, no reason, no before-and-after.
+  Phase 5 lists the admin panel and the audit log together for that reason,
+  and the upload form should be built on top of the audit log rather than
+  before it. Also unenforced: `editor` is the role that ought to own
+  publishing, and nothing in the code says so yet, because a CLI has no
+  caller to check.
+
+- **`pnpm workbook:publish` needs `S3_*` in `.env.local`.** The template
+  ships those five lines blank, and blank is not unset -
+  `emptyStringAsUndefined` turns them into undefined, so the script refuses
+  with a clear message rather than failing deep inside the SDK. For a local
+  bucket the values are `isk-workbooks`, `us-east-1`, `test`, `test` and
+  `http://localhost:4566`; `test`/`test` is not a placeholder but the only
+  credential pair LocalStack knows the secret for.
 
 - **The bucket's own privacy is not provable locally.** A real private S3
   bucket answers 403 to an unsigned request; LocalStack answers 200, and
