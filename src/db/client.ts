@@ -48,7 +48,23 @@ export function createDbClient(url: string, options: DbClientOptions = {}) {
    * connection string (the convention other tools use too). Directly against
    * Postgres, prepared statements stay on, which is where they help.
    */
-  const pooled = url.includes('pgbouncer=true');
+  /*
+   * `url ?? ''`, and the reason is a build that failed in CI the first time
+   * this shipped.
+   *
+   * The signature says `url: string` and TypeScript believes it, but a
+   * production BUILD runs with SKIP_ENV_VALIDATION=true - deliberately,
+   * since the image must be buildable without real secrets - and with
+   * validation off, `env.DATABASE_URL` is whatever `process.env` holds,
+   * which during a build is nothing. Next then evaluates this module while
+   * prerendering /shop, and `undefined.includes(...)` took the whole build
+   * down.
+   *
+   * The lesson is narrower than "guard your inputs": any value read from
+   * the environment may be absent AT BUILD TIME however required it is at
+   * runtime, because the thing that enforces required is switched off.
+   */
+  const pooled = (url ?? '').includes('pgbouncer=true');
 
   const sql = postgres(url, {
     max: options.max ?? 1,
