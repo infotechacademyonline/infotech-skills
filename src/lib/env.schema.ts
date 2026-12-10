@@ -166,6 +166,15 @@ export const serverSchema = {
   S3_ACCESS_KEY_ID: z.string().optional(),
   S3_SECRET_ACCESS_KEY: z.string().optional(),
   S3_ENDPOINT: z.url().optional(),
+  /*
+   * Only for a split-horizon setup: the endpoint a signed URL must name
+   * because the CUSTOMER'S BROWSER will follow it, when that is not the
+   * endpoint the application itself talks to. Inside Docker compose the
+   * app reaches the bucket at http://storage:4566 and the browser cannot
+   * resolve that name at all. Unset in production, where both are one
+   * public hostname.
+   */
+  S3_PUBLIC_ENDPOINT: z.url().optional(),
 };
 
 /**

@@ -40,29 +40,61 @@ export interface S3AdapterConfig {
    * endpoint out from the region).
    */
   endpoint?: string | undefined;
+  /**
+   * The endpoint to put in a SIGNED URL, when that differs from the one we
+   * talk to ourselves.
+   *
+   * Unset in production, where they are the same public hostname, and the
+   * reason it has to exist at all is Docker. Inside the compose network the
+   * application reaches the bucket at `http://storage:4566`, because
+   * `storage` is the service name - while the customer's browser, which is
+   * the thing that follows the signed URL, is outside that network and must
+   * use `http://localhost:4566`. A single endpoint cannot be both.
+   *
+   * It cannot be fixed by string-replacing the host afterwards either: a
+   * SigV4 signature covers the Host header, so changing the host of a
+   * signed URL invalidates it. The URL has to be SIGNED for the host the
+   * client will use, which means a second client.
+   */
+  publicEndpoint?: string | undefined;
 }
 
 export function createS3Storage(config: S3AdapterConfig): StoragePort {
-  const client = new S3Client({
-    region: config.region,
-    credentials: {
-      accessKeyId: config.accessKeyId,
-      secretAccessKey: config.secretAccessKey,
-    },
-    ...(config.endpoint
-      ? {
-          endpoint: config.endpoint,
-          /*
-           * Path-style addressing (`endpoint/bucket/key`) rather than
-           * virtual-hosted (`bucket.endpoint/key`). Required against a
-           * local endpoint, because `isk-workbooks.localhost` is not a name
-           * that resolves. Real S3 prefers virtual-hosted, which is why
-           * this is tied to having an endpoint rather than set always.
-           */
-          forcePathStyle: true,
-        }
-      : {}),
-  });
+  function clientFor(endpoint: string | undefined): S3Client {
+    return new S3Client({
+      region: config.region,
+      credentials: {
+        accessKeyId: config.accessKeyId,
+        secretAccessKey: config.secretAccessKey,
+      },
+      ...(endpoint
+        ? {
+            endpoint,
+            /*
+             * Path-style addressing (`endpoint/bucket/key`) rather than
+             * virtual-hosted (`bucket.endpoint/key`). Required against a
+             * local endpoint, because `isk-workbooks.localhost` is not a
+             * name that resolves. Real S3 prefers virtual-hosted, which is
+             * why this is tied to having an endpoint rather than set
+             * always.
+             */
+            forcePathStyle: true,
+          }
+        : {}),
+    });
+  }
+
+  /* The client we talk to: put, head, everything server-side. */
+  const client = clientFor(config.endpoint);
+
+  /*
+   * The client we SIGN with. The same one unless a public endpoint is set,
+   * so production and development both sign with exactly the client they
+   * use - and only a split-horizon setup like compose pays for a second.
+   */
+  const signer = config.publicEndpoint
+    ? clientFor(config.publicEndpoint)
+    : client;
 
   /** Reject a bad key here, once, rather than in each method. */
   function checked(key: string): string {
@@ -113,7 +145,7 @@ export function createS3Storage(config: S3AdapterConfig): StoragePort {
           : {}),
       });
 
-      return getSignedUrl(client, command, { expiresIn });
+      return getSignedUrl(signer, command, { expiresIn });
     },
 
     async put(input): Promise<void> {

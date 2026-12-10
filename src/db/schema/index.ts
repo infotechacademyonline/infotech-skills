@@ -14,6 +14,7 @@
 export * from './_columns';
 export * from './auth';
 export * from './catalog';
+export * from './downloads';
 export * from './entitlements';
 export * from './orders';
 export * from './prices';

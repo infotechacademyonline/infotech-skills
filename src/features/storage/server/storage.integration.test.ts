@@ -319,3 +319,80 @@ describe('the private bucket', () => {
     expect([200, 403]).toContain(status);
   });
 });
+
+/**
+ * The two-endpoint case, which needs no bucket at all: presigning is pure
+ * computation, so these assertions are about what the URL SAYS.
+ *
+ * Added when 4.2 put the application in Docker. Inside compose the app
+ * reaches the bucket at `storage:4566` while the customer's browser knows
+ * only `localhost:4566`, and the tempting fix - sign once, then rewrite the
+ * host - cannot work: a SigV4 signature covers the Host header, so a
+ * rewritten URL is a broken one. It has to be signed for the host the
+ * client will use.
+ */
+describe('signing for a host we do not ourselves talk to', () => {
+  const base = {
+    bucket: 'isk-workbooks',
+    region: 'us-east-1',
+    accessKeyId: 'test',
+    secretAccessKey: 'test',
+  };
+
+  it('puts the public endpoint in the URL, not the internal one', async () => {
+    const split = createS3Storage({
+      ...base,
+      endpoint: 'http://storage:4566',
+      publicEndpoint: 'http://localhost:4566',
+    });
+
+    const url = new URL(
+      await split.signedDownloadUrl({ key: 'workbooks/a/b/file.pdf' }),
+    );
+
+    expect(url.host).toBe('localhost:4566');
+    expect(url.searchParams.get('X-Amz-Signature')).toBeTruthy();
+  });
+
+  it('signs for the internal host when there is no public one', async () => {
+    const single = createS3Storage({
+      ...base,
+      endpoint: 'http://storage:4566',
+    });
+
+    const url = new URL(
+      await single.signedDownloadUrl({ key: 'workbooks/a/b/file.pdf' }),
+    );
+
+    expect(url.host).toBe('storage:4566');
+  });
+
+  it('signs differently for the two hosts, which is why one client cannot do both', async () => {
+    /*
+     * The measurement behind the design. If the host were not part of what
+     * is signed, these two signatures would match and a string replace
+     * would have been a perfectly good fix.
+     */
+    const internal = await createS3Storage({
+      ...base,
+      endpoint: 'http://storage:4566',
+    }).signedDownloadUrl({
+      key: 'workbooks/a/b/file.pdf',
+      expiresInSeconds: 300,
+    });
+
+    const public_ = await createS3Storage({
+      ...base,
+      endpoint: 'http://storage:4566',
+      publicEndpoint: 'http://localhost:4566',
+    }).signedDownloadUrl({
+      key: 'workbooks/a/b/file.pdf',
+      expiresInSeconds: 300,
+    });
+
+    const sig = (url: string) =>
+      new URL(url).searchParams.get('X-Amz-Signature');
+
+    expect(sig(internal)).not.toBe(sig(public_));
+  });
+});
