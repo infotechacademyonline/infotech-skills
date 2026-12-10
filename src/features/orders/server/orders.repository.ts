@@ -317,6 +317,37 @@ export function createOrdersRepository(db: Db) {
     },
 
     /**
+     * The order a Stripe PaymentIntent belongs to.
+     *
+     * The refund path's way home, and it needs a different column from the
+     * fulfilment path's. A `charge.refunded` event carries a Charge, and a
+     * Charge knows its `payment_intent` but not the Checkout Session that
+     * started it - so looking a refund up by session id is not merely
+     * inconvenient, it is impossible.
+     *
+     * `orders_stripe_payment_intent_id_key` makes this at most one row, the
+     * same guarantee the session lookup has. Without that index this would
+     * be a `limit(1)` over an arbitrary order and refunds would revoke
+     * whichever row Postgres happened to return first.
+     */
+    async findByPaymentIntentId(
+      paymentIntentId: string,
+    ): Promise<OrderRow | null> {
+      const [order] = await db
+        .select(orderColumns)
+        .from(orders)
+        .where(eq(orders.stripePaymentIntentId, paymentIntentId))
+        .limit(1);
+
+      if (!order) return null;
+      return {
+        ...order,
+        status: order.status as OrderStatus,
+        items: await itemsFor(db, order.id),
+      };
+    },
+
+    /**
      * One order, but only if it belongs to this user.
      *
      * The userId is INSIDE the WHERE clause rather than compared after the

@@ -34,6 +34,14 @@ the `v1` is decoration.
 falls back to the default rather than producing a 400, so that the two
 surfaces never disagree about what the catalogue is. `perPage` is capped.
 
+`/api/v1/library` lists LIVE entitlements, not past purchases, and the
+difference is visible to a client: a refunded workbook disappears from the
+response, while the order that bought it stays in `/api/v1/orders` with
+status `refunded`. That is deliberate rather than inconsistent. An order
+records something that happened and cannot stop having happened; an
+entitlement records permission that is true now. A client deciding whether
+to show a download button must read the library, never the orders.
+
 ## The envelope
 
 Success:

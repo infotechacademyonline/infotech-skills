@@ -290,6 +290,17 @@ export function createOrdersService(
       return repository.findOwnedByCheckoutSessionId(sessionId, userId);
     },
 
+    /**
+     * One order by Stripe PaymentIntent. The refund path's only way in.
+     *
+     * Server-side only by design: there is no owned variant of this,
+     * because no visitor ever supplies a payment intent id. It arrives
+     * from a signed Stripe event or not at all.
+     */
+    getByPaymentIntent(paymentIntentId: string) {
+      return repository.findByPaymentIntentId(paymentIntentId);
+    },
+
     /** The account page's list. Newest first, no line items. */
     listForUser(userId: string) {
       return repository.listForUser(userId);

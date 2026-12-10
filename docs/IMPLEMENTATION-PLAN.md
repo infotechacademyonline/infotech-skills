@@ -76,6 +76,7 @@ Downloads, the web reader and (later) video playback all check that one table. N
 | 3.1  | `orders`, `order_items`, `webhook_events`; the order lifecycle and purchase-time pricing ✅ |
 | 3.2  | Stripe Checkout session creation, redirect, success and cancelled pages ✅                  |
 | 3.3  | Webhook endpoint: signature verification, idempotency, entitlement creation ✅              |
+| 3.3+ | `charge.refunded`: the refund revokes the access it paid for ✅                             |
 | 3.4  | Coupons, the `coupons` table and `orders.coupon_id`                                         |
 | 3.5  | Memberships: `plans`, `subscriptions`, the Stripe Customer Portal                           |
 
@@ -156,6 +157,8 @@ Terraform + ECS, staging, launch checklist from blueprint §18.
 
 | 2026-12-09 | API | **`/api/v1`, instead of splitting the backend out.** Asked whether the backend could be moved to Node, the honest answer was that it already IS Node - `CMD ["node", "server.js"]` on Node 24 - so the real question was whether to split the server code into its own Express or Fastify service. Measured rather than guessed: 4,487 lines across 24 `server-only` modules, 9 pages reading the database directly, 11 test files. The code movement is the easy half; the expensive parts are that Better Auth sets `sameSite: 'lax'`, so the session cookie would stop being sent across two origins, that nine Server Components would each turn a typed function call into a `fetch` with its own auth, serialisation and failure mode, and that the integration tests would lose the direct database access that let them prove 3.1's compare-and-set actually works. None of the usual reasons to split (a mobile client, independent scaling, a separate team, a non-JS service) is true for one developer and 19 workbooks, so the cheaper route was taken: five read-only Route Handlers over the SAME services the pages call, which is about a day rather than a fortnight and leaves the extraction seam defined if a real reason ever arrives. **The whole design is in the serialisers.** Every field is mapped by hand and `{ ...row }` appears nowhere, because an `orders` row carries `email`, `stripe_checkout_session_id` and `stripe_payment_intent_id` - a spread publishes all three today and whatever column somebody adds next year, with no test failing. The same lesson the sessions repository learned when a bare `select()` would have handed session TOKENS to a caller that wanted a count. So the tests assert ABSENCE: a Stripe session id is a capability rather than a fact, since `/checkout/success` looks an order up BY it, and a storage key IS the download. 404 rather than 403 for somebody else's order, because 403 confirms the id is real and lets anybody with a list sort it by reading status codes; the owner check is in the WHERE clause, so the two are genuinely one outcome. Caching is centralised to two stances because a single `Cache-Control` slip can have a CDN serve one customer's purchases to the next visitor, and errors are `no-store` whatever the endpoint - a cached 401 from one visitor's missing cookie is served to everybody. Mutation-tested: replacing `orderJson`'s mapping with a spread fails 1, leaking the product primary key 1, flattening a null expiry to the epoch 2, treating no-price as zero 1, dropping the quantity from a line total 2. **Two environment traps were caught before CI rather than by it**: `RouteContext<'/api/v1/...'>` is the idiomatic typed-params helper but resolves against a union Next generates during a build, and CI runs `pnpm typecheck` as its own job before anything calls `next build`, so it compiles on a laptop and fails there - the params type is written by hand instead; and an E2E test found that a non-UUID order id reached Postgres as a malformed literal and answered 500, so a `uuid` check now runs before the query and a junk id costs no query at all. Documented in `docs/API.md`, including what is deliberately absent: no writes, no API keys, no rate limiting of its own, no download endpoint. 574 unit and integration tests (30 new) |
 
+| 2026-12-10 | 3.3+ | **Refunds revoke access: `charge.refunded`.** Closes the one hole left in phase 3 - money went back and the workbook stayed. The lookup needed a new column: a Stripe **Charge knows its PaymentIntent and not the Checkout Session** that started everything, so `findByPaymentIntentId` exists beside `findByCheckoutSessionId`, single-valued because of 3.1's unique index on that column. **A partial refund records the status and revokes nothing**, and that is the decision worth defending: a Charge reports `amount` and `amount_refunded` in cents and never says WHICH LINE the money came off, because a refund is issued against the charge rather than against an order item. $10 back on a $45 three-workbook order could be any of them or goodwill against all three, so the two ways of guessing are to revoke everything, which steals workbooks the customer still paid for, or to revoke proportionally, which is not a thing access can be. Leaving access intact errs toward a support conversation rather than toward taking something a customer fully paid for. Revocation mirrors 3.3's grant logic exactly - run EVERY time rather than only when this delivery won the transition - because a crash between the transition and the revocation would otherwise leave a refunded customer holding their access with no later delivery willing to fix it; `revoke` is scoped to live rows, so repeating it is a no-op and the first revocation's timestamp, the one a chargeback is argued from, is never rewritten. It revokes **both** access levels rather than only the `download` fulfilment wrote, so a refund leaves nothing behind. Statuses that cannot legally reach `refunded` answer `ignored` and not `retry`, because `transition` throws on an illegal move and a throw here would 503 a refund that will never become legal - three days of retries for nothing. **A test that passed for the wrong reason was caught by tightening it**: asserting the duplicate-intent write throws is satisfied by ANY failure in that call, and naming the index failed, because Drizzle wraps the driver error and the constraint lives on `cause` - the assertion now reads both layers. Mutation-tested: making revocation conditional on winning the transition fails 1 (the same hole 3.3's grant path was designed around), revoking on a partial refund fails 1, and looking the order up by session id as fulfilment does fails 1 - each mutation breaking exactly one test, which is what says the tests are specific rather than merely numerous. 11 unit tests on the refund path and 4 integration tests on the lookup; 585 unit and integration tests, all green |
+
 ### Known deviations
 
 - **`/api/v1` has no API keys, so only a browser can authenticate.** The
@@ -171,15 +174,31 @@ Terraform + ECS, staging, launch checklist from blueprint §18.
   Worth writing down because "we have an API" reads as though it were
   ready for untrusted volume, and it is not.
 
-- **Refunds do not yet revoke access.** `charge.refunded` and
-  `charge.dispute.created` are not handled, so a refunded customer keeps
-  their workbook until somebody revokes it by hand. Everything needed is
-  in place - `entitlements.order_id` is now guaranteed non-null for a
-  purchase, which makes "revoke everything this order granted" a single
-  query - but the event handling, the `refunded` and `partially_refunded`
-  transitions and the partial-refund rules are a step of their own rather
-  than a tail added to this one. Written down because "we take payments"
-  reads as though the money lifecycle is finished, and it is not.
+- **Disputes and chargebacks are not handled.** `charge.refunded` now
+  revokes, but `charge.dispute.created` does not. A chargeback is not a
+  refund: the money is held while the bank decides, the outcome can go
+  either way, and revoking on the dispute would take a workbook from a
+  customer who may well win it back. That makes it a policy question
+  before it is a code question - revoke on `charge.dispute.created`, or
+  wait for `charge.dispute.closed` and read who won - and the policy has
+  not been chosen. Written down because "refunds revoke access" reads as
+  though every way money leaves is covered, and it is not.
+
+- **A partial refund revokes nothing, by choice.** A Charge cannot say
+  which order line the money came off, so the status is recorded and
+  access is left intact. The consequence is real and should be known: a
+  customer refunded $10 of a $45 order keeps all three workbooks until
+  somebody revokes by hand. The alternative is guessing, and both ways of
+  guessing are worse.
+
+- **No automated test has seen a real refund.** The refund path is proven
+  by 11 unit tests over the handler and 4 integration tests over the
+  lookup, which is the same standing as the rest of the webhook: the
+  signature-accepting path is still a manual pass with `stripe listen`.
+  A live `stripe refunds create` against a real test payment has not been
+  run, so "Stripe's actual `charge.refunded` payload has the field names
+  this code reads" is reasoned from their documentation rather than
+  measured.
 - **No test sends a genuinely signed Stripe event.** Forging a valid
   signature would mean reimplementing Stripe's HMAC scheme, at which point
   the test checks our reimplementation rather than their verifier. The

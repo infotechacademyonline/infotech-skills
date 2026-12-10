@@ -42,6 +42,7 @@ import 'server-only';
  * CONVERGE on the right state rather than trusting our own record of how
  * far we got.
  */
+import { canTransition } from '@/features/orders';
 import type { OrderRow } from '@/features/orders/server/orders.repository';
 import type { StripeEvent } from './stripe-events.port';
 
@@ -64,6 +65,8 @@ export interface EntitlementsForWebhooks {
 /** The subset of the orders service this needs. */
 export interface OrdersForWebhooks {
   getBySession(sessionId: string): Promise<OrderRow | null>;
+  /** The refund path's lookup. A Charge knows its intent, not its session. */
+  getByPaymentIntent(paymentIntentId: string): Promise<OrderRow | null>;
   transition(
     orderId: string,
     to: 'paid' | 'failed' | 'refunded' | 'partially_refunded',
@@ -104,6 +107,7 @@ export interface WebhookDeps {
 const HANDLED = new Set([
   'checkout.session.completed',
   'checkout.session.expired',
+  'charge.refunded',
 ]);
 
 export function createWebhooksService(deps: WebhookDeps) {
@@ -249,6 +253,165 @@ export function createWebhooksService(deps: WebhookDeps) {
     return { status: 'handled', detail: `order ${order.id} marked failed` };
   }
 
+  /**
+   * Money went back, so access comes back with it.
+   *
+   * This is the mirror of `fulfil`, and it is deliberately NOT symmetrical
+   * with it in two places.
+   *
+   * Why a PaymentIntent and not a session
+   * -------------------------------------
+   * `charge.refunded` carries a Charge. A Charge knows the PaymentIntent
+   * that authorised it and knows nothing about the Checkout Session that
+   * started the whole thing, so the session id this feature otherwise
+   * navigates by simply is not in the payload. Hence the second lookup
+   * column, and hence the unique index on it mattering.
+   *
+   * Why a partial refund revokes nothing
+   * ------------------------------------
+   * A Charge reports `amount` and `amount_refunded` in cents. It does not
+   * report WHICH LINE the money came off, because a refund is issued
+   * against the charge, not against an order item - $10 back on a $45
+   * three-workbook order could be any of them, or goodwill against all
+   * three.
+   *
+   * So a partial refund records the status and takes nothing away. The
+   * alternative is to guess, and the two ways of guessing are: revoke
+   * everything, which steals workbooks the customer still paid for, or
+   * revoke proportionally, which is not a thing access can be. Leaving
+   * access intact errs toward the customer keeping something they partly
+   * paid for - a support conversation - rather than losing something they
+   * fully paid for, which is a refund we caused.
+   *
+   * A full refund is unambiguous and revokes everything on the order.
+   */
+  async function refund(
+    charge: Record<string, unknown>,
+  ): Promise<WebhookOutcome> {
+    const paymentIntentId = str(charge, 'payment_intent');
+
+    if (!paymentIntentId) {
+      /*
+       * A charge with no PaymentIntent exists only for very old direct
+       * charges, which this store has never created. Nothing to find.
+       */
+      return { status: 'ignored', detail: 'charge had no payment_intent' };
+    }
+
+    const order = await orders.getByPaymentIntent(paymentIntentId);
+
+    if (!order) {
+      /*
+       * `retry` rather than `ignored`, and the choice is worth defending
+       * because it is the one place this handler can be too eager.
+       *
+       * The intent is written to the order when the payment is fulfilled.
+       * So "no order carries this intent" is almost always our own write
+       * lag - an immediate API refund racing a `checkout.session.completed`
+       * that has not landed yet - and asking Stripe to try again is how
+       * that resolves itself.
+       *
+       * The cost is that a charge belonging to some OTHER integration on
+       * the same Stripe account would be retried for three days before
+       * Stripe gives up. That is acceptable while this store is the only
+       * thing charging on this account. The day a second one appears, this
+       * must become a check for our own marker in the charge's metadata,
+       * so a foreign charge is recognised as foreign rather than as late.
+       */
+      return {
+        status: 'retry',
+        detail: `no order carries payment intent ${paymentIntentId} yet`,
+      };
+    }
+
+    const amount = charge.amount;
+    const refunded = charge.amount_refunded;
+
+    if (typeof amount !== 'number' || typeof refunded !== 'number') {
+      /*
+       * Without both numbers there is no way to tell a full refund from a
+       * partial one, and the two have opposite consequences for access.
+       * Refusing to act beats picking one.
+       */
+      return {
+        status: 'ignored',
+        detail: `order ${order.id} refund had no usable amounts`,
+      };
+    }
+
+    const isFull = refunded >= amount;
+    const to = isFull ? 'refunded' : 'partially_refunded';
+
+    /*
+     * Ask the lifecycle before asking the database. `transition` THROWS on
+     * an illegal move - by design, since an illegal move means a caller
+     * misread the lifecycle - and a throw here would answer 503 and have
+     * Stripe redeliver a refund that will never become legal. So the
+     * statuses that cannot reach `to` are reported as `ignored` instead,
+     * which acknowledges the event and stops the retries.
+     *
+     * The cases this catches are all real deliveries:
+     *   already `refunded`     a redelivered full refund
+     *   `pending` / `failed`   a refund of an order we never marked paid
+     *   partial after full     money fully back, then a late instalment
+     */
+    if (order.status !== to && canTransition(order.status, to)) {
+      await orders.transition(order.id, to);
+    } else if (order.status !== to) {
+      return {
+        status: 'ignored',
+        detail:
+          `order ${order.id} is ${order.status}, which cannot become ${to} ` +
+          `- revoking nothing`,
+      };
+    }
+
+    if (!isFull) {
+      return {
+        status: 'handled',
+        detail:
+          `order ${order.id} partially refunded (${refunded} of ${amount}) ` +
+          `- access left intact`,
+      };
+    }
+
+    /*
+     * Revoked EVERY time, not only when this call moved the status, for
+     * the same reason `ensureGrants` runs every time: a crash between the
+     * transition and the revocation would otherwise leave a refunded
+     * customer holding their access, with no later delivery willing to fix
+     * it. `revoke` is scoped to live rows, so repeating it is a no-op and
+     * the first revocation's timestamp - the one a chargeback is argued
+     * from - is never rewritten.
+     */
+    const revoked = await revokeGrants(order);
+
+    return {
+      status: 'handled',
+      detail: `order ${order.id} refunded, ${revoked} grants revoked`,
+    };
+  }
+
+  /** Take back every grant this order justified. Safe to repeat. */
+  async function revokeGrants(order: OrderRow): Promise<number> {
+    if (!order.userId) return 0;
+
+    let revoked = 0;
+
+    for (const item of order.items) {
+      /*
+       * No `access` argument, so this takes BOTH levels rather than only
+       * the `download` that `ensureGrants` writes. A refund should leave
+       * nothing behind, and a `read_online` row from a membership or a
+       * manual grant is not this order's to keep alive - if the customer
+       * holds access by another route, that route grants it again.
+       */
+      revoked += await entitlements.revoke(order.userId, item.productId);
+    }
+
+    return revoked;
+  }
+
   return {
     /**
      * Handle one already-verified event.
@@ -289,10 +452,32 @@ export function createWebhooksService(deps: WebhookDeps) {
 
       try {
         const object = event.data.object;
-        const outcome =
-          event.type === 'checkout.session.completed'
-            ? await fulfil(object)
-            : await expire(object);
+
+        /*
+         * A switch rather than nested ternaries now that there are three.
+         * The default is unreachable - `HANDLED` was checked above - but
+         * it is written as an `ignored` rather than a throw, so adding a
+         * type to that set and forgetting a branch here degrades to a
+         * logged no-op instead of a 503 retried for three days.
+         */
+        let outcome: WebhookOutcome;
+
+        switch (event.type) {
+          case 'checkout.session.completed':
+            outcome = await fulfil(object);
+            break;
+          case 'checkout.session.expired':
+            outcome = await expire(object);
+            break;
+          case 'charge.refunded':
+            outcome = await refund(object);
+            break;
+          default:
+            outcome = {
+              status: 'ignored',
+              detail: `${event.type} is handled but unrouted`,
+            };
+        }
 
         if (outcome.status === 'retry') {
           await events.markFailed(event.id, outcome.detail);

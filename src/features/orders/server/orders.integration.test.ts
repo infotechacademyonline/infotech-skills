@@ -544,6 +544,82 @@ describe.runIf(DATABASE_URL)('orders against real Postgres', () => {
     });
   });
 
+  /*
+   * The refund path's lookup. It exists because a Stripe Charge knows its
+   * PaymentIntent and not the Checkout Session that started everything, so
+   * `charge.refunded` cannot be answered by the session column the rest of
+   * this feature navigates by.
+   */
+  describe('findByPaymentIntentId - the refund path', () => {
+    async function paidOrder(session: string, intent: string) {
+      const order = await placeOrder('zz-ord-one');
+      await service.attachCheckoutSession(order.id, session);
+      await service.markPaidBySession(session, intent);
+      return order;
+    }
+
+    it('finds the order that a payment intent paid for', async () => {
+      const order = await paidOrder('cs_test_pi_find', 'pi_test_find');
+
+      const found = await service.getByPaymentIntent('pi_test_find');
+
+      expect(found?.id).toBe(order.id);
+      expect(found?.status).toBe('paid');
+    });
+
+    it('carries the line items, which are what a refund revokes', async () => {
+      await paidOrder('cs_test_pi_items', 'pi_test_items');
+
+      const found = await service.getByPaymentIntent('pi_test_items');
+
+      /*
+       * Not incidental. The webhook revokes one grant per line, so a
+       * lookup that returned the order without its items would refund the
+       * money and silently leave every workbook in the customer's library.
+       */
+      expect(found?.items).toHaveLength(1);
+      expect(found?.items[0]?.productSlug).toBe('zz-ord-one');
+    });
+
+    it('returns null for an intent we have never seen', async () => {
+      expect(await service.getByPaymentIntent('pi_test_nobody')).toBe(null);
+    });
+
+    it('will not let two orders claim one payment intent', async () => {
+      await paidOrder('cs_test_pi_dup_a', 'pi_test_dup');
+
+      const second = await placeOrder('zz-ord-two');
+      await service.attachCheckoutSession(second.id, 'cs_test_pi_dup_b');
+
+      /*
+       * The unique index is what makes the lookup above single-valued.
+       * Without it this second payment would succeed and a refund would
+       * revoke whichever of the two orders Postgres returned first.
+       */
+      const failure = await service
+        .markPaidBySession('cs_test_pi_dup_b', 'pi_test_dup')
+        .then(
+          () => null,
+          (error: unknown) => error,
+        );
+
+      expect(failure).toBeInstanceOf(Error);
+
+      /*
+       * Asserting the INDEX NAME, not merely that something threw. Drizzle
+       * wraps the driver's error, so the outer message is only the failed
+       * SQL and the constraint lives on `cause` - which is exactly how a
+       * test like this passes for the wrong reason: any unrelated failure
+       * in the same call would satisfy a bare `rejects.toThrow()`.
+       */
+      const detail = `${(failure as Error).message} ${String(
+        (failure as { cause?: unknown }).cause ?? '',
+      )}`;
+
+      expect(detail).toContain('orders_stripe_payment_intent_id_key');
+    });
+  });
+
   describe('transition', () => {
     async function paidOrder(session: string, intent: string) {
       const order = await placeOrder('zz-ord-one');

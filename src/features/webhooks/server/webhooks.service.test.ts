@@ -94,6 +94,8 @@ function fakeOrders(
 ) {
   const orders: OrdersForWebhooks = {
     getBySession: vi.fn(async () => order),
+    /* The refund path's lookup. Same order, found by a different column. */
+    getByPaymentIntent: vi.fn(async () => order),
     transition: vi.fn(async () => {
       calls.push('transition');
       return true;
@@ -400,5 +402,239 @@ describe('when something breaks', () => {
     );
     /* processed_at stays null, so a sweep can still find this one. */
     expect(events.markProcessed).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * The refund path.
+ *
+ * Granting access wrongly and revoking it wrongly are both bugs, but they
+ * are not the same bug: an over-eager grant gives a workbook away, and an
+ * over-eager revocation takes one from somebody who paid. So most of these
+ * cases are about NOT revoking - the statuses that cannot legally become
+ * refunded, the partial refund that cannot say which line it came off, and
+ * the payload too thin to tell the two apart.
+ */
+describe('a refund', () => {
+  function refunded(charge: Record<string, unknown> = {}): StripeEvent {
+    return {
+      id: 'evt_refund_1',
+      type: 'charge.refunded',
+      data: {
+        object: {
+          id: 'ch_test_1',
+          payment_intent: 'pi_test_1',
+          amount: 4500,
+          amount_refunded: 4500,
+          ...charge,
+        },
+      },
+    };
+  }
+
+  it('marks a fully refunded order refunded and takes the access back', async () => {
+    const orders = fakeOrders(anOrder({ status: 'paid' }));
+    const entitlements = fakeEntitlements({ revoke: vi.fn(async () => 1) });
+
+    const outcome = await serviceWith({ orders, entitlements }).handle(
+      refunded(),
+    );
+
+    expect(outcome.status).toBe('handled');
+    expect(orders.transition).toHaveBeenCalledWith('ord-1', 'refunded');
+    /*
+     * Two arguments, not three. Omitting `access` revokes every level for
+     * this product rather than only the `download` that fulfilment wrote,
+     * so a refund leaves nothing behind.
+     */
+    expect(entitlements.revoke).toHaveBeenCalledWith('user-1', 'prod-1');
+  });
+
+  it('finds the order by payment intent, not by session', async () => {
+    const orders = fakeOrders(anOrder({ status: 'paid' }));
+
+    await serviceWith({ orders }).handle(refunded());
+
+    expect(orders.getByPaymentIntent).toHaveBeenCalledWith('pi_test_1');
+    /* A Charge has no session id, so asking by session would find nothing. */
+    expect(orders.getBySession).not.toHaveBeenCalled();
+  });
+
+  it('records a partial refund but leaves access intact', async () => {
+    const orders = fakeOrders(anOrder({ status: 'paid' }));
+    const entitlements = fakeEntitlements();
+
+    const outcome = await serviceWith({ orders, entitlements }).handle(
+      refunded({ amount_refunded: 1000 }),
+    );
+
+    expect(outcome.status).toBe('handled');
+    expect(orders.transition).toHaveBeenCalledWith(
+      'ord-1',
+      'partially_refunded',
+    );
+    /*
+     * The load-bearing assertion of this block. A Charge cannot say which
+     * line the money came off, so revoking anything here would be a guess
+     * that costs a paying customer their workbook.
+     */
+    expect(entitlements.revoke).not.toHaveBeenCalled();
+  });
+
+  it('revokes every line of a multi-item order', async () => {
+    const orders = fakeOrders(
+      anOrder({
+        status: 'paid',
+        totalCents: 9000,
+        items: [
+          {
+            id: 'item-1',
+            productId: 'prod-1',
+            productSlug: 'excel-foundations',
+            productTitle: 'Excel Foundations',
+            priceId: 'price-1',
+            unitAmountCents: 4500,
+            quantity: 1,
+          },
+          {
+            id: 'item-2',
+            productId: 'prod-2',
+            productSlug: 'trace-workbook',
+            productTitle: 'TRACE Workbook',
+            priceId: 'price-2',
+            unitAmountCents: 4500,
+            quantity: 1,
+          },
+        ],
+      }),
+    );
+    const entitlements = fakeEntitlements({ revoke: vi.fn(async () => 1) });
+
+    const outcome = await serviceWith({ orders, entitlements }).handle(
+      refunded({ amount: 9000, amount_refunded: 9000 }),
+    );
+
+    expect(outcome.status).toBe('handled');
+    expect(entitlements.revoke).toHaveBeenCalledTimes(2);
+    expect(entitlements.revoke).toHaveBeenCalledWith('user-1', 'prod-1');
+    expect(entitlements.revoke).toHaveBeenCalledWith('user-1', 'prod-2');
+  });
+
+  it('revokes again on a redelivery, even though the status has moved', async () => {
+    /*
+     * The mirror of 'grants access on a retry even when the order was
+     * already marked paid'. A crash between the transition and the
+     * revocation leaves a refunded customer still holding their access,
+     * and only a redelivery that revokes UNCONDITIONALLY can finish the
+     * job. Skipping on "already refunded" would strand it forever.
+     */
+    const orders = fakeOrders(anOrder({ status: 'refunded' }));
+    const entitlements = fakeEntitlements({ revoke: vi.fn(async () => 1) });
+
+    const outcome = await serviceWith({ orders, entitlements }).handle(
+      refunded(),
+    );
+
+    expect(outcome.status).toBe('handled');
+    expect(orders.transition).not.toHaveBeenCalled();
+    expect(entitlements.revoke).toHaveBeenCalledWith('user-1', 'prod-1');
+  });
+
+  it('refuses to refund an order that was never paid', async () => {
+    const orders = fakeOrders(anOrder({ status: 'pending' }));
+    const entitlements = fakeEntitlements();
+
+    const outcome = await serviceWith({ orders, entitlements }).handle(
+      refunded(),
+    );
+
+    /*
+     * `ignored`, not `retry`. pending -> refunded is not a move the
+     * lifecycle will ever allow, so asking Stripe again achieves nothing
+     * except three days of retries.
+     */
+    expect(outcome.status).toBe('ignored');
+    expect(orders.transition).not.toHaveBeenCalled();
+    expect(entitlements.revoke).not.toHaveBeenCalled();
+  });
+
+  it('ignores a partial refund that arrives after a full one', async () => {
+    const orders = fakeOrders(anOrder({ status: 'refunded' }));
+    const entitlements = fakeEntitlements();
+
+    const outcome = await serviceWith({ orders, entitlements }).handle(
+      refunded({ amount_refunded: 1000 }),
+    );
+
+    /* Everything is already back. There is nothing left to partly return. */
+    expect(outcome.status).toBe('ignored');
+    expect(orders.transition).not.toHaveBeenCalled();
+    expect(entitlements.revoke).not.toHaveBeenCalled();
+  });
+
+  it('asks for the event again when no order carries the intent yet', async () => {
+    const events = fakeEvents();
+    const orders = fakeOrders(null);
+    const entitlements = fakeEntitlements();
+
+    const outcome = await serviceWith({
+      events,
+      orders,
+      entitlements,
+    }).handle(refunded());
+
+    /*
+     * The intent is written when the payment is fulfilled, so a missing
+     * one is usually our own write lag rather than a stranger's charge.
+     */
+    expect(outcome.status).toBe('retry');
+    expect(events.markFailed).toHaveBeenCalled();
+    expect(events.markProcessed).not.toHaveBeenCalled();
+    expect(entitlements.revoke).not.toHaveBeenCalled();
+  });
+
+  it('ignores a charge with no payment intent', async () => {
+    const orders = fakeOrders(anOrder({ status: 'paid' }));
+    const entitlements = fakeEntitlements();
+
+    const outcome = await serviceWith({ orders, entitlements }).handle(
+      refunded({ payment_intent: null }),
+    );
+
+    expect(outcome.status).toBe('ignored');
+    expect(orders.getByPaymentIntent).not.toHaveBeenCalled();
+    expect(entitlements.revoke).not.toHaveBeenCalled();
+  });
+
+  it('ignores a refund whose amounts cannot be read', async () => {
+    const orders = fakeOrders(anOrder({ status: 'paid' }));
+    const entitlements = fakeEntitlements();
+
+    const outcome = await serviceWith({ orders, entitlements }).handle(
+      refunded({ amount_refunded: '4500' }),
+    );
+
+    /*
+     * A string where cents belong. Without two numbers there is no way to
+     * tell a full refund from a partial one, and those have opposite
+     * consequences for access - so act on neither.
+     */
+    expect(outcome.status).toBe('ignored');
+    expect(orders.transition).not.toHaveBeenCalled();
+    expect(entitlements.revoke).not.toHaveBeenCalled();
+  });
+
+  it('handles a guest order without trying to revoke from nobody', async () => {
+    const orders = fakeOrders(anOrder({ status: 'paid', userId: null }));
+    const entitlements = fakeEntitlements();
+
+    const outcome = await serviceWith({ orders, entitlements }).handle(
+      refunded(),
+    );
+
+    expect(outcome.status).toBe('handled');
+    expect(orders.transition).toHaveBeenCalledWith('ord-1', 'refunded');
+    /* No user, so there was never a grant to take back. */
+    expect(entitlements.revoke).not.toHaveBeenCalled();
   });
 });
