@@ -101,8 +101,18 @@ dormant without its credentials, and a production server refuses to boot at all
 
 ### Phase 4 — Delivery
 
-Private bucket adapter, access-checked download route, 5-minute signed URLs, PDF stamping
-job, download limits, secure web reader (page images, never the PDF).
+| Step | What                                                                         |
+| ---- | ---------------------------------------------------------------------------- |
+| 4.1  | Private bucket: the storage port, its S3 adapter, signed URLs that expire ✅ |
+| 4.2  | The download route: entitlement check, signed redirect, download events      |
+| 4.3  | PDF stamping job                                                             |
+| 4.4  | Download limits                                                              |
+| 4.5  | Secure web reader (page images, never the PDF)                               |
+
+Split into five because the original one-line scope - "private bucket adapter,
+access-checked download route, 5-minute signed URLs, PDF stamping job, download limits,
+secure web reader" - is six features, and the first of them has to exist before any of
+the rest can be written against it.
 
 ### Phase 5 — Admin, hardening, launch
 
@@ -159,7 +169,25 @@ Terraform + ECS, staging, launch checklist from blueprint §18.
 
 | 2026-12-10 | 3.3+ | **Refunds revoke access: `charge.refunded`.** Closes the one hole left in phase 3 - money went back and the workbook stayed. The lookup needed a new column: a Stripe **Charge knows its PaymentIntent and not the Checkout Session** that started everything, so `findByPaymentIntentId` exists beside `findByCheckoutSessionId`, single-valued because of 3.1's unique index on that column. **A partial refund records the status and revokes nothing**, and that is the decision worth defending: a Charge reports `amount` and `amount_refunded` in cents and never says WHICH LINE the money came off, because a refund is issued against the charge rather than against an order item. $10 back on a $45 three-workbook order could be any of them or goodwill against all three, so the two ways of guessing are to revoke everything, which steals workbooks the customer still paid for, or to revoke proportionally, which is not a thing access can be. Leaving access intact errs toward a support conversation rather than toward taking something a customer fully paid for. Revocation mirrors 3.3's grant logic exactly - run EVERY time rather than only when this delivery won the transition - because a crash between the transition and the revocation would otherwise leave a refunded customer holding their access with no later delivery willing to fix it; `revoke` is scoped to live rows, so repeating it is a no-op and the first revocation's timestamp, the one a chargeback is argued from, is never rewritten. It revokes **both** access levels rather than only the `download` fulfilment wrote, so a refund leaves nothing behind. Statuses that cannot legally reach `refunded` answer `ignored` and not `retry`, because `transition` throws on an illegal move and a throw here would 503 a refund that will never become legal - three days of retries for nothing. **A test that passed for the wrong reason was caught by tightening it**: asserting the duplicate-intent write throws is satisfied by ANY failure in that call, and naming the index failed, because Drizzle wraps the driver error and the constraint lives on `cause` - the assertion now reads both layers. Mutation-tested: making revocation conditional on winning the transition fails 1 (the same hole 3.3's grant path was designed around), revoking on a partial refund fails 1, and looking the order up by session id as fulfilment does fails 1 - each mutation breaking exactly one test, which is what says the tests are specific rather than merely numerous. 11 unit tests on the refund path and 4 integration tests on the lookup; 585 unit and integration tests, all green |
 
+| 2026-12-10 | 4.1 | **The private bucket: a storage port, an S3 adapter, and signed URLs that expire.** Four things went wrong before a line of the feature was written, and each is the reason a decision reads the way it does. **MinIO, which the blueprint names, no longer exists to pull** - not from Docker Hub, not from quay.io, current tags and old ones alike. **LocalStack's current image wants a licence**: `localstack/localstack:2026.11.3` exits 55 with "License activation failed", so the pin is `4.9`, the last version that boots without a token. **LocalStack skips signature validation by default**, which a probe caught before any test relied on it: an unsigned request, a tampered signature and a URL that expired minutes ago all answered **200**. With `S3_SKIP_SIGNATURE_VALIDATION=0` the last two correctly answer 403 - but only when signing with the `test`/`test` pair, because that is the one secret LocalStack knows; any other credentials make a **valid** signed URL fail 403. **And the health check passed only while the bucket was idle**: LocalStack reports a service as `available` until something uses it and `running` afterwards, so a check for `available` alone went unhealthy at the exact moment the container started doing its job, 106 failures deep before `docker compose up --wait` refused to start the stack. A health check that fails on success is worse than none, because it fails later and looks like the service. The bucket is now created by a **ready.d hook inside the container** rather than a companion service, because a one-shot container exits as soon as it succeeds and `--wait` counts an exited container as a failed one - every `pnpm services:up` ended in `exited (0)` and a non-zero code, which is how people learn to ignore output. On the code itself: **expiry is clamped, not validated** (a caller asking for a week gets fifteen minutes, because throwing shows a paying customer an error page over a number they never chose), the **filename is sanitised because it lands in a header** (`attachment; filename="..."`, where a quote ends the string and a CRLF ends the header - so a product title somebody typed becomes a response header), **keys are built from ids and not titles** so a rename never orphans an object, and **key validation is in bytes rather than characters** because S3's 1024 limit is bytes and 400 emoji are 1600 of them. `exists` **refuses to call 403 a missing object**: flattening it would turn "our credentials are wrong" into "every workbook is missing", a total outage reported as a content problem. That branch is tested against a stub HTTP server answering a fixed status, after the first attempt - a deliberately wrong secret against LocalStack - returned `true`, because LocalStack validates presigned signatures but accepts a bad SigV4 header on an ordinary SDK call. Mutation-tested: dropping the clamp fails 1, skipping key validation fails 1, and flattening 403 to false fails 1. 37 storage tests (25 pure, 12 against the real S3 API); 626 unit and integration tests |
+
 ### Known deviations
+
+- **The bucket's own privacy is not provable locally.** A real private S3
+  bucket answers 403 to an unsigned request; LocalStack answers 200, and
+  neither `S3_SKIP_SIGNATURE_VALIDATION=0` nor `ENFORCE_IAM=1` changes it
+  (both measured). So "nobody can read an object without a signed URL" is
+  an AWS bucket policy, written in Terraform in phase 5, and until then it
+  is assumed rather than tested. The integration suite records the gap
+  instead of hiding it: one test asserts only that an unsigned request
+  answers 200 **or** 403, so it passes in both worlds and still fails on
+  anything stranger.
+
+- **`S3_*` is not yet required in production.** Nothing reads the bucket
+  yet, so a deployment without it starts fine. That changes in 4.2, where
+  a missing bucket means a paying customer cannot download - the same
+  reasoning that made `STRIPE_WEBHOOK_SECRET` required in 3.3, and the
+  same place to apply it.
 
 - **`/api/v1` has no API keys, so only a browser can authenticate.** The
   owner-scoped endpoints read the session cookie, which means the

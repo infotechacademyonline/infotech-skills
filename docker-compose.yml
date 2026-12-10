@@ -95,6 +95,76 @@ services:
       timeout: 3s
       retries: 10
 
+  storage:
+    # LocalStack, not MinIO. The blueprint says MinIO and MinIO is what this
+    # file reached for first - but its images are no longer published to
+    # Docker Hub or quay.io, current tags and old ones alike, so `up` fails
+    # with "pull access denied" and there is nothing to pin. LocalStack is
+    # AWS's behaviour emulated rather than an S3-alike, which matters here
+    # for one specific reason: the thing this feature must get right is
+    # signed URLs that EXPIRE, and a backend that ignores the signature
+    # would make every test of that property vacuous. Verified by
+    # experiment, not assumption - see the storage integration tests.
+    image: localstack/localstack:4.9
+    container_name: isk-storage
+    restart: unless-stopped
+    environment:
+      # S3 only. LocalStack can emulate most of AWS and starting the rest
+      # would be a slower container for no benefit.
+      SERVICES: s3
+      DEBUG: 0
+      # THE load-bearing line. LocalStack skips signature validation by
+      # default, so without this a private object answers 200 to a tampered
+      # signature and to a URL that expired minutes ago - measured, not
+      # assumed. Every test of "this link stops working" would pass while
+      # proving nothing.
+      S3_SKIP_SIGNATURE_VALIDATION: 0
+      #
+      # What this still does NOT give us: LocalStack answers 200 to an
+      # UNSIGNED request for a private object, and neither this flag nor
+      # ENFORCE_IAM=1 changes that (both measured). So "the bucket itself
+      # refuses anonymous reads" is not provable here - it is an AWS bucket
+      # policy, written in Terraform in phase 5, and it is listed as a
+      # known deviation rather than quietly assumed.
+      #
+      # The credentials are `test`/`test` because that is the pair
+      # LocalStack knows the secret for; signing with any other pair makes
+      # a VALID signed URL fail 403, which cost an hour to discover and is
+      # not a thing to rediscover later.
+      # Objects survive a restart, the same promise the db and cache
+      # volumes make, so a seeded workbook is not re-uploaded every morning.
+      PERSISTENCE: 1
+    ports:
+      - "127.0.0.1:4566:4566" # the AWS API endpoint, where the app talks
+    volumes:
+      - storage-data:/var/lib/localstack
+      # LocalStack runs every script in ready.d once it is ready, which is
+      # how the bucket gets created without a second container. Read-only,
+      # because nothing in the container has any business editing it.
+      - ./docker/localstack/create-bucket.sh:/etc/localstack/init/ready.d/create-bucket.sh:ro
+    healthcheck:
+      # LocalStack's own readiness endpoint, which reports per-service
+      # state rather than merely that the port is open.
+      #
+      # `available` OR `running`, and the alternation is the whole point.
+      # LocalStack reports a service as "available" until something uses it
+      # and "running" afterwards, so a check for "available" alone passes
+      # only while the bucket is IDLE: this container went unhealthy at the
+      # exact moment it started doing its job, and sat 106 failures deep
+      # until `docker compose up --wait` refused to start anything that
+      # depended on it. A health check that fails on success is worse than
+      # no health check, because it fails later, under load, and looks like
+      # the service is broken.
+      test:
+        [
+          "CMD-SHELL",
+          'curl -sf http://localhost:4566/_localstack/health | grep -Eq ''"s3": *"(available|running)"''',
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
   # ----------------------------------------------------------- prod-like ----
   # The application itself, as a container. Only started with the `prod`
   # profile; `pnpm dev` is still the way to write code.
@@ -197,3 +267,4 @@ services:
 volumes:
   db-data:
   cache-data:
+  storage-data:

@@ -95,6 +95,28 @@ jobs:
           --health-timeout 3s
           --health-retries 10
 
+      # The private bucket, so the storage integration tests measure a real
+      # S3 API rather than skipping. Pinned to 4.9 because the 2026 images
+      # require a LocalStack auth token and exit 55 without one.
+      #
+      # S3_SKIP_SIGNATURE_VALIDATION=0 is load-bearing, not tidiness: with
+      # the default, an expired signed URL answers 200 and the test that
+      # asserts a download link stops working passes while proving nothing.
+      storage:
+        image: localstack/localstack:4.9
+        env:
+          SERVICES: s3
+          DEBUG: 0
+          S3_SKIP_SIGNATURE_VALIDATION: 0
+        ports:
+          - 4566:4566
+        options: >-
+          --health-cmd "curl -sf http://localhost:4566/_localstack/health | grep -Eq '\"s3\": *\"(available|running)\"'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+          --health-start-period 20s
+
     env:
       DATABASE_URL: postgresql://isk:isk_ci@127.0.0.1:5432/isk_test
       REDIS_URL: redis://127.0.0.1:6379
@@ -136,6 +158,20 @@ jobs:
       # on, so seeding would only add rows they already ignore — and a test
       # that needs the seed to pass is a test that breaks when the seed's
       # content changes.
+
+      # The bucket, which a service container cannot create for itself.
+      # docker-compose has a storage-init companion for this; here it is one
+      # command, run with throwaway credentials because LocalStack only
+      # knows the secret for the test/test pair.
+      #
+      # No `|| true`: if the bucket cannot be made, the storage tests would
+      # fail one by one with NoSuchBucket, and failing here says why once.
+      - name: Create the workbook bucket
+        env:
+          AWS_ACCESS_KEY_ID: test
+          AWS_SECRET_ACCESS_KEY: test
+          AWS_DEFAULT_REGION: us-east-1
+        run: aws --endpoint-url=http://localhost:4566 s3 mb s3://isk-workbooks
 
       # Runs BOTH Vitest projects: the Node one (logic, schemas, services,
       # real SQL) and the jsdom one (components). See vitest.config.mts -
