@@ -15,10 +15,24 @@
  * still owns it, and hiding it here would be indistinguishable, from
  * their side, from having it taken away.
  *
- * Nothing here can be downloaded yet - the private bucket, signed URLs and
- * PDF stamping are phase 4. Rather than show a button that does nothing,
- * each row says plainly what the entitlement allows and that delivery is
- * still to come. A dead button is a worse answer than an honest sentence.
+ * The download button, and the two judgements behind it.
+ *
+ * A plain <a>, never <Link>. Next PREFETCHES a <Link> when it scrolls into
+ * the viewport, and this href is a route handler that records a download
+ * event and mints a signed URL before it answers. With <Link>, scrolling
+ * the library past a row would count as a download of a file nobody asked
+ * for - quietly wrecking the figures that 4.4's download limits are built
+ * on. The rule generalises: never point <Link> at a route handler that
+ * does something.
+ *
+ * And the button is only drawn when storage is actually configured. A
+ * deployment without a bucket answers 503, so a button there would take
+ * somebody to a plain-text error page and lose their place. The sentence
+ * it is replaced by is the same promise this file has always made: a dead
+ * button is a worse answer than an honest sentence.
+ *
+ * The online reader is still to come (4.5), so a `read_online` entitlement
+ * still gets no button of its own.
  */
 
 import { BookOpen, Download, Eye, Library } from 'lucide-react';
@@ -27,6 +41,7 @@ import Link from 'next/link';
 import { buttonClasses } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { requireUser } from '@/features/auth/server/session';
+import { downloadsAreConfigured } from '@/features/downloads/server';
 import { entitlements } from '@/features/entitlements/server';
 
 export const metadata: Metadata = {
@@ -58,6 +73,13 @@ const expiryFormatter = new Intl.DateTimeFormat('en-GB', {
 export default async function LibraryPage() {
   const user = await requireUser('/account/library');
   const owned = await entitlements().listForUser(user.id);
+
+  /*
+   * Read once per render, not once per row. It is a cheap check of the
+   * environment, but calling it inside the map would say, falsely, that
+   * it could differ between workbooks.
+   */
+  const downloadsReady = downloadsAreConfigured();
 
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-12 sm:px-6 sm:py-16">
@@ -125,12 +147,36 @@ export default async function LibraryPage() {
                     </div>
                   </div>
 
-                  <Link
-                    href={`/workbooks/${item.productSlug}`}
-                    className={buttonClasses('outline', 'sm', 'shrink-0')}
-                  >
-                    View workbook
-                  </Link>
+                  <div className="flex shrink-0 items-center gap-2">
+                    {item.access === 'download' &&
+                      (downloadsReady ? (
+                        <a
+                          href={`/api/download/${item.productSlug}`}
+                          className={buttonClasses('primary', 'sm')}
+                          /*
+                           * Every row's link says "Download", so the visible
+                           * text alone is ambiguous to anyone listing the
+                           * page's links with a screen reader. The label
+                           * names the workbook; the text stays short.
+                           */
+                          aria-label={`Download ${item.productTitle}`}
+                        >
+                          <Download className="size-4" aria-hidden="true" />
+                          Download
+                        </a>
+                      ) : (
+                        <span className="text-fg-subtle text-xs">
+                          Downloads unavailable
+                        </span>
+                      ))}
+
+                    <Link
+                      href={`/workbooks/${item.productSlug}`}
+                      className={buttonClasses('outline', 'sm')}
+                    >
+                      View workbook
+                    </Link>
+                  </div>
                 </Card>
               </li>
             );
@@ -140,8 +186,9 @@ export default async function LibraryPage() {
 
       {owned.length > 0 && (
         <p className="text-fg-subtle mt-6 text-xs">
-          Downloads and the online reader arrive with phase 4. Your access is
-          already recorded, so nothing here will need buying again.
+          {downloadsReady
+            ? 'Download as often as you need. The online reader arrives with 4.5.'
+            : 'Downloads are not available right now. Your access is already recorded, so nothing here will need buying again.'}
         </p>
       )}
     </main>
