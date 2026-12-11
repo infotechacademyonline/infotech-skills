@@ -24,6 +24,7 @@ import 'server-only';
  * CONFIRMED, and only then does the database claim the file exists.
  */
 import { createHash } from 'node:crypto';
+import type { BuiltPage } from '@/features/reader/pages.builder';
 import {
   isSafeStorageKey,
   safeDownloadFilename,
@@ -58,6 +59,25 @@ export interface ProductsForVersions {
   findIdBySlug(slug: string): Promise<{ id: string; title: string } | null>;
 }
 
+/**
+ * Turning the file into pages, so members can read it without being sent
+ * the file. Blueprint section 12.
+ *
+ * Two methods rather than one because they happen either side of the
+ * version row: `build` renders and uploads before the row exists (so a
+ * failure leaves no version at all), `save` writes the page rows once it
+ * does. A single method would have to create the version itself, and a
+ * version that exists with no pages is a workbook that opens to nothing.
+ */
+export interface PagesForVersions {
+  build(input: {
+    productId: string;
+    versionId: string;
+    body: Uint8Array;
+  }): Promise<BuiltPage[]>;
+  save(input: { versionId: string; pages: BuiltPage[] }): Promise<void>;
+}
+
 export interface PublishInput {
   /** The workbook, named the way a person names it. */
   productSlug: string;
@@ -82,8 +102,9 @@ export function createVersionsService(deps: {
   repository: VersionsRepositoryForService;
   products: ProductsForVersions;
   storage: StoragePort;
+  pages: PagesForVersions;
 }) {
-  const { repository, products, storage } = deps;
+  const { repository, products, storage, pages } = deps;
 
   return {
     async publish(input: PublishInput): Promise<PublishResult> {
@@ -178,6 +199,27 @@ export function createVersionsService(deps: {
         );
       }
 
+      /*
+       * Pages, for everything except a PDF - which is to say, for nothing
+       * else yet. An epub has no pages to render and pdf.js cannot open
+       * one, so it is published as a download and nothing more. That is
+       * the same gap 4.3 left when it served epubs unstamped, and it is
+       * recorded as one rather than hidden by a silent skip.
+       *
+       * Rendering happens BEFORE the version row, so a workbook that
+       * cannot be rendered is not published at all. The alternative -
+       * publish now, render later, hope - is how a store ends up selling
+       * a workbook that opens to a blank reader.
+       */
+      const built =
+        kind.extension === 'pdf'
+          ? await pages.build({
+              productId: product.id,
+              versionId: id,
+              body: input.body,
+            })
+          : [];
+
       const row = await repository.create({
         id,
         productId: product.id,
@@ -185,10 +227,20 @@ export function createVersionsService(deps: {
         storageKey,
         fileSizeBytes: input.body.length,
         checksumSha256,
-        pageCount: input.pageCount ?? null,
+        /*
+         * What was rendered beats what the caller claimed. A page count
+         * typed by hand is a guess; this one is the number of pictures
+         * that exist in the bucket, which is what the reader will page
+         * through.
+         */
+        pageCount: built.length > 0 ? built.length : (input.pageCount ?? null),
         changelog: input.changelog ?? null,
         makeCurrent: input.makeCurrent ?? false,
       });
+
+      if (built.length > 0) {
+        await pages.save({ versionId: id, pages: built });
+      }
 
       return {
         ...row,

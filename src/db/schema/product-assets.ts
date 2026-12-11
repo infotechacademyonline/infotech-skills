@@ -17,11 +17,12 @@ import {
   integer,
   pgEnum,
   pgTable,
+  real,
   text,
   timestamp,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
-import { fkId, primaryId, timestamps } from './_columns';
+import { fkId, primaryId, timestamps, tsvector } from './_columns';
 import { products } from './catalog';
 
 /**
@@ -133,5 +134,76 @@ export const productMedia = pgTable(
   (t) => [
     /* Product pages always ask for one product's media in display order. */
     index('product_media_product_id_sort_idx').on(t.productId, t.sortOrder),
+  ],
+);
+
+/**
+ * One page of one version: the words on it, and how big it is.
+ *
+ * The pictures of the page live in the bucket, not here. What a database
+ * is for is the part you need to QUERY - "which page says 'chain of
+ * custody'", "how tall is page 12 so the reader can size the box before
+ * the image arrives" - and neither question can be answered by a bucket
+ * without downloading things.
+ *
+ * Keyed by version rather than by product, because a page is a page OF a
+ * revision. Page 12 of 1.0 and page 12 of 1.1 are different pages, and a
+ * reader part-way through the old one must keep seeing the old one.
+ *
+ * Blueprint section 12: this is what makes search-inside-the-workbook and
+ * the accessible text view possible. Page images cannot be read by a
+ * screen reader at all, so without this column the reader would be
+ * unusable for anyone who needs one.
+ */
+export const productVersionPages = pgTable(
+  'product_version_pages',
+  {
+    id: primaryId(),
+    versionId: fkId('version_id').references(() => productVersions.id, {
+      /*
+       * Cascade, unlike most of this schema. These rows are derived: they
+       * can be rebuilt from the master PDF at any time, so keeping them
+       * after their version has gone protects nothing and leaves rows
+       * nobody can interpret.
+       */
+      onDelete: 'cascade',
+    }),
+    /** 1-based, as a reader counts and as the reader's URL will say. */
+    pageNumber: integer('page_number').notNull(),
+    /**
+     * The page as DISPLAYED, in PDF points, with /Rotate already applied.
+     * Real rather than integer because PDF points are fractional: A4 is
+     * 595.276 wide, and rounding it would slowly misplace a reader's
+     * zoom box.
+     */
+    widthPt: real('width_pt').notNull(),
+    heightPt: real('height_pt').notNull(),
+    /** Extracted at publish time. Empty for a page that is all picture. */
+    text: text('text').notNull().default(''),
+    /* Maintained by Postgres, for the same reason products.search_vector is. */
+    searchVector: tsvector('search_vector').generatedAlwaysAs(
+      sql`to_tsvector('english', coalesce(text, ''))`,
+    ),
+    ...timestamps,
+  },
+  (t) => [
+    /*
+     * One row per page per version. Without this, a re-run of the page
+     * builder silently doubles every page and the reader starts showing
+     * page 7 twice.
+     */
+    uniqueIndex('product_version_pages_version_page_key').on(
+      t.versionId,
+      t.pageNumber,
+    ),
+
+    /* "Find this phrase in this workbook" is the whole point of the text. */
+    index('product_version_pages_search_idx').using('gin', t.searchVector),
+
+    /* Pages are counted from 1; 0 or -3 is a bug, not a page. */
+    check(
+      'product_version_pages_page_number_positive',
+      sql`${t.pageNumber} > 0`,
+    ),
   ],
 );

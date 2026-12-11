@@ -159,9 +159,26 @@ async function openDocument(source: Uint8Array) {
  * them in one list is how a publish of a big workbook runs the machine out
  * of memory. Yielding one page lets the caller upload it and let it go.
  */
+export interface RenderOptions {
+  /**
+   * Which sizes to produce, as `{ name: widthInPixels }`.
+   *
+   * A parameter rather than a constant because the sizes are a product
+   * decision, not a fact about rendering - a future admin screen may well
+   * want a third one for phones. It also lets tests render at a couple of
+   * hundred pixels instead of 2,400: everything they assert is about
+   * geometry, numbering and encoding, none of which needs a full-size
+   * image, and at full size this file alone was ~25 seconds of CPU and
+   * enough contention to stop vitest spawning workers.
+   */
+  widths?: Record<string, number>;
+}
+
 export async function* renderPages(
   source: Uint8Array,
+  options: RenderOptions = {},
 ): AsyncGenerator<RenderedPage> {
+  const widths = options.widths ?? PAGE_IMAGE_WIDTHS;
   const pdf = await openDocument(source);
 
   if (pdf.numPages === 0) {
@@ -180,7 +197,7 @@ export async function* renderPages(
 
     const images: RenderedImage[] = [];
 
-    for (const [size, targetWidth] of Object.entries(PAGE_IMAGE_WIDTHS)) {
+    for (const [size, targetWidth] of Object.entries(widths)) {
       const viewport = page.getViewport({ scale: targetWidth / base.width });
       const widthPx = Math.ceil(viewport.width);
       const heightPx = Math.ceil(viewport.height);

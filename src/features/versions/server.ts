@@ -12,6 +12,9 @@ import 'server-only';
  */
 import { getDb } from '@/db';
 import type { Db } from '@/db/client';
+import { buildPages } from '@/features/reader/pages.builder';
+import { renderPages } from '@/features/reader/render';
+import { createPagesRepository } from '@/features/reader/server/pages.repository';
 import { storage, storageIsConfigured } from '@/features/storage/server';
 import { createProductsForVersions } from './server/products.lookup';
 import { createVersionsRepository } from './server/versions.repository';
@@ -33,10 +36,20 @@ export function versionsWith(db: Db) {
     );
   }
 
+  const bucket = storage();
+  const pageRows = createPagesRepository(db);
+
   return createVersionsService({
     repository: createVersionsRepository(db),
     products: createProductsForVersions(db),
-    storage: storage(),
+    storage: bucket,
+    pages: {
+      build: (input) =>
+        buildPages({ storage: bucket, render: renderPages }, input),
+      save: async ({ versionId, pages }) => {
+        await pageRows.createAll(pages.map((page) => ({ versionId, ...page })));
+      },
+    },
   });
 }
 

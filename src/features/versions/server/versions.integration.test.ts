@@ -65,6 +65,9 @@ describe.skipIf(!DATABASE_URL)('publishing a workbook version', () => {
       repository: createVersionsRepository(db),
       products: createProductsForVersions(db),
       storage,
+      /* No rendering for the shared service: the end-to-end page test
+         below wires the real one, and these tests are about versions. */
+      pages: { build: async () => [], save: async () => undefined },
     });
 
     await db.delete(products).where(inArray(products.slug, [SLUG, OTHER_SLUG]));
@@ -266,4 +269,73 @@ describe.skipIf(!DATABASE_URL)('publishing a workbook version', () => {
       ).rejects.toThrow(/needs a label/);
     });
   });
+  /*
+   * The whole chain, once, for real: a genuine PDF through the genuine
+   * renderer into the genuine bucket and the genuine tables. Everything
+   * else in this file fakes the renderer to stay quick; this is the test
+   * that would notice if the pieces stopped fitting together.
+   */
+  it('publishes a PDF as pages a reader could turn', async () => {
+    const { PDFDocument, StandardFonts, rgb } = await import('@cantoo/pdf-lib');
+    const { buildPages } = await import('@/features/reader/pages.builder');
+    const { renderPages } = await import('@/features/reader/render');
+    const { createPagesRepository } = await import(
+      '@/features/reader/server/pages.repository'
+    );
+
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    for (const words of ['Chain of custody', 'Containment steps']) {
+      doc.addPage([595, 842]).drawText(words, {
+        x: 40,
+        y: 700,
+        size: 20,
+        font,
+        color: rgb(0, 0, 0),
+      });
+    }
+    const body = await doc.save();
+
+    const pageRows = createPagesRepository(db);
+
+    const withPages = createVersionsService({
+      repository: createVersionsRepository(db),
+      products: createProductsForVersions(db),
+      storage,
+      pages: {
+        build: (input) => buildPages({ storage, render: renderPages }, input),
+        save: async ({ versionId, pages }) => {
+          await pageRows.createAll(
+            pages.map((page) => ({ versionId, ...page })),
+          );
+        },
+      },
+    });
+
+    const published = await withPages.publish({
+      productSlug: SLUG,
+      versionLabel: 'pages-1.0',
+      body,
+      filename: 'pages.pdf',
+    });
+
+    /* The count comes from what was rendered, not from what was claimed. */
+    expect(published.pageCount).toBe(2);
+
+    const rows = await pageRows.listForVersion(published.id);
+    expect(rows.map((row) => row.pageNumber)).toEqual([1, 2]);
+    /* A4 in points, fractionally - which is why the column is `real`. */
+    expect(rows[0]?.widthPt).toBeCloseTo(595, 0);
+
+    /* And the pictures are actually in the bucket, at the keys the reader
+       will ask for. Four of them: two pages at two sizes. */
+    for (const pageNumber of [1, 2]) {
+      for (const size of ['reading', 'zoom']) {
+        const key =
+          `products/${published.productId}/versions/${published.id}` +
+          `/pages/${pageNumber}-${size}.webp`;
+        expect(await storage.exists(key)).toBe(true);
+      }
+    }
+  }, 120_000);
 });

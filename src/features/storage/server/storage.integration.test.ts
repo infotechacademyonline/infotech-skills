@@ -343,7 +343,18 @@ describe('the private bucket', () => {
 
     /* 403 on a real private bucket, 200 on LocalStack. Both are known. */
     expect([200, 403]).toContain(status);
-  });
+    /*
+     * An explicit timeout, because the default five seconds turned out to
+     * be a bet on how busy the machine is. This test does a bucket write
+     * and an unsigned fetch, and since 4.5b the suite also renders PDFs in
+     * parallel workers - seconds of CPU each. It started failing roughly
+     * one run in three, on timing alone, with nothing wrong.
+     *
+     * The thing being asserted is what the bucket ANSWERS, not how
+     * quickly. A timeout tight enough to depend on what else is running
+     * tests the laptop, not the code.
+     */
+  }, 30_000);
 });
 
 /**

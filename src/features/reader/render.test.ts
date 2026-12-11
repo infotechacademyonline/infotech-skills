@@ -46,10 +46,23 @@ async function aPdf(
   return doc.save();
 }
 
-async function allPages(source: Uint8Array): Promise<RenderedPage[]> {
+/**
+ * Tiny widths, because none of these tests are about resolution.
+ *
+ * They assert geometry, page numbering, encoding and text. Rendering at
+ * the real 1,200 and 2,400 pixels made this file ~25 seconds of CPU and
+ * occasionally stopped vitest from starting workers at all. The one test
+ * that cares about the real widths asks for them explicitly.
+ */
+const SMALL = { reading: 120, zoom: 240 };
+
+async function allPages(
+  source: Uint8Array,
+  widths: Record<string, number> = SMALL,
+): Promise<RenderedPage[]> {
   const pages: RenderedPage[] = [];
 
-  for await (const page of renderPages(source)) {
+  for await (const page of renderPages(source, { widths })) {
     pages.push(page);
   }
 
@@ -79,7 +92,10 @@ describe('turning a workbook into pictures', () => {
   }, 60_000);
 
   it('produces both sizes, and the zoom one is sharper', async () => {
-    const [page] = await allPages(await aPdf([{ text: 'Only' }]));
+    const [page] = await allPages(
+      await aPdf([{ text: 'Only' }]),
+      PAGE_IMAGE_WIDTHS,
+    );
 
     const reading = page?.images.find((i) => i.size === 'reading');
     const zoom = page?.images.find((i) => i.size === 'zoom');
@@ -124,7 +140,17 @@ describe('turning a workbook into pictures', () => {
      * the actual question.
      */
     expect(metadata.hasAlpha).toBe(false);
-    expect([data[0], data[1], data[2]]).toEqual([255, 255, 255]);
+
+    /*
+     * Near-white, not exactly white. WebP is lossy, so the corner pixel
+     * comes back as 254 at small sizes and 255 at large ones - the exact
+     * figure was never the property being tested, it just happened to
+     * hold while these tests rendered at 1,200 pixels. What matters is
+     * that the paper is opaque and light.
+     */
+    for (const channel of [data[0], data[1], data[2]]) {
+      expect(channel).toBeGreaterThanOrEqual(250);
+    }
   }, 60_000);
 
   it('actually draws the words, not just a blank sheet', async () => {

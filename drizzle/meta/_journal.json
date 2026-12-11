@@ -50,6 +50,13 @@
       "when": 1796949707963,
       "tag": "0006_product_download_limit",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796980106843,
+      "tag": "0007_version_pages",
+      "breakpoints": true
     }
   ]
 }

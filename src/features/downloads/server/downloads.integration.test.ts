@@ -143,6 +143,9 @@ describe.skipIf(!DATABASE_URL)('downloading a workbook', () => {
       repository: createVersionsRepository(db),
       products: createProductsForVersions(db),
       storage,
+      /* No page rendering: these tests are about downloads, and real
+         rendering is ~2.4s a page. 4.5's own tests cover that. */
+      pages: { build: async () => [], save: async () => undefined },
     }).publish({
       productSlug: SLUG,
       versionLabel: '1.0',
@@ -354,6 +357,9 @@ describe.skipIf(!DATABASE_URL)('downloading a workbook', () => {
         repository: createVersionsRepository(db),
         products: createProductsForVersions(db),
         storage,
+        /* No page rendering: these tests are about downloads, and real
+         rendering is ~2.4s a page. 4.5's own tests cover that. */
+        pages: { build: async () => [], save: async () => undefined },
       }).publish({
         productSlug: cappedSlug,
         versionLabel: '1.0',

@@ -10,6 +10,8 @@
 export {
   accountReference,
   isSafeStorageKey,
+  PAGES_PREFIX,
+  pageImageKey,
   STAMPED_PREFIX,
   safeDownloadFilename,
   stampedCopyKey,

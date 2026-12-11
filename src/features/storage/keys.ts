@@ -33,6 +33,16 @@ export const WORKBOOK_PREFIX = 'workbooks';
 export const STAMPED_PREFIX = 'stamped';
 
 /**
+ * Where page images live. The blueprint's own layout:
+ * `products/{productId}/versions/{versionId}/pages/`.
+ *
+ * A different prefix from `workbooks/` because these are a different kind
+ * of thing with a different lifetime: derived, re-creatable from the
+ * master, and safe to delete and rebuild. The master is not.
+ */
+export const PAGES_PREFIX = 'products';
+
+/**
  * Is this a key we are willing to hand to the bucket?
  *
  * Deliberately strict. A key we reject is an upload somebody has to rename;
@@ -147,6 +157,49 @@ export function workbookKey(input: {
  * their reference, so it is still correct; it simply does not record
  * which of the two purchases paid for it.
  */
+/**
+ * One rendered page, at one size.
+ *
+ * Keyed by VERSION, not by member, because every reader of a version sees
+ * the same picture - the per-member watermark is applied when the page is
+ * served, not when it is rendered. Keying these by member would multiply
+ * the rendering cost by the customer count, which is the whole thing this
+ * design avoids.
+ *
+ * The page number is not padded. Padding would make `page-002` sort before
+ * `page-010` in a bucket listing, which is nice for a human browsing S3 and
+ * irrelevant to every reader of these keys, all of which ask for one page
+ * by number. An unpadded number cannot be got wrong by disagreeing about
+ * the width.
+ */
+export function pageImageKey(input: {
+  productId: string;
+  versionId: string;
+  pageNumber: number;
+  size: string;
+}): string {
+  if (!Number.isInteger(input.pageNumber) || input.pageNumber < 1) {
+    throw new Error(
+      `Page ${String(input.pageNumber)} is not a page number. Pages are ` +
+        'counted from 1, as a reader counts them.',
+    );
+  }
+
+  if (!/^[a-z]{1,16}$/.test(input.size)) {
+    throw new Error(`"${input.size}" is not a page image size.`);
+  }
+
+  const key =
+    `${PAGES_PREFIX}/${input.productId}/versions/${input.versionId}` +
+    `/pages/${input.pageNumber}-${input.size}.webp`;
+
+  if (!isSafeStorageKey(key)) {
+    throw new Error('Built an unusable page image key.');
+  }
+
+  return key;
+}
+
 export function stampedCopyKey(input: {
   userId: string;
   versionId: string;
