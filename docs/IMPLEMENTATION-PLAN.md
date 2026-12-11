@@ -739,6 +739,11 @@ passed, zero fork timeouts. **Mutation-tested**: caller's page count trusted fai
 - Nothing verifies that a version's images are still in the bucket. The
   page rows say a page exists; only a request will find out otherwise,
   which is the same gap LocalStack already demonstrated for masters.
+- The storage reachability probe used a 3-second timeout and failed the
+  push: LocalStack was healthy and answering in 0.2s, but the suite was
+  cold-loading native modules across every worker. It now waits 15s and
+  retries once - and still reports a genuinely absent bucket in 4s,
+  because connection-refused does not wait for a timeout.
 - The suite is sensitive to being run IMMEDIATELY after `pnpm build` on
   this laptop. Two runs in that state failed with 5-second timeouts
   scattered across unrelated files and LocalStack briefly not answering;

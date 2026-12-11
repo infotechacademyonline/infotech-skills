@@ -63,17 +63,40 @@ const SECRET_KEY = fromEnv('S3_SECRET_ACCESS_KEY', 'test');
 
 let reachable = false;
 
+/**
+ * Patient on purpose, and tried twice.
+ *
+ * This asks "is anything listening", not "is it quick". A three-second
+ * probe answered that question wrongly on a busy laptop: LocalStack was
+ * healthy and replying in 0.2 s a moment later, but the whole suite was
+ * cold-loading native modules across every worker at once, and the probe
+ * timed out - failing this test and the one after it, for a reason that
+ * had nothing to do with storage.
+ *
+ * A timeout tight enough to depend on what else is running tests the
+ * machine. Fifteen seconds twice still says "nothing is there" quickly
+ * enough to be useful when the container really is down.
+ */
 beforeAll(async () => {
-  try {
-    const response = await fetch(`${ENDPOINT}/${BUCKET}`, {
-      signal: AbortSignal.timeout(3000),
-    });
-    /* Any answer at all means something is listening and the bucket exists. */
-    reachable = response.status < 500;
-  } catch {
-    reachable = false;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const response = await fetch(`${ENDPOINT}/${BUCKET}`, {
+        signal: AbortSignal.timeout(15_000),
+      });
+
+      /* Any answer at all means something is listening and the bucket
+         exists. */
+      if (response.status < 500) {
+        reachable = true;
+        return;
+      }
+    } catch {
+      /* Try once more before calling it absent. */
+    }
   }
-});
+
+  reachable = false;
+}, 40_000);
 
 const prefix = `zz-sto/${Date.now()}`;
 
