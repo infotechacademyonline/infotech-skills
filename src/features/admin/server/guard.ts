@@ -42,3 +42,17 @@ import { requireRole } from '@/features/auth/server/session';
 export async function requireStaff(): Promise<CurrentUser> {
   return requireRole(ADMIN_PANEL_MIN_ROLE);
 }
+
+/**
+ * The same, but for things that move money.
+ *
+ * `support` runs the panel because remediation is what support is for.
+ * Refunding is not remediation: it takes money out of the business, it
+ * cannot be undone from here, and it is the one action where a mistake
+ * costs real pounds rather than an apology. So it is `admin` and above,
+ * and the line is drawn here rather than argued about at each call
+ * site.
+ */
+export async function requireAdmin(): Promise<CurrentUser> {
+  return requireRole('admin');
+}

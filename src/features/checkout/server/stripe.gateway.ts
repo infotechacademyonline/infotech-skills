@@ -40,6 +40,8 @@ import type {
   CheckoutSession,
   CheckoutSessionRequest,
   PaymentGateway,
+  RefundRequest,
+  RefundResult,
 } from './payments.port';
 
 /**
@@ -53,6 +55,45 @@ import type {
  */
 export function createStripeGateway(getClient: () => Stripe): PaymentGateway {
   return {
+    /**
+     * Give the money back.
+     *
+     * No `reason` is sent. Stripe's three values - duplicate,
+     * fraudulent, requested_by_customer - rarely fit, and the real
+     * reason belongs in our audit log where it can be a sentence and is
+     * attached to the person who decided it.
+     *
+     * Nothing here touches the order or the customer's access. Stripe
+     * answers this call and then sends `charge.refunded`, which the
+     * webhook already handles: it moves the order to refunded and
+     * revokes the grants. Doing it twice, in two places, is how a refund
+     * taken in the Stripe dashboard starts behaving differently from one
+     * taken in our own panel.
+     */
+    async refund(request: RefundRequest): Promise<RefundResult> {
+      const stripe = getClient();
+
+      const refund = await stripe.refunds.create(
+        { payment_intent: request.paymentIntentId },
+        {
+          /*
+           * One refund per order, so the order id is the natural key.
+           * A double-clicked button, a retried Server Action or an
+           * impatient second click all reach Stripe as the same request,
+           * and Stripe replays the first answer rather than sending the
+           * money twice.
+           */
+          idempotencyKey: `refund:${request.orderId}`,
+        },
+      );
+
+      return {
+        id: refund.id,
+        amountCents: refund.amount,
+        status: refund.status ?? 'unknown',
+      };
+    },
+
     async createCheckoutSession(
       request: CheckoutSessionRequest,
     ): Promise<CheckoutSession> {

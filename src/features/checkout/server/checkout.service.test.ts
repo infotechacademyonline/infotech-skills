@@ -86,6 +86,15 @@ function fakeGateway(overrides: Partial<PaymentGateway> = {}) {
       seen.push(request);
       return { id: 'cs_test_123', url: 'https://pay.example.test/cs_test_123' };
     }),
+    /*
+     * Checkout never refunds, but the port it implements can. Throwing
+     * rather than returning a cheerful fake means that if this service
+     * ever grows a refund call by accident, a test says so loudly
+     * instead of quietly passing.
+     */
+    refund: vi.fn(async () => {
+      throw new Error('checkout does not refund');
+    }),
     ...overrides,
   };
   return { gateway, seen };

@@ -13,11 +13,19 @@
  */
 import { revalidatePath } from 'next/cache';
 import { getDb } from '@/db';
+import type { AuditEventRow } from '@/features/audit/server';
 import { audit } from '@/features/audit/server';
+import {
+  getStripe,
+  stripeIsConfigured,
+} from '@/features/checkout/server/stripe';
+import { createStripeGateway } from '@/features/checkout/server/stripe.gateway';
 import { createProductsForDownloads } from '@/features/downloads/server/products.lookup';
 import { createEntitlementsRepository } from '@/features/entitlements/server/entitlements.repository';
 import { createEntitlementsService } from '@/features/entitlements/server/entitlements.service';
-import { requireStaff } from './server/guard';
+import { createOrdersRepository } from '@/features/orders/server/orders.repository';
+import { format, money } from '@/lib/money';
+import { requireAdmin, requireStaff } from './server/guard';
 import { createMembersRepository } from './server/members';
 
 export interface AdminFormState {
@@ -33,6 +41,22 @@ function isAccess(value: unknown): value is Access {
     typeof value === 'string' &&
     (ACCESS_LEVELS as readonly string[]).includes(value)
   );
+}
+
+/**
+ * Money as a person reads it.
+ *
+ * The Money type only knows USD, which is true of the shop today. An
+ * order row can still carry another currency code, so rather than
+ * formatting it as dollars and being confidently wrong, anything else
+ * is printed plainly with its code attached.
+ */
+function formatMoney(cents: number, currency: string): string {
+  if (currency.toUpperCase() !== 'USD') {
+    return `${(cents / 100).toFixed(2)} ${currency.toUpperCase()}`;
+  }
+
+  return format(money(cents));
 }
 
 function text(value: FormDataEntryValue | null): string {
@@ -198,4 +222,148 @@ export async function revokeEntitlementAction(
   revalidatePath('/admin/members');
 
   return { done: `${access} access to ${product.title} revoked.` };
+}
+
+/**
+ * Give a customer their money back.
+ *
+ * This asks Stripe to reverse the payment and records that a person
+ * decided to. It deliberately does NOT move the order to `refunded` and
+ * does NOT revoke anything.
+ *
+ * That is the whole design. Stripe answers this call and then sends
+ * `charge.refunded`, which the webhook has handled since phase 3: it
+ * transitions the order and revokes the grants the payment bought. If
+ * this action did that work too, there would be two writers for one
+ * fact, and a refund issued from the Stripe dashboard - which only ever
+ * fires the webhook - would behave differently from one issued here.
+ * One of those paths would eventually drift, and the symptom would be a
+ * customer who was refunded and still has the workbook.
+ *
+ * The cost of that choice is honest and small: access disappears when
+ * the webhook lands, not the instant the button is clicked, so the
+ * message says so rather than claiming otherwise.
+ */
+export async function refundOrderAction(
+  _previous: AdminFormState,
+  formData: FormData,
+): Promise<AdminFormState> {
+  /* admin, not support: this takes money out of the business and
+     cannot be undone from in here. */
+  const staff = await requireAdmin();
+
+  const orderId = text(formData.get('orderId'));
+  const reason = text(formData.get('reason'));
+
+  if (orderId === '') {
+    return { error: 'No order was named.' };
+  }
+
+  /*
+   * A reason is required, and it is not bureaucracy. This is the one
+   * action in the panel that cannot be reversed, and "why" is the first
+   * question anybody asks about it afterwards - usually months later,
+   * usually of somebody who was not there.
+   */
+  if (reason.length < 4) {
+    return { error: 'Say why this is being refunded; it goes in the log.' };
+  }
+
+  const db = getDb();
+  const order = await createOrdersRepository(db).findById(orderId);
+
+  if (!order) {
+    return { error: 'No such order.' };
+  }
+
+  /*
+   * Only a paid order can be refunded, and the status is checked here
+   * rather than left to Stripe. Stripe would refuse a second full
+   * refund anyway, but it would refuse it as an exception from a
+   * payment provider rather than as a sentence somebody can act on.
+   */
+  if (order.status !== 'paid') {
+    return {
+      error: `That order is ${order.status}, so there is nothing to refund.`,
+    };
+  }
+
+  if (!order.stripePaymentIntentId) {
+    return {
+      error:
+        'That order has no Stripe payment on it, so there is nothing to ' +
+        'reverse. It may have been created by hand.',
+    };
+  }
+
+  if (!stripeIsConfigured()) {
+    return { error: 'Stripe is not configured on this deployment.' };
+  }
+
+  const refund = await createStripeGateway(getStripe).refund({
+    orderId: order.id,
+    paymentIntentId: order.stripePaymentIntentId,
+  });
+
+  /*
+   * Was this refund already recorded?
+   *
+   * Found by refunding the same order twice: Stripe's idempotency key
+   * correctly moved the money once, and we correctly wrote the entry
+   * TWICE - same refund id, two lines in a log that cannot be edited,
+   * and a reader who concludes twice the money left.
+   *
+   * Stripe is the source of truth for whether the money moved, and it
+   * says so by replaying the SAME refund id. So the id is the thing to
+   * check, after the call rather than before it: asking Stripe again is
+   * free and safe, writing history twice is neither.
+   *
+   * This is the same rule the revoke above already follows - nothing
+   * moved, so nothing is recorded. It was missing here only because the
+   * refund looks like it succeeded, and the second time it has.
+   */
+  const recent = await audit(db).list({
+    subject: { type: 'order', id: order.id },
+    limit: 50,
+  });
+
+  const alreadyRecorded = (recent.events as AuditEventRow[]).some(
+    (event) =>
+      event.action === 'order.refunded' &&
+      event.details?.stripeRefundId === refund.id,
+  );
+
+  if (alreadyRecorded) {
+    return {
+      error:
+        `That order was already refunded (${refund.id}). Stripe sent the ` +
+        `money back once; nothing further has happened.`,
+    };
+  }
+
+  await audit(db).record({
+    actor: { id: staff.id, email: staff.email, role: staff.role },
+    action: 'order.refunded',
+    subject: { type: 'order', id: order.id },
+    summary:
+      `Refunded ${formatMoney(refund.amountCents, order.currency)} to ` +
+      `${order.email}: ${reason}`,
+    details: {
+      reason,
+      orderEmail: order.email,
+      amountCents: refund.amountCents,
+      currency: order.currency,
+      stripeRefundId: refund.id,
+      stripeRefundStatus: refund.status,
+    },
+  });
+
+  revalidatePath('/admin/orders');
+
+  return {
+    done:
+      `Refund of ${formatMoney(refund.amountCents, order.currency)} sent to ` +
+      `Stripe (${refund.status}). The order and their access update when ` +
+      `Stripe confirms it, usually within seconds.`,
+  };
 }

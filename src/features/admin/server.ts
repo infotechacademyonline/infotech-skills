@@ -17,8 +17,13 @@ import {
   createMembersRepository,
   createMembersService,
 } from './server/members';
+import {
+  createAdminOrdersRepository,
+  createAdminOrdersService,
+} from './server/orders';
 
 export type { MemberSummary } from './server/members';
+export type { OrderListRow } from './server/orders';
 
 /**
  * Member lookup, wired to the shared pool.
@@ -31,4 +36,11 @@ export function members(db: Db = getDb()) {
     members: createMembersRepository(db),
     entitlements: createEntitlementsService(createEntitlementsRepository(db)),
   });
+}
+
+/**
+ * Orders, as staff list them.
+ */
+export function adminOrders(db: Db = getDb()) {
+  return createAdminOrdersService(createAdminOrdersRepository(db));
 }

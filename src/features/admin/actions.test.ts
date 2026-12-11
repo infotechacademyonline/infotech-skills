@@ -10,18 +10,36 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const requireStaff = vi.fn();
+const requireAdmin = vi.fn();
+const findOrder = vi.fn();
+const stripeRefund = vi.fn();
+const stripeConfigured = vi.fn();
 const findByEmail = vi.fn();
 const findBySlug = vi.fn();
 const grant = vi.fn();
 const revoke = vi.fn();
 const record = vi.fn();
+const auditList = vi.fn();
 const revalidatePath = vi.fn();
 
 vi.mock('next/cache', () => ({
   revalidatePath: (p: string) => revalidatePath(p),
 }));
 vi.mock('@/db', () => ({ getDb: () => ({}) }));
-vi.mock('./server/guard', () => ({ requireStaff: () => requireStaff() }));
+vi.mock('./server/guard', () => ({
+  requireStaff: () => requireStaff(),
+  requireAdmin: () => requireAdmin(),
+}));
+vi.mock('@/features/orders/server/orders.repository', () => ({
+  createOrdersRepository: () => ({ findById: (id: string) => findOrder(id) }),
+}));
+vi.mock('@/features/checkout/server/stripe.gateway', () => ({
+  createStripeGateway: () => ({ refund: (r: unknown) => stripeRefund(r) }),
+}));
+vi.mock('@/features/checkout/server/stripe', () => ({
+  getStripe: () => ({}),
+  stripeIsConfigured: () => stripeConfigured(),
+}));
 vi.mock('./server/members', () => ({
   createMembersRepository: () => ({
     findByEmail: (e: string) => findByEmail(e),
@@ -42,10 +60,17 @@ vi.mock('@/features/entitlements/server/entitlements.service', () => ({
   }),
 }));
 vi.mock('@/features/audit/server', () => ({
-  audit: () => ({ record: (e: unknown) => record(e) }),
+  audit: () => ({
+    record: (e: unknown) => record(e),
+    list: (i: unknown) => auditList(i),
+  }),
 }));
 
-import { grantEntitlementAction, revokeEntitlementAction } from './actions';
+import {
+  grantEntitlementAction,
+  refundOrderAction,
+  revokeEntitlementAction,
+} from './actions';
 
 const STAFF = {
   id: 'staff-1',
@@ -61,6 +86,17 @@ function form(fields: Record<string, string>): FormData {
   return data;
 }
 
+const PAID_ORDER = {
+  id: 'order-1',
+  email: 'buyer@example.test',
+  status: 'paid',
+  totalCents: 4900,
+  currency: 'USD',
+  stripePaymentIntentId: 'pi_1',
+};
+
+const REFUND = { orderId: 'order-1', reason: 'Duplicate purchase' };
+
 const GOOD = {
   email: 'buyer@example.test',
   slug: 'trace-incident-investigation',
@@ -75,6 +111,15 @@ beforeEach(() => {
   grant.mockResolvedValue({ id: 'ent-1' });
   revoke.mockResolvedValue(1);
   record.mockResolvedValue({ id: 'audit-1' });
+  auditList.mockResolvedValue({ events: [], more: false });
+  requireAdmin.mockResolvedValue({ ...STAFF, role: 'admin' });
+  stripeConfigured.mockReturnValue(true);
+  findOrder.mockResolvedValue(PAID_ORDER);
+  stripeRefund.mockResolvedValue({
+    id: 're_1',
+    amountCents: 4900,
+    status: 'succeeded',
+  });
 });
 
 describe('granting access by hand', () => {
@@ -204,5 +249,150 @@ describe('revoking access', () => {
     await revokeEntitlementAction({}, form(GOOD));
 
     expect(revalidatePath).toHaveBeenCalledWith('/admin/members');
+  });
+});
+
+describe('refunding an order', () => {
+  it('needs admin, not merely staff', async () => {
+    await refundOrderAction({}, form(REFUND));
+
+    /* Support runs the panel because remediation is what support is
+       for. This takes money out of the business. */
+    expect(requireAdmin).toHaveBeenCalledTimes(1);
+    expect(requireStaff).not.toHaveBeenCalled();
+  });
+
+  it('asks Stripe for nothing when the guard refuses', async () => {
+    requireAdmin.mockRejectedValue(new Error('NEXT_NOT_FOUND'));
+
+    await expect(refundOrderAction({}, form(REFUND))).rejects.toThrow();
+    expect(stripeRefund).not.toHaveBeenCalled();
+    expect(findOrder).not.toHaveBeenCalled();
+  });
+
+  it('insists on a reason', async () => {
+    const result = await refundOrderAction({}, form({ orderId: 'order-1' }));
+
+    /* The first question anybody asks months later, usually of
+       somebody who was not there. */
+    expect(result.error).toMatch(/say why/i);
+    expect(stripeRefund).not.toHaveBeenCalled();
+  });
+
+  it('will not refund an order that is not paid', async () => {
+    findOrder.mockResolvedValue({ ...PAID_ORDER, status: 'refunded' });
+
+    const result = await refundOrderAction({}, form(REFUND));
+
+    expect(result.error).toMatch(/refunded/i);
+    expect(stripeRefund).not.toHaveBeenCalled();
+  });
+
+  it('will not refund an order with no Stripe payment on it', async () => {
+    findOrder.mockResolvedValue({ ...PAID_ORDER, stripePaymentIntentId: null });
+
+    const result = await refundOrderAction({}, form(REFUND));
+
+    expect(result.error).toMatch(/no Stripe payment/i);
+    expect(stripeRefund).not.toHaveBeenCalled();
+  });
+
+  it('passes the order id so Stripe can refuse a second attempt', async () => {
+    await refundOrderAction({}, form(REFUND));
+
+    /* The gateway turns this into an idempotency key. Without it a
+       double-clicked button sends the money twice. */
+    expect(stripeRefund).toHaveBeenCalledWith({
+      orderId: 'order-1',
+      paymentIntentId: 'pi_1',
+    });
+  });
+
+  it('leaves the order status and the access alone', async () => {
+    const result = await refundOrderAction({}, form(REFUND));
+
+    /*
+     * The charge.refunded webhook owns both, and has since phase 3.
+     * Doing it here as well gives one fact two writers, and a refund
+     * taken in the Stripe dashboard would then behave differently from
+     * one taken here.
+     */
+    expect(result.done).toMatch(/when Stripe confirms/i);
+    expect(revoke).not.toHaveBeenCalled();
+  });
+
+  it('records who, how much, and why', async () => {
+    await refundOrderAction({}, form(REFUND));
+
+    expect(record.mock.calls[0]?.[0]).toMatchObject({
+      action: 'order.refunded',
+      actor: { role: 'admin' },
+      subject: { type: 'order', id: 'order-1' },
+      details: {
+        reason: 'Duplicate purchase',
+        amountCents: 4900,
+        stripeRefundId: 're_1',
+      },
+    });
+  });
+
+  it('records the amount Stripe actually reversed, not the order total', async () => {
+    stripeRefund.mockResolvedValue({
+      id: 're_2',
+      amountCents: 1000,
+      status: 'succeeded',
+    });
+
+    await refundOrderAction({}, form(REFUND));
+
+    /* If the two ever disagree, the log should say what happened to
+       the money rather than what we meant to happen. */
+    expect(record.mock.calls[0]?.[0]?.details?.amountCents).toBe(1000);
+  });
+
+  it('says so when Stripe is not configured, rather than throwing', async () => {
+    stripeConfigured.mockReturnValue(false);
+
+    const result = await refundOrderAction({}, form(REFUND));
+
+    expect(result.error).toMatch(/not configured/i);
+    expect(stripeRefund).not.toHaveBeenCalled();
+  });
+
+  it('does not record the same refund twice when Stripe replays it', async () => {
+    auditList.mockResolvedValue({
+      events: [
+        {
+          action: 'order.refunded',
+          details: { stripeRefundId: 're_1' },
+        },
+      ],
+      more: false,
+    });
+
+    const result = await refundOrderAction({}, form(REFUND));
+
+    /*
+     * Found by doing it for real: the idempotency key moved the money
+     * once and we wrote the entry twice, in a log nobody can edit.
+     * Whoever read it later would see two refunds.
+     */
+    expect(result.error).toMatch(/already refunded/i);
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it('still records a genuinely different refund on the same order', async () => {
+    auditList.mockResolvedValue({
+      events: [
+        { action: 'order.refunded', details: { stripeRefundId: 're_OLD' } },
+      ],
+      more: false,
+    });
+
+    await refundOrderAction({}, form(REFUND));
+
+    /* Matching on the order alone would make a second, legitimate
+       refund invisible. It is the refund id that identifies a replay. */
+    expect(record).toHaveBeenCalledTimes(1);
   });
 });

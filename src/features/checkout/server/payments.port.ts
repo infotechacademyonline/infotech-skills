@@ -77,8 +77,36 @@ export interface CheckoutSession {
  * fake gains a second - which is a fair price, and a good prompt to ask
  * whether a subscription really is the same kind of thing as a sale.
  */
+/**
+ * Asking for money back.
+ *
+ * There is no amount here, because this refunds the whole payment and
+ * nothing less. A partial refund needs an answer to a question this
+ * design cannot give: what the idempotency key should be. `refund:order`
+ * is exactly right for one full refund and exactly wrong for two partial
+ * ones - Stripe would replay the first and report success while moving
+ * no money the second time. Partial refunds can be added when somebody
+ * needs them, with a key of their own; guessing now is how you quietly
+ * refund the wrong amount.
+ */
+export interface RefundRequest {
+  /** Ours, used as the idempotency key. */
+  orderId: string;
+  /** Stripe's id for the payment being reversed. */
+  paymentIntentId: string;
+}
+
+export interface RefundResult {
+  id: string;
+  amountCents: number;
+  /** Stripe's own word: succeeded, pending, failed, canceled. */
+  status: string;
+}
+
 export interface PaymentGateway {
   createCheckoutSession(
     request: CheckoutSessionRequest,
   ): Promise<CheckoutSession>;
+
+  refund(request: RefundRequest): Promise<RefundResult>;
 }

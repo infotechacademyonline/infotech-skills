@@ -271,10 +271,24 @@ describe('the private bucket', () => {
     const key = `${prefix}/expiring.txt`;
     await storage.put({ key, body: 'secret', contentType: 'text/plain' });
 
-    const url = await storage.signedDownloadUrl({ key, expiresInSeconds: 1 });
+    /*
+     * Two URLs, because one cannot prove both halves without a race.
+     *
+     * This test used to sign a single URL for one second and assert it
+     * fetched 200 before expiry. Under the full suite - fifty workers
+     * on one laptop - that second is sometimes gone before the fetch
+     * leaves, and the test fails claiming expiry is broken when the
+     * machine was simply busy. It failed exactly that way today.
+     *
+     * So: a comfortable URL proves a signature is accepted, and a
+     * one-second URL proves expiry is enforced. The remaining timing
+     * dependence only ever errs toward MORE expired, which is the
+     * direction the assertion wants.
+     */
+    const live = await storage.signedDownloadUrl({ key, expiresInSeconds: 60 });
+    expect((await fetch(live)).status).toBe(200);
 
-    /* Works now... */
-    expect((await fetch(url)).status).toBe(200);
+    const url = await storage.signedDownloadUrl({ key, expiresInSeconds: 1 });
 
     await new Promise((resolve) => setTimeout(resolve, 2200));
 
