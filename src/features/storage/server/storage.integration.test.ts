@@ -187,6 +187,32 @@ describe('the private bucket', () => {
     });
   });
 
+  it('reads an object back byte for byte', async () => {
+    const storage = storageFor();
+    const key = `${prefix}/readable.bin`;
+
+    /* Bytes that are not text, because a workbook is not text: a
+       round-trip through a string encoding would quietly corrupt a PDF
+       and every assertion about its content would still pass. */
+    const body = new Uint8Array([
+      0x25, 0x50, 0x44, 0x46, 0x00, 0xff, 0x80, 0x0a,
+    ]);
+
+    await storage.put({ key, body, contentType: 'application/pdf' });
+
+    expect(Buffer.from(await storage.get(key)).equals(Buffer.from(body))).toBe(
+      true,
+    );
+  });
+
+  it('refuses to read an object that is not there, as a missing one', async () => {
+    const storage = storageFor();
+
+    await expect(
+      storage.get(`${prefix}/never-written.pdf`),
+    ).rejects.toMatchObject({ code: 'ISK-STO-404' });
+  });
+
   it('mints a URL that downloads the object', async () => {
     const storage = storageFor();
     const key = `${prefix}/downloadable.txt`;

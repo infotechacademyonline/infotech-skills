@@ -18,17 +18,20 @@
  */
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
+import { PDFDocument } from '@cantoo/pdf-lib';
 import { eq, inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDbClient, type Db } from '@/db/client';
 import { downloadEvents, products, users } from '@/db/schema';
 import { createEntitlementsRepository } from '@/features/entitlements/server/entitlements.repository';
 import { createEntitlementsService } from '@/features/entitlements/server/entitlements.service';
+import { stampPdf } from '@/features/stamping/stamp';
 import { createS3Storage } from '@/features/storage/server/s3.adapter';
 import type { StoragePort } from '@/features/storage/server/storage.port';
 import { createProductsForVersions } from '@/features/versions/server/products.lookup';
 import { createVersionsRepository } from '@/features/versions/server/versions.repository';
 import { createVersionsService } from '@/features/versions/server/versions.service';
+import { drawnTextCount } from '../../../../tests/support/pdf-text';
 import { createDownloadsRepository } from './downloads.repository';
 import { createDownloadsService } from './downloads.service';
 import { createProductsForDownloads } from './products.lookup';
@@ -52,6 +55,19 @@ let storage: StoragePort;
 let service: ReturnType<typeof createDownloadsService>;
 let entitlements: ReturnType<typeof createEntitlementsService>;
 let events: ReturnType<typeof createDownloadsRepository>;
+
+/** The signed-in person, as `requestFor` wants them. */
+/** Two pages, so "a footer on every page" means something. */
+async function aRealPdf(): Promise<Uint8Array> {
+  const pdf = await PDFDocument.create();
+  pdf.addPage([595, 842]);
+  pdf.addPage([842, 595]);
+  return pdf.save();
+}
+
+function downloader() {
+  return { id: userId, name: 'ZZ Downloads', email: EMAIL };
+}
 let userId: string;
 let productId: string;
 let publishedChecksum: string | null;
@@ -77,6 +93,9 @@ describe.skipIf(!DATABASE_URL)('downloading a workbook', () => {
       versions: createVersionsRepository(db),
       entitlements,
       storage,
+      /* The real stamper, not a fake. The point of this file is that the
+         bytes a customer receives are the bytes we think they are. */
+      stamping: { stamp: stampPdf },
       events,
     });
 
@@ -119,7 +138,14 @@ describe.skipIf(!DATABASE_URL)('downloading a workbook', () => {
     }).publish({
       productSlug: SLUG,
       versionLabel: '1.0',
-      body: new TextEncoder().encode('%PDF-1.4\n% zz downloads\n%%EOF\n'),
+      /*
+       * A REAL two-page PDF, not the `%PDF-1.4\n%%EOF` stub this fixture
+       * used until 4.3. The stub passed the magic-number check and could
+       * be stored and redirected to, so nothing caught it - until
+       * stamping had to parse the thing, and pdf-lib threw. A fixture
+       * that cannot survive what production does to it is not a fixture.
+       */
+      body: await aRealPdf(),
       filename: 'workbook.pdf',
       makeCurrent: true,
     });
@@ -142,7 +168,7 @@ describe.skipIf(!DATABASE_URL)('downloading a workbook', () => {
      * workbook, with nothing changing except the entitlement. That is the
      * only way to show the entitlement is what decided it.
      */
-    const before = await service.requestFor({ slug: SLUG, userId });
+    const before = await service.requestFor({ slug: SLUG, user: downloader() });
 
     expect(before).toEqual({ status: 'denied', reason: 'not-entitled' });
 
@@ -153,7 +179,7 @@ describe.skipIf(!DATABASE_URL)('downloading a workbook', () => {
       source: 'manual',
     });
 
-    const after = await service.requestFor({ slug: SLUG, userId });
+    const after = await service.requestFor({ slug: SLUG, user: downloader() });
 
     expect(after.status).toBe('ready');
 
@@ -163,9 +189,22 @@ describe.skipIf(!DATABASE_URL)('downloading a workbook', () => {
     const bytes = new Uint8Array(await response.arrayBuffer());
 
     expect(response.status).toBe(200);
-    expect(createHash('sha256').update(bytes).digest('hex')).toBe(
+
+    /*
+     * NOT the published checksum, and that is the whole of 4.3. Until
+     * stamping, this assertion read `toBe(publishedChecksum)` - the
+     * customer received the master unchanged. They must now receive a
+     * copy made for them.
+     */
+    expect(createHash('sha256').update(bytes).digest('hex')).not.toBe(
       publishedChecksum,
     );
+
+    /* Their name, on both pages, in the file that actually arrived. */
+    expect(drawnTextCount(bytes, 'Licensed to ZZ Downloads')).toBe(2);
+
+    /* And the link was to the stamped object, never to the master. */
+    expect(after.url).toContain('/stamped/');
   }, 30_000);
 
   it('counts what it served, with the version', async () => {
@@ -189,6 +228,34 @@ describe.skipIf(!DATABASE_URL)('downloading a workbook', () => {
     );
   }, 20_000);
 
+  /*
+   * After the counting test, deliberately. These tests share one
+   * database and run in order, so a test that downloads twice changes
+   * what a test that counts downloads sees - which is exactly how this
+   * one failed when it was written above instead of below.
+   */
+  it('does not stamp a second time for the same person and version', async () => {
+    const first = await service.requestFor({ slug: SLUG, user: downloader() });
+    const second = await service.requestFor({ slug: SLUG, user: downloader() });
+
+    expect(first.status).toBe('ready');
+    expect(second.status).toBe('ready');
+
+    if (first.status !== 'ready' || second.status !== 'ready') return;
+
+    const a = new Uint8Array(await (await fetch(first.url)).arrayBuffer());
+    const b = new Uint8Array(await (await fetch(second.url)).arrayBuffer());
+
+    /*
+     * Identical bytes. Re-stamping would also produce identical bytes -
+     * `stampPdf` is deterministic - so this cannot prove the copy was
+     * reused. What it does prove is the property a customer notices: the
+     * file they get is the same one every time, so a checksum they took
+     * yesterday still matches today.
+     */
+    expect(Buffer.from(a).equals(Buffer.from(b))).toBe(true);
+  }, 30_000);
+
   it('takes the file away when the entitlement is revoked', async () => {
     /*
      * What a refund now means. 3.4 revokes an entitlement; this is the
@@ -198,7 +265,9 @@ describe.skipIf(!DATABASE_URL)('downloading a workbook', () => {
 
     expect(revoked).toBeGreaterThan(0);
 
-    expect(await service.requestFor({ slug: SLUG, userId })).toEqual({
+    expect(
+      await service.requestFor({ slug: SLUG, user: downloader() }),
+    ).toEqual({
       status: 'denied',
       reason: 'not-entitled',
     });
@@ -218,7 +287,9 @@ describe.skipIf(!DATABASE_URL)('downloading a workbook', () => {
       source: 'membership',
     });
 
-    expect(await service.requestFor({ slug: SLUG, userId })).toEqual({
+    expect(
+      await service.requestFor({ slug: SLUG, user: downloader() }),
+    ).toEqual({
       status: 'denied',
       reason: 'not-entitled',
     });
@@ -226,12 +297,12 @@ describe.skipIf(!DATABASE_URL)('downloading a workbook', () => {
 
   it('refuses a slug that does not exist', async () => {
     expect(
-      await service.requestFor({ slug: 'zz-dl-nobody', userId }),
+      await service.requestFor({ slug: 'zz-dl-nobody', user: downloader() }),
     ).toMatchObject({ status: 'denied' });
   });
 
   it('refuses a visitor who is not signed in', async () => {
-    expect(await service.requestFor({ slug: SLUG, userId: null })).toEqual({
+    expect(await service.requestFor({ slug: SLUG, user: null })).toEqual({
       status: 'unauthenticated',
     });
   });

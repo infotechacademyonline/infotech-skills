@@ -29,6 +29,9 @@ const MAX_KEY_BYTES = 1024;
 /** The prefix every private workbook file lives under. */
 export const WORKBOOK_PREFIX = 'workbooks';
 
+/** Where per-buyer stamped copies live. Never the master. */
+export const STAMPED_PREFIX = 'stamped';
+
 /**
  * Is this a key we are willing to hand to the bucket?
  *
@@ -130,6 +133,61 @@ export function workbookKey(input: {
  * Everything outside a small allowed set becomes a hyphen. The result is
  * sometimes uglier than the title and is always a filename.
  */
+/**
+ * Where one person's stamped copy of one version lives.
+ *
+ * Keyed by USER, not by order item as the blueprint sketches, and the
+ * reason is that not every entitlement has an order: a manual grant from
+ * support has none, and a membership never will. The account is the one
+ * thing every downloader has, and the account is also what the stamp
+ * identifies - so this keys the file by the same thing the file names.
+ *
+ * The consequence worth knowing: somebody who buys, refunds and buys
+ * again reuses their earlier stamped copy. It carries their name and
+ * their reference, so it is still correct; it simply does not record
+ * which of the two purchases paid for it.
+ */
+export function stampedCopyKey(input: {
+  userId: string;
+  versionId: string;
+  extension: string;
+}): string {
+  const extension = input.extension.replace(/^\.+/, '').toLowerCase();
+
+  if (!/^[a-z0-9]{1,8}$/.test(extension)) {
+    throw new Error(
+      `"${input.extension}" is not an extension this store stores.`,
+    );
+  }
+
+  const key = `${STAMPED_PREFIX}/${input.userId}/${input.versionId}.${extension}`;
+
+  if (!isSafeStorageKey(key)) {
+    throw new Error('A stamped-copy key built from these ids is not safe.');
+  }
+
+  return key;
+}
+
+/**
+ * A short, quotable reference for one account: "ISK-4F2A9C01".
+ *
+ * Derived from the account id rather than counted, because a counted
+ * reference tells every customer roughly how many sales we have made -
+ * order 10,482 is a number a competitor can read off a PDF footer. This
+ * leaks nothing and is stable for the life of the account, which is what
+ * support needs when somebody quotes it down the phone.
+ */
+export function accountReference(userId: string): string {
+  const hex = userId.replace(/[^0-9a-f]/gi, '').toUpperCase();
+
+  if (hex.length < 8) {
+    throw new Error('An account reference needs at least 8 hex digits of id.');
+  }
+
+  return `ISK-${hex.slice(-8)}`;
+}
+
 export function safeDownloadFilename(name: string, extension: string): string {
   const base = name
     .normalize('NFKD')

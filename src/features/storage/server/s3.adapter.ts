@@ -159,6 +159,45 @@ export function createS3Storage(config: S3AdapterConfig): StoragePort {
       );
     },
 
+    async get(key: string): Promise<Uint8Array> {
+      try {
+        const answer = await client.send(
+          new GetObjectCommand({ Bucket: config.bucket, Key: checked(key) }),
+        );
+
+        if (!answer.Body) {
+          throw new StorageError(
+            'ISK-STO-502',
+            `The bucket returned no body for ${key}.`,
+          );
+        }
+
+        /*
+         * `transformToByteArray` rather than reading the stream by hand:
+         * the SDK offers the same method whichever runtime it finds
+         * itself in, so this does not have to know.
+         */
+        return await answer.Body.transformToByteArray();
+      } catch (error) {
+        if (error instanceof StorageError) throw error;
+
+        const status = (error as { $metadata?: { httpStatusCode?: number } })
+          .$metadata?.httpStatusCode;
+
+        /*
+         * The same distinction `exists` draws below, for the same reason:
+         * a missing object is a content problem and a 403 is an outage.
+         * Both are errors here - unlike `exists` there is no sensible
+         * value to return - but the codes differ so the logs can tell
+         * them apart.
+         */
+        throw new StorageError(
+          status === 404 ? 'ISK-STO-404' : 'ISK-STO-502',
+          `The object ${key} could not be read (status ${String(status)}).`,
+        );
+      }
+    },
+
     async exists(key: string): Promise<boolean> {
       try {
         await client.send(

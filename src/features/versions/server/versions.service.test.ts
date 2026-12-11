@@ -23,6 +23,7 @@ function fakeStorage(overrides: Partial<StoragePort> = {}): StoragePort {
   return {
     put: vi.fn(async () => undefined),
     exists: vi.fn(async () => true),
+    get: vi.fn(async () => PDF),
     signedDownloadUrl: vi.fn(async () => 'https://example.test/signed'),
     ...overrides,
   };

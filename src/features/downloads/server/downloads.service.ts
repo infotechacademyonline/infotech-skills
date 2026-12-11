@@ -30,7 +30,12 @@ import 'server-only';
  * that case is a support ticket we should hear about before they write it.
  */
 import type { EntitlementAccess } from '@/features/entitlements';
-import { safeDownloadFilename } from '@/features/storage';
+import type { StampDetails } from '@/features/stamping/stamp';
+import {
+  accountReference,
+  safeDownloadFilename,
+  stampedCopyKey,
+} from '@/features/storage';
 /*
  * From the PORT, not from '@/features/storage/server'.
  *
@@ -63,6 +68,13 @@ export interface VersionForDownload {
   versionLabel: string;
 }
 
+/** Who is downloading, as the stamp needs them. */
+export interface DownloaderForDownload {
+  id: string;
+  name: string;
+  email: string;
+}
+
 export interface DownloadDeps {
   products: {
     findBySlug(slug: string): Promise<ProductForDownload | null>;
@@ -78,6 +90,11 @@ export interface DownloadDeps {
     ): Promise<boolean>;
   };
   storage: StoragePort;
+  stamping: {
+    stamp(source: Uint8Array, details: StampDetails): Promise<Uint8Array>;
+  };
+  /* Injected so a test can fix the date the stamp carries. */
+  now?: () => Date;
   events: {
     record(input: {
       userId: string;
@@ -88,7 +105,69 @@ export interface DownloadDeps {
 }
 
 export function createDownloadsService(deps: DownloadDeps) {
-  const { products, versions, entitlements, storage, events } = deps;
+  const { products, versions, entitlements, storage, stamping, events } = deps;
+  const now = deps.now ?? (() => new Date());
+
+  /**
+   * The key to hand the customer, stamping it first if need be.
+   *
+   * Three properties worth naming, because each was a choice:
+   *
+   * It is still a REDIRECT. Stamping could have meant streaming the file
+   * through the application on every download; instead the stamped copy
+   * is written to the bucket once and every download after that is the
+   * same cheap 302 as before. The first download pays for the stamping,
+   * and only the first.
+   *
+   * The race is harmless, which is why `stampPdf` was made
+   * deterministic. Two simultaneous first downloads both see no copy,
+   * both stamp, and both write - and because the same bytes and the same
+   * details produce the same file, the loser of that race overwrites the
+   * winner with an identical object. No lock needed for a write that
+   * cannot disagree with itself.
+   *
+   * A non-PDF is served unstamped. An epub is publishable today and
+   * pdf-lib cannot touch it, and refusing a download that works now
+   * would be a worse answer than a weaker one. It is a real gap, and it
+   * is recorded as one.
+   */
+  async function deliverableKey(
+    user: DownloaderForDownload,
+    version: VersionForDownload,
+  ): Promise<string> {
+    const extension = version.storageKey.split('.').pop() ?? '';
+
+    if (extension.toLowerCase() !== 'pdf') {
+      return version.storageKey;
+    }
+
+    const key = stampedCopyKey({
+      userId: user.id,
+      versionId: version.id,
+      extension,
+    });
+
+    if (await storage.exists(key)) {
+      return key;
+    }
+
+    const master = await storage.get(version.storageKey);
+
+    const stamped = await stamping.stamp(master, {
+      licensedTo: user.name,
+      email: user.email,
+      reference: accountReference(user.id),
+      issuedAt: now(),
+    });
+
+    await storage.put({
+      key,
+      body: stamped,
+      contentType: 'application/pdf',
+    });
+
+    return key;
+  }
 
   return {
     /**
@@ -101,11 +180,13 @@ export function createDownloadsService(deps: DownloadDeps) {
      */
     async requestFor(input: {
       slug: string;
-      userId: string | null;
+      user: DownloaderForDownload | null;
     }): Promise<DownloadDecision> {
-      if (!input.userId) {
+      if (!input.user) {
         return { status: 'unauthenticated' };
       }
+
+      const user = input.user;
 
       const product = await products.findBySlug(input.slug);
 
@@ -120,7 +201,7 @@ export function createDownloadsService(deps: DownloadDeps) {
        * is the entire point of there being two levels.
        */
       const allowed = await entitlements.hasAccess(
-        input.userId,
+        user.id,
         product.id,
         'download',
       );
@@ -150,8 +231,17 @@ export function createDownloadsService(deps: DownloadDeps) {
        * regretted writes to support, while a limit that quietly does not
        * apply is discovered by nobody.
        */
+      /*
+       * Stamped BEFORE the download is recorded, which is before the URL
+       * is signed. The order is the same promise 4.2 made: nothing is
+       * counted that did not happen, and no capability is handed out
+       * that was not counted. A stamping failure means no event and no
+       * link, which is the honest outcome.
+       */
+      const key = await deliverableKey(user, version);
+
       await events.record({
-        userId: input.userId,
+        userId: user.id,
         productId: product.id,
         versionId: version.id,
       });
@@ -166,7 +256,7 @@ export function createDownloadsService(deps: DownloadDeps) {
       );
 
       const url = await storage.signedDownloadUrl({
-        key: version.storageKey,
+        key,
         expiresInSeconds: SIGNED_URL_DEFAULT_SECONDS,
         filename,
       });

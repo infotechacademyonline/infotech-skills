@@ -7,6 +7,7 @@ import 'server-only';
  */
 import { getDb } from '@/db';
 import { entitlements } from '@/features/entitlements/server';
+import { stampPdf } from '@/features/stamping/stamp';
 import { storage, storageIsConfigured } from '@/features/storage/server';
 import { versionsRepository } from '@/features/versions/server';
 import { createDownloadsRepository } from './server/downloads.repository';
@@ -35,6 +36,7 @@ export function downloads() {
     versions: versionsRepository(db),
     entitlements: entitlements(),
     storage: storage(),
+    stamping: { stamp: stampPdf },
     events: createDownloadsRepository(db),
   });
 }

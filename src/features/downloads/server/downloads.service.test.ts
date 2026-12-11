@@ -21,11 +21,32 @@ const VERSION = {
   versionLabel: '1.0',
 };
 
+/*
+ * A real uuid, not 'user-1'. The account reference is derived from the
+ * id's hex digits, so a made-up id is not merely unrealistic here - it
+ * cannot produce a reference at all, which is how the first run of these
+ * tests failed.
+ */
+const USER_ID = '01a26245-eece-753a-8aff-c35cab16c7e3';
+const USER_REFERENCE = 'ISK-AB16C7E3';
+const STAMPED_KEY = `stamped/${USER_ID}/ver-1.pdf`;
+
+const USER = {
+  id: USER_ID,
+  name: 'Jane Doe',
+  email: 'jane@example.test',
+};
+
+const MASTER = new TextEncoder().encode('%PDF-1.7 master');
+const STAMPED = new TextEncoder().encode('%PDF-1.7 stamped');
+const ISSUED_AT = new Date('2026-11-26T12:00:00Z');
+
 function deps(overrides: {
   product?: typeof PRODUCT | null;
   version?: typeof VERSION | null;
   allowed?: boolean;
   recordFails?: boolean;
+  alreadyStamped?: boolean;
 }) {
   const record = vi.fn(async () => {
     if (overrides.recordFails) {
@@ -37,15 +58,26 @@ function deps(overrides: {
     async () => 'https://bucket.test/signed?X-Amz-Expires=300',
   );
 
+  const exists = vi.fn(async () => overrides.alreadyStamped ?? false);
+  const get = vi.fn(async () => MASTER);
+  const put = vi.fn(async () => undefined);
+
   const storage = {
     signedDownloadUrl,
-    put: vi.fn(),
-    exists: vi.fn(),
+    put,
+    exists,
+    get,
   } as unknown as StoragePort;
+
+  const stamp = vi.fn(async () => STAMPED);
 
   return {
     record,
     signedDownloadUrl,
+    exists,
+    get,
+    put,
+    stamp,
     service: createDownloadsService({
       products: {
         findBySlug: vi.fn(async () =>
@@ -61,6 +93,8 @@ function deps(overrides: {
         hasAccess: vi.fn(async () => overrides.allowed ?? true),
       },
       storage,
+      stamping: { stamp },
+      now: () => ISSUED_AT,
       events: { record },
     }),
   };
@@ -72,7 +106,7 @@ describe('who gets a file', () => {
 
     const decision = await service.requestFor({
       slug: 'trace',
-      userId: 'user-1',
+      user: USER,
     });
 
     expect(decision).toMatchObject({
@@ -90,10 +124,14 @@ describe('who gets a file', () => {
       filename: 'TRACE Cybersecurity Workbook 1.0.pdf',
     });
 
-    /* Five minutes, from the storage feature's own default. */
+    /*
+     * Five minutes, from the storage feature's own default - and the
+     * STAMPED key, not the master. This assertion named the master until
+     * 4.3; a customer must never be handed a link to the unstamped file.
+     */
     expect(signedDownloadUrl).toHaveBeenCalledWith(
       expect.objectContaining({
-        key: VERSION.storageKey,
+        key: STAMPED_KEY,
         expiresInSeconds: 300,
       }),
     );
@@ -102,7 +140,7 @@ describe('who gets a file', () => {
   it('asks a visitor to sign in, and looks nothing up', async () => {
     const { service } = deps({});
 
-    const decision = await service.requestFor({ slug: 'trace', userId: null });
+    const decision = await service.requestFor({ slug: 'trace', user: null });
 
     expect(decision).toEqual({ status: 'unauthenticated' });
   });
@@ -110,7 +148,7 @@ describe('who gets a file', () => {
   it('requires download access, not merely read-online access', async () => {
     const { service } = deps({ allowed: true });
 
-    await service.requestFor({ slug: 'trace', userId: 'user-1' });
+    await service.requestFor({ slug: 'trace', user: USER });
 
     /*
      * The level asked for is the point of this test. A member who may read
@@ -130,13 +168,16 @@ describe('who gets a file', () => {
         signedDownloadUrl: vi.fn(),
         put: vi.fn(),
         exists: vi.fn(),
+        get: vi.fn(),
       } as unknown as StoragePort,
+      stamping: { stamp: vi.fn() },
       events: { record: vi.fn() },
     });
 
-    expect(
-      await service2.requestFor({ slug: 'trace', userId: 'user-1' }),
-    ).toEqual({ status: 'denied', reason: 'not-entitled' });
+    expect(await service2.requestFor({ slug: 'trace', user: USER })).toEqual({
+      status: 'denied',
+      reason: 'not-entitled',
+    });
   });
 });
 
@@ -144,7 +185,7 @@ describe('who does not, and what they learn from it', () => {
   it('refuses somebody who never bought it', async () => {
     const { service, signedDownloadUrl } = deps({ allowed: false });
 
-    expect(await service.requestFor({ slug: 'trace', userId: 'u' })).toEqual({
+    expect(await service.requestFor({ slug: 'trace', user: USER })).toEqual({
       status: 'denied',
       reason: 'not-entitled',
     });
@@ -156,7 +197,7 @@ describe('who does not, and what they learn from it', () => {
   it('refuses a workbook that does not exist, the same way', async () => {
     const { service } = deps({ product: null });
 
-    const decision = await service.requestFor({ slug: 'nope', userId: 'u' });
+    const decision = await service.requestFor({ slug: 'nope', user: USER });
 
     /*
      * Both refusals share `status: 'denied'`, and the route answers 404 for
@@ -180,10 +221,11 @@ describe('who does not, and what they learn from it', () => {
       versions: { findCurrent: vi.fn() },
       entitlements: { hasAccess },
       storage: {} as unknown as StoragePort,
+      stamping: { stamp: vi.fn() },
       events: { record: vi.fn() },
     });
 
-    await service.requestFor({ slug: 'nope', userId: 'u' });
+    await service.requestFor({ slug: 'nope', user: USER });
 
     expect(hasAccess).not.toHaveBeenCalled();
   });
@@ -197,7 +239,7 @@ describe('who does not, and what they learn from it', () => {
      * loudly. It is the only refusal that means somebody has paid for a
      * file we never uploaded.
      */
-    expect(await service.requestFor({ slug: 'trace', userId: 'u' })).toEqual({
+    expect(await service.requestFor({ slug: 'trace', user: USER })).toEqual({
       status: 'unpublished',
       productId: 'prod-1',
     });
@@ -208,10 +250,10 @@ describe('counting', () => {
   it('records the download before minting the link', async () => {
     const { service, record, signedDownloadUrl } = deps({ allowed: true });
 
-    await service.requestFor({ slug: 'trace', userId: 'user-1' });
+    await service.requestFor({ slug: 'trace', user: USER });
 
     expect(record).toHaveBeenCalledWith({
-      userId: 'user-1',
+      userId: USER_ID,
       productId: 'prod-1',
       versionId: 'ver-1',
     });
@@ -236,7 +278,7 @@ describe('counting', () => {
     });
 
     await expect(
-      service.requestFor({ slug: 'trace', userId: 'user-1' }),
+      service.requestFor({ slug: 'trace', user: USER }),
     ).rejects.toThrow(/database is on fire/);
 
     expect(signedDownloadUrl).not.toHaveBeenCalled();
@@ -248,10 +290,116 @@ describe('counting', () => {
       version: { ...VERSION, id: 'ver-7', versionLabel: '2.1' },
     });
 
-    await service.requestFor({ slug: 'trace', userId: 'user-1' });
+    await service.requestFor({ slug: 'trace', user: USER });
 
     expect(record).toHaveBeenCalledWith(
       expect.objectContaining({ versionId: 'ver-7' }),
+    );
+  });
+});
+
+describe('the stamped copy', () => {
+  it('stamps on the first download and serves that copy, not the master', async () => {
+    const { service, stamp, signedDownloadUrl, put } = deps({ allowed: true });
+
+    await service.requestFor({ slug: 'trace', user: USER });
+
+    expect(stamp).toHaveBeenCalledOnce();
+    expect(put).toHaveBeenCalledWith(
+      expect.objectContaining({
+        key: STAMPED_KEY,
+        contentType: 'application/pdf',
+      }),
+    );
+    /*
+     * The assertion that matters: the link points at the stamped object.
+     * Signing the master would hand over an unstamped file while every
+     * other test still passed.
+     */
+    expect(signedDownloadUrl).toHaveBeenCalledWith(
+      expect.objectContaining({ key: STAMPED_KEY }),
+    );
+  });
+
+  it('reuses a copy that already exists instead of stamping again', async () => {
+    const { service, stamp, get, put, signedDownloadUrl } = deps({
+      allowed: true,
+      alreadyStamped: true,
+    });
+
+    await service.requestFor({ slug: 'trace', user: USER });
+
+    /* Not stamped, and the master never even read - the point of caching. */
+    expect(stamp).not.toHaveBeenCalled();
+    expect(get).not.toHaveBeenCalled();
+    expect(put).not.toHaveBeenCalled();
+    expect(signedDownloadUrl).toHaveBeenCalledWith(
+      expect.objectContaining({ key: STAMPED_KEY }),
+    );
+  });
+
+  it('gives the stamper the buyer, not just the id', async () => {
+    const { service, stamp } = deps({ allowed: true });
+
+    await service.requestFor({ slug: 'trace', user: USER });
+
+    expect(stamp).toHaveBeenCalledWith(MASTER, {
+      licensedTo: 'Jane Doe',
+      email: 'jane@example.test',
+      reference: USER_REFERENCE,
+      issuedAt: ISSUED_AT,
+    });
+  });
+
+  it('stamps before it counts the download', async () => {
+    const { service, stamp, record } = deps({ allowed: true });
+
+    await service.requestFor({ slug: 'trace', user: USER });
+
+    /*
+     * Same promise 4.2 made, one step earlier. A download counted for a
+     * file we then failed to produce is a limit spent on nothing.
+     */
+    expect(stamp.mock.invocationCallOrder[0]).toBeLessThan(
+      record.mock.invocationCallOrder[0] as number,
+    );
+  });
+
+  it('counts nothing and mints nothing when stamping fails', async () => {
+    const { service, record, signedDownloadUrl, stamp } = deps({
+      allowed: true,
+    });
+
+    stamp.mockRejectedValueOnce(new Error('that is not a PDF'));
+
+    await expect(
+      service.requestFor({ slug: 'trace', user: USER }),
+    ).rejects.toThrow('that is not a PDF');
+
+    expect(record).not.toHaveBeenCalled();
+    expect(signedDownloadUrl).not.toHaveBeenCalled();
+  });
+
+  it('serves a format it cannot stamp rather than refusing it', async () => {
+    /*
+     * epub is publishable today and pdf-lib cannot touch it. Refusing a
+     * download that works now would be a worse answer than a weaker one.
+     * This is a known gap, not a decision anyone should be happy with.
+     */
+    const { service, stamp, signedDownloadUrl } = deps({
+      allowed: true,
+      version: {
+        id: 'ver-1',
+        storageKey: 'workbooks/prod-1/ver-1/file.epub',
+        versionLabel: '1.0',
+      },
+    });
+
+    await service.requestFor({ slug: 'trace', user: USER });
+
+    expect(stamp).not.toHaveBeenCalled();
+    expect(signedDownloadUrl).toHaveBeenCalledWith(
+      expect.objectContaining({ key: 'workbooks/prod-1/ver-1/file.epub' }),
     );
   });
 });

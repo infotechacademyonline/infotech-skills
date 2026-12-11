@@ -94,9 +94,13 @@ export async function GET(
    */
   const user = await getCurrentUser();
 
+  /*
+   * The whole user, not just the id, because 4.3 writes their name and
+   * email into every page of the file they are about to receive.
+   */
   const decision = await downloads().requestFor({
     slug,
-    userId: user?.id ?? null,
+    user: user ? { id: user.id, name: user.name, email: user.email } : null,
   });
 
   switch (decision.status) {

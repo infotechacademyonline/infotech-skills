@@ -82,4 +82,16 @@ export interface StoragePort {
    * download 404s", and it is cheap to check before promising a link.
    */
   exists(key: string): Promise<boolean>;
+
+  /**
+   * The whole object, in memory.
+   *
+   * The only reader of a stored file, and deliberately the last method
+   * added: until stamping, nothing in the application needed to SEE a
+   * workbook, only to hand out links to it. That was a good property -
+   * a 60 MB download cost us no memory - and this gives it up for the
+   * one operation that cannot avoid it, since a PDF cannot be stamped
+   * without being parsed.
+   */
+  get(key: string): Promise<Uint8Array>;
 }
