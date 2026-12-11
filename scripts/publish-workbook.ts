@@ -21,9 +21,12 @@
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { basename } from 'node:path';
+import { eq } from 'drizzle-orm';
 import type { Db } from '@/db/client';
 import { createDbClient } from '@/db/client';
-import { products } from '@/db/schema';
+import { products, users } from '@/db/schema';
+import { audit } from '@/features/audit/server';
+import { roleAtLeast } from '@/features/auth/roles';
 import { buildPages } from '@/features/reader/pages.builder';
 import { renderPages } from '@/features/reader/render';
 import { createPagesRepository } from '@/features/reader/server/pages.repository';
@@ -91,6 +94,7 @@ function text(value: string | true | undefined): string | undefined {
 const USAGE = `
 Publish a workbook file as a version.
 
+  --as <email>         who is publishing         (required)
   --slug <slug>        which workbook            (required)
   --label <label>      version label, e.g. 1.0  (required)
   --file <path>        the file to publish
@@ -142,6 +146,51 @@ async function main(db: Db): Promise<void> {
   if (!slug || !label) {
     console.error('Both --slug and --label are required.');
     console.info(USAGE);
+    process.exitCode = 1;
+    return;
+  }
+
+  /*
+   * Who is doing this.
+   *
+   * Until now a file reached the bucket because somebody typed a command,
+   * and the only record of who was the version row itself - no actor, no
+   * reason. A CLI has no session to read, so it has to be told, and
+   * `--as` is required rather than optional: an audit trail with holes in
+   * it where people were in a hurry is not an audit trail.
+   *
+   * This is also where `editor` finally means something. The role has
+   * existed since phase 2 and nothing enforced it, because there was no
+   * caller to check.
+   */
+  const actorEmail = text(flags.get('as'))?.trim().toLowerCase();
+
+  if (!actorEmail) {
+    console.error(
+      'Who is publishing? Pass --as <email>. It is recorded in the audit log.',
+    );
+    console.info(USAGE);
+    process.exitCode = 1;
+    return;
+  }
+
+  const [actor] = await db
+    .select({ id: users.id, email: users.email, role: users.role })
+    .from(users)
+    .where(eq(users.email, actorEmail))
+    .limit(1);
+
+  if (!actor) {
+    console.error(`No account with the email ${actorEmail}.`);
+    process.exitCode = 1;
+    return;
+  }
+
+  if (!roleAtLeast(actor.role, 'editor')) {
+    console.error(
+      `${actor.email} has the ${actor.role} role. Publishing belongs to ` +
+        'editor and above.',
+    );
     process.exitCode = 1;
     return;
   }
@@ -222,6 +271,35 @@ async function main(db: Db): Promise<void> {
       makeCurrent: flags.has('current'),
     });
 
+    /*
+     * Recorded AFTER the publish, never before: an audit entry for
+     * something that then failed is a lie in the one table nobody can
+     * correct. The publish is the fact; this is the record of it.
+     *
+     * A failure to write the entry is deliberately NOT swallowed. If the
+     * log is broken we want to know at once, while the person who just
+     * published is still standing there - not three months later when
+     * somebody asks who published this.
+     */
+    await audit(db).record({
+      actor: { id: actor.id, email: actor.email, role: actor.role },
+      action: 'version.published',
+      subject: { type: 'version', id: published.id },
+      summary:
+        `Published ${published.versionLabel} of ${slug}` +
+        (published.isCurrent
+          ? ', and made it the current version'
+          : ' as a draft'),
+      details: {
+        productSlug: slug,
+        versionLabel: published.versionLabel,
+        isCurrent: published.isCurrent,
+        fileSizeBytes: published.fileSizeBytes,
+        checksumSha256: published.checksumSha256,
+        pageCount: published.pageCount ?? null,
+      },
+    });
+
     console.info('\nPublished.\n');
     console.info(`  version      ${published.versionLabel}`);
     console.info(`  key          ${published.storageKey}`);
@@ -230,7 +308,8 @@ async function main(db: Db): Promise<void> {
     console.info(
       `  current      ${published.isCurrent ? 'yes' : 'no (draft)'}`,
     );
-    console.info(`  saves as     ${published.downloadFilename}\n`);
+    console.info(`  saves as     ${published.downloadFilename}`);
+    console.info(`  published by ${actor.email}\n`);
 
     if (!published.isCurrent) {
       console.info(

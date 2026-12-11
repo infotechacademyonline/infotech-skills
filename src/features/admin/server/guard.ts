@@ -1,0 +1,44 @@
+import 'server-only';
+
+import { ADMIN_PANEL_MIN_ROLE } from '@/features/auth/roles';
+import type { CurrentUser } from '@/features/auth/server/session';
+/**
+ * guard.ts
+ * The one check every admin page and every admin read must pass.
+ * Called by: the admin layout, every page under /admin, and the admin
+ * data helpers below it.
+ *
+ * Why this is not simply done once in the layout
+ * ----------------------------------------------
+ * Because Next's own documentation says it would not work. From
+ * `node_modules/next/dist/docs/01-app/02-guides/authentication.md`:
+ *
+ *   "A layout also does not control whether the rest of the route
+ *    renders. Route segments and parallel route slots are rendered by
+ *    the router, so a layout that hides or swaps them does not stop
+ *    them from running or from appearing in the RSC Payload."
+ *
+ * And separately, layouts do not re-render on client-side navigation, so
+ * a session checked when the panel was opened is not checked again when
+ * someone moves from one admin page to the next.
+ *
+ * A layout that renders a padlock over a page whose data is already in
+ * the payload is theatre. So the check lives HERE and is called by each
+ * page and by each read - "close to your data source", exactly as the
+ * guide says. The layout calls it too, but only so the chrome knows who
+ * it is drawing for.
+ */
+import { requireRole } from '@/features/auth/server/session';
+
+/**
+ * The signed-in member of staff, or no page at all.
+ *
+ * `requireRole` sends a signed-out visitor to sign in - they may well be
+ * allowed, they just have not proved it - and gives a signed-in customer
+ * a 404 rather than a 403, because "forbidden" tells them the page is
+ * there. Neither decision is made here; this names the minimum role and
+ * lets that helper do what it already does well.
+ */
+export async function requireStaff(): Promise<CurrentUser> {
+  return requireRole(ADMIN_PANEL_MIN_ROLE);
+}
