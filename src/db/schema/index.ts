@@ -12,6 +12,7 @@
  * never gets created.
  */
 export * from './_columns';
+export * from './audit';
 export * from './auth';
 export * from './catalog';
 export * from './downloads';

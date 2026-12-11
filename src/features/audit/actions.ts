@@ -1,0 +1,89 @@
+/**
+ * actions.ts
+ * The names of the things worth recording, and the rule about what must
+ * never be recorded with them.
+ * Called by: the audit service, and every caller that records an event.
+ *
+ * Pure: no database, no request. The list is a TypeScript union rather
+ * than a Postgres enum because adding an action should be a one-line
+ * change. Friction here is an argument for not logging, which is exactly
+ * the wrong incentive.
+ */
+
+/**
+ * Every action this store records, as `subject.verb-in-the-past`.
+ *
+ * Past tense throughout, because a log records what HAPPENED. An entry
+ * named `publish` invites the reader to wonder whether it succeeded.
+ */
+export const AUDIT_ACTIONS = [
+  'version.published',
+  'entitlement.granted',
+  'entitlement.revoked',
+  /* 'cleared', not 'reset': 'reset' reads as both tenses, and a log
+     entry should never leave the reader wondering whether it happened. */
+  'download-limit.cleared',
+  'order.refunded',
+  'product.created',
+  'product.updated',
+  'user.role-changed',
+] as const;
+
+export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+
+/**
+ * Keys that must never appear in an audit entry's details.
+ *
+ * The audit log is the table most likely to be exported whole into a
+ * spreadsheet during an incident, mailed to an accountant, or pasted
+ * into a support thread. That makes it the worst place in the system to
+ * keep a secret, and the likeliest place for one to end up by accident -
+ * somebody logs a whole request object and a bearer token rides along.
+ *
+ * Checked rather than documented, because a comment has never stopped
+ * anyone spreading `...input` into a payload.
+ */
+const FORBIDDEN = [
+  'password',
+  'token',
+  'secret',
+  'signature',
+  'authorization',
+  'cookie',
+  'accesskey',
+  'apikey',
+  'signedurl',
+];
+
+function looksSecret(key: string): boolean {
+  const flattened = key.toLowerCase().replace(/[^a-z]/g, '');
+  return FORBIDDEN.some((word) => flattened.includes(word));
+}
+
+/**
+ * Throws if any key, at any depth, looks like a secret.
+ *
+ * Refusing is right, rather than stripping the key quietly. A caller
+ * that tried to log a token has a bug, and silently dropping it leaves
+ * them believing they recorded something they did not.
+ */
+export function assertNoSecrets(
+  details: Record<string, unknown> | undefined,
+  path = 'details',
+): void {
+  if (!details) return;
+
+  for (const [key, value] of Object.entries(details)) {
+    if (looksSecret(key)) {
+      throw new Error(
+        `Refusing to write "${path}.${key}" to the audit log: that name ` +
+          'looks like a secret, and an audit entry is the worst place to ' +
+          'keep one.',
+      );
+    }
+
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      assertNoSecrets(value as Record<string, unknown>, `${path}.${key}`);
+    }
+  }
+}
