@@ -50,28 +50,90 @@ export interface MarkPageInput {
   reference: string;
 }
 
-export function markOverlay(input: {
-  widthPx: number;
-  heightPx: number;
-  reference: string;
-}): Buffer {
-  const fontSize = Math.max(12, Math.round(input.widthPx * MARK_SCALE));
-  const inset = Math.round(fontSize * 0.8);
+/** Text height for a page this wide, so the mark is the same size
+ *  relative to the page at every resolution we serve. */
+export function markFontSize(widthPx: number): number {
+  return Math.max(12, Math.round(widthPx * MARK_SCALE));
+}
 
-  /*
-   * sans-serif, resolved by whatever fonts the machine has. On a host
-   * with no fonts installed this renders NOTHING and every other part of
-   * this still succeeds - the same silent degradation that hid a broken
-   * font path in 4.5a for a whole CI run. watermark.test.ts counts dark
-   * pixels for exactly that reason.
-   */
-  return Buffer.from(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${input.widthPx}" height="${input.heightPx}">` +
-      `<text x="${input.widthPx - inset}" y="${input.heightPx - inset}" ` +
-      `text-anchor="end" font-family="sans-serif" font-size="${fontSize}" ` +
+/**
+ * The mark on its own, as a small SVG - not a page-sized overlay.
+ *
+ * Small on purpose. It is rasterised before it is composited, so that
+ * markPage can look at it and see whether any ink came out; doing that
+ * to a page-sized overlay would mean decoding millions of transparent
+ * pixels to inspect a few hundred.
+ */
+export function markOverlay(input: { widthPx: number; reference: string }): {
+  svg: Buffer;
+  width: number;
+  height: number;
+} {
+  const fontSize = markFontSize(input.widthPx);
+
+  /* Generous, because the box only has to CONTAIN the text - it is
+     transparent, and the text is right-aligned inside it. */
+  const width = Math.ceil(fontSize * 0.75 * (input.reference.length + 1));
+  const height = Math.ceil(fontSize * 1.6);
+
+  const svg = Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">` +
+      `<text x="${width}" y="${Math.round(height * 0.72)}" text-anchor="end" ` +
+      `font-family="sans-serif" font-size="${fontSize}" ` +
       `fill="#000" fill-opacity="${MARK_OPACITY}">${escapeXml(input.reference)}</text>` +
       '</svg>',
   );
+
+  return { svg, width, height };
+}
+
+/**
+ * Can this host actually draw letters?
+ *
+ * Measured, after a first attempt at this guard was wrong. The deploy
+ * image is node:24-alpine, which has NO fonts - /usr/share/fonts does
+ * not exist. The obvious check is "did any ink come out", and it does
+ * not work: on that image librsvg prints `Fontconfig error: Cannot load
+ * default config file`, then draws a row of empty rectangles - tofu -
+ * and returns a valid PNG. Measured: 432 ink pixels with no fonts
+ * against 911 with them. Ink is not evidence of letters.
+ *
+ * What distinguishes tofu is that every character becomes the SAME box.
+ * So this draws two strings that no real font renders alike and
+ * compares the pixels. Identical means the host cannot draw glyphs -
+ * whether because it has no fonts, or because it rendered nothing at
+ * all, which compares equal too.
+ *
+ * Verified both ways inside the real image: without fonts the rasters
+ * are identical, with font-dejavu they differ.
+ *
+ * Done once per process, not per page: it is a fact about the machine.
+ */
+let glyphCheck: Promise<boolean> | null = null;
+
+function sample(text: string): Buffer {
+  return Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="34">` +
+      `<text x="4" y="24" font-family="sans-serif" font-size="20" ` +
+      `fill="#000">${text}</text></svg>`,
+  );
+}
+
+export function forgetGlyphCheck(): void {
+  glyphCheck = null;
+}
+
+export function canDrawGlyphs(): Promise<boolean> {
+  glyphCheck ??= (async () => {
+    const [narrow, wide] = await Promise.all([
+      sharp(sample('IIII')).png().toBuffer(),
+      sharp(sample('WWWW')).png().toBuffer(),
+    ]);
+
+    return Buffer.compare(narrow, wide) !== 0;
+  })();
+
+  return glyphCheck;
 }
 
 /**
@@ -83,7 +145,16 @@ export function markOverlay(input: {
  * view - and why it is made when a page is first opened rather than for
  * every page of a workbook at once.
  */
-export async function markPage(input: MarkPageInput): Promise<Uint8Array> {
+export async function markPage(
+  input: MarkPageInput,
+  /*
+   * Injected rather than reached for through the module. A test that
+   * needs a host which cannot draw has to be able to say so, and
+   * spying on an ES module export does not change what this function
+   * calls - it binds the local name.
+   */
+  canDraw: () => Promise<boolean> = canDrawGlyphs,
+): Promise<Uint8Array> {
   /*
    * The image is asked how big it is, rather than being told.
    *
@@ -100,16 +171,37 @@ export async function markPage(input: MarkPageInput): Promise<Uint8Array> {
     throw new Error('A page image without a size cannot be marked.');
   }
 
+  const {
+    svg,
+    width: markWidth,
+    height: markHeight,
+  } = markOverlay({
+    widthPx: width,
+    reference: input.reference,
+  });
+
+  if (!(await canDraw())) {
+    /*
+     * Refusing is the right answer. A page served with a row of empty
+     * boxes where the account code should be looks marked, is not, and
+     * nobody finds out until a leak needs tracing and cannot be.
+     */
+    throw new Error(
+      'This host cannot draw text, so the watermark would be unreadable ' +
+        'and the page effectively unmarked. Install fonts (font-dejavu).',
+    );
+  }
+
+  const raster = await sharp(svg).png().toBuffer();
+
+  const inset = Math.round(markFontSize(width) * 0.8);
+
   const marked = await source
     .composite([
       {
-        input: markOverlay({
-          widthPx: width,
-          heightPx: height,
-          reference: input.reference,
-        }),
-        top: 0,
-        left: 0,
+        input: raster,
+        top: height - markHeight - inset,
+        left: width - markWidth - inset,
       },
     ])
     .webp({ quality: 82 })

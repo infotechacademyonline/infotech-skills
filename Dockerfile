@@ -35,10 +35,21 @@ FROM node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95
 
 # Alpine is ~5 MB against ~350 MB for the Debian-based default. The trade:
 # it uses musl rather than glibc, so a native addon compiled for glibc will
-# not load. We have none; if that changes, move to node:24-slim.
+# not load. We DO have one now - sharp, which the reader uses to watermark
+# pages - and it ships a musl build, so this still holds. Anything added
+# later that does not means moving to node:24-slim.
 #
 # libc6-compat covers the handful of prebuilt binaries that assume glibc.
-RUN apk add --no-cache libc6-compat
+#
+# font-dejavu and fontconfig are NOT decoration. This image has no fonts
+# at all otherwise - /usr/share/fonts does not even exist - and sharp
+# draws the watermark by rendering SVG text, which needs a font to come
+# out of librsvg. Without them every page is served UNMARKED and looks
+# perfectly fine: valid WebP, no error, no warning, and a leak that
+# traces to nobody. markPage now refuses rather than serving such a
+# page, so missing fonts here are a 500 rather than a silent hole - but
+# the fix is to have fonts.
+RUN apk add --no-cache libc6-compat font-dejavu fontconfig
 
 # corepack ships with Node and installs the EXACT pnpm named in
 # package.json's `packageManager` field, so the image builds with the same

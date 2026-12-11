@@ -15,7 +15,13 @@
  */
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
-import { markOverlay, markPage } from './watermark';
+import {
+  canDrawGlyphs,
+  forgetGlyphCheck,
+  markFontSize,
+  markOverlay,
+  markPage,
+} from './watermark';
 
 const REFERENCE = 'ISK-9C3A17B4';
 
@@ -125,11 +131,10 @@ describe('burning the account code into a page', () => {
 
 describe('the overlay itself', () => {
   it('escapes the reference, so a mark cannot rewrite the document', () => {
-    const svg = markOverlay({
+    const { svg } = markOverlay({
       widthPx: 1200,
-      heightPx: 1698,
       reference: '</text><script>bad()</script>',
-    }).toString();
+    });
 
     /*
      * Today the reference is ours and always ISK-plus-hex. The escaping
@@ -137,35 +142,70 @@ describe('the overlay itself', () => {
      * member's name or email, which is exactly the kind of change made
      * without reading this file.
      */
-    expect(svg).not.toContain('<script>');
-    expect(svg).toContain('&lt;script&gt;');
+    expect(svg.toString()).not.toContain('<script>');
+    expect(svg.toString()).toContain('&lt;script&gt;');
   });
 
   it('scales the text with the page, so zoom is not microscopic', () => {
-    const small = markOverlay({
-      widthPx: 1200,
-      heightPx: 1698,
-      reference: REFERENCE,
-    });
-    const large = markOverlay({
-      widthPx: 2400,
-      heightPx: 3395,
-      reference: REFERENCE,
-    });
-
-    const sizeOf = (svg: Buffer) =>
-      Number(/font-size="(\d+)"/.exec(svg.toString())?.[1] ?? 0);
-
-    expect(sizeOf(large)).toBe(sizeOf(small) * 2);
+    expect(markFontSize(2400)).toBe(markFontSize(1200) * 2);
   });
 
   it('contains the reference it was given', () => {
     expect(
-      markOverlay({
-        widthPx: 1200,
-        heightPx: 1698,
-        reference: REFERENCE,
-      }).toString(),
+      markOverlay({ widthPx: 1200, reference: REFERENCE }).svg.toString(),
     ).toContain(REFERENCE);
   });
+
+  it('is a box big enough to hold the text, not a page-sized sheet', () => {
+    const { width, height } = markOverlay({
+      widthPx: 1200,
+      reference: REFERENCE,
+    });
+
+    /* Page-sized overlays were the first shape of this. Rasterising one
+       to inspect a few hundred glyph pixels means decoding two million
+       transparent ones. */
+    expect(width).toBeLessThan(400);
+    expect(height).toBeLessThan(60);
+    expect(width).toBeGreaterThan(markFontSize(1200) * REFERENCE.length * 0.5);
+  });
+});
+
+describe('when the host cannot draw letters', () => {
+  it('can tell real glyphs from tofu on this machine', async () => {
+    /*
+     * The honest version of "fonts work here". Measured inside the real
+     * deploy image: with no fonts librsvg draws a row of identical
+     * empty boxes and returns a valid PNG - 432 ink pixels against 911
+     * with fonts - so "did any ink come out" proves nothing. Two
+     * strings no font renders alike do.
+     */
+    forgetGlyphCheck();
+    expect(await canDrawGlyphs()).toBe(true);
+  }, 30_000);
+
+  it('asks the question once, not once per page', async () => {
+    forgetGlyphCheck();
+
+    const [a, b] = await Promise.all([canDrawGlyphs(), canDrawGlyphs()]);
+
+    /* It is a fact about the machine, not about the page. */
+    expect(a).toBe(b);
+    expect(canDrawGlyphs()).toBe(canDrawGlyphs());
+  }, 30_000);
+
+  it('refuses to mark a page when glyphs cannot be drawn', async () => {
+    const page = await blankPage(400, 400);
+
+    /* Standing in for a host with no fonts, which is what node:24-alpine
+       was before this change added font-dejavu to the image. */
+    await expect(
+      markPage({ bytes: page, reference: REFERENCE }, async () => false),
+    ).rejects.toThrow(/cannot draw text|unreadable/i);
+
+    /* And the same page marks fine on a host that can. */
+    await expect(
+      markPage({ bytes: page, reference: REFERENCE }, async () => true),
+    ).resolves.toBeInstanceOf(Uint8Array);
+  }, 30_000);
 });
