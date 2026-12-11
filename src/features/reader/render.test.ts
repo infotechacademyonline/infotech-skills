@@ -8,7 +8,7 @@
  */
 import { degrees, PDFDocument, rgb, StandardFonts } from '@cantoo/pdf-lib';
 import sharp from 'sharp';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   PAGE_IMAGE_WIDTHS,
   RenderError,
@@ -157,6 +157,31 @@ describe('turning a workbook into pictures', () => {
      * container, after a version bump.
      */
     expect(dark).toBeGreaterThan(0);
+  }, 60_000);
+
+  it('finds its fonts instead of quietly substituting them', async () => {
+    const warnings: string[] = [];
+    const spy = vi.spyOn(console, 'warn').mockImplementation((...args) => {
+      warnings.push(String(args[0]));
+    });
+
+    try {
+      await allPages(await aPdf([{ text: 'Incident response' }]));
+    } finally {
+      spy.mockRestore();
+    }
+
+    /*
+     * This test exists because the previous version of the code failed
+     * here and nothing noticed. `standardFontDataUrl` is named for a URL,
+     * so it was given one - and in Node pdf.js reads it with fetch, which
+     * refuses the file: scheme. pdf.js then warns, substitutes a fallback
+     * face and renders anyway, so every other test in this file still
+     * passed and the only evidence was a line on stderr in CI.
+     *
+     * A warning is a failure that nobody reads. Here it is an assertion.
+     */
+    expect(warnings.filter((w) => /font data/i.test(w))).toEqual([]);
   }, 60_000);
 
   it('keeps a landscape page landscape', async () => {

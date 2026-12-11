@@ -31,7 +31,6 @@
  */
 import { createRequire } from 'node:module';
 import { dirname } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { createCanvas } from '@napi-rs/canvas';
 import sharp from 'sharp';
 
@@ -101,13 +100,24 @@ export class RenderError extends Error {
  *
  * pdf.js ships the fonts. Pointing at them makes a rendered page depend
  * on the file and the library, and on nothing about the machine.
+ *
+ * A PLAIN PATH, not a file:// URL, and that distinction cost a CI run to
+ * learn. The option is named ...Url and a URL is the obvious thing to
+ * give it, but in Node pdf.js reads this with fetch, and Node's fetch
+ * refuses the file: scheme outright. The URL form fails on every
+ * platform; it merely fails quietly, because pdf.js warns, substitutes a
+ * fallback face and carries on rendering. Measured three ways: plain path
+ * - no warnings; file:// URL - "Unable to load font data"; nothing at all
+ * - no warnings. Passing nothing would also work, but then the fonts come
+ * from wherever pdf.js decides to look, which is the implicit behaviour
+ * this function exists to replace.
  */
-function standardFontsUrl(): string {
+function standardFontsPath(): string {
   const require = createRequire(import.meta.url);
   const root = dirname(require.resolve('pdfjs-dist/package.json'));
 
   /* A trailing slash: pdf.js appends a filename to this. */
-  return `${pathToFileURL(`${root}/standard_fonts/`).href}`;
+  return `${root}/standard_fonts/`;
 }
 
 async function openDocument(source: Uint8Array) {
@@ -117,7 +127,7 @@ async function openDocument(source: Uint8Array) {
     return await pdfjs.getDocument({
       /* A copy: pdf.js takes ownership of the buffer it is given. */
       data: new Uint8Array(source),
-      standardFontDataUrl: standardFontsUrl(),
+      standardFontDataUrl: standardFontsPath(),
       /*
        * Fail on a damaged page rather than rendering half of it.
        *
