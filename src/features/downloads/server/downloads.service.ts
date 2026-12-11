@@ -51,15 +51,54 @@ import {
 } from '@/features/storage/server/storage.port';
 
 /** What the route should do. One case per distinguishable outcome. */
+/**
+ * How many downloads one buyer gets of one product when nobody has decided
+ * otherwise for it. Blueprint section 12: five.
+ *
+ * Not "five per month". A workbook is a file somebody bought; five is the
+ * allowance for losing it, moving laptops and one spare. It exists so a
+ * leaked account cannot be used as a public mirror, not to ration reading.
+ */
+export const DEFAULT_DOWNLOAD_LIMIT = 5;
+
+/**
+ * How many downloads of ANY product one account gets per hour.
+ *
+ * This is the one that catches the case the per-product limit cannot: a
+ * shared login working through the whole catalogue, five from each. It is
+ * deliberately far above what a real person does in an hour, so hitting it
+ * is evidence rather than inconvenience.
+ */
+export const HOURLY_DOWNLOAD_LIMIT = 20;
+
+const HOUR_IN_MS = 60 * 60 * 1000;
+
 export type DownloadDecision =
   | { status: 'ready'; url: string; filename: string; versionId: string }
   | { status: 'unauthenticated' }
   | { status: 'denied'; reason: 'no-such-product' | 'not-entitled' }
-  | { status: 'unpublished'; productId: string };
+  | { status: 'unpublished'; productId: string }
+  /**
+   * Entitled, but has had enough for now.
+   *
+   * `scope` separates the two refusals because they are different events
+   * for the person reading them. 'product' is permanent until support
+   * intervenes; 'hourly' clears by itself, which is why only it carries
+   * `retryAfterSeconds`. Telling somebody at the per-product limit to try
+   * again in 40 minutes would be a lie.
+   */
+  | {
+      status: 'limit-reached';
+      scope: 'product' | 'hourly';
+      limit: number;
+      retryAfterSeconds: number | null;
+    };
 
 export interface ProductForDownload {
   id: string;
   title: string;
+  /** NULL means this product has no opinion; DEFAULT_DOWNLOAD_LIMIT applies. */
+  downloadLimit: number | null;
 }
 
 export interface VersionForDownload {
@@ -101,12 +140,86 @@ export interface DownloadDeps {
       productId: string;
       versionId: string;
     }): Promise<void>;
+    countSince(input: {
+      userId: string;
+      productId: string;
+      since?: Date;
+    }): Promise<number>;
+    countForUserSince(input: { userId: string; since: Date }): Promise<{
+      count: number;
+      oldestAt: Date | null;
+    }>;
   };
 }
 
 export function createDownloadsService(deps: DownloadDeps) {
   const { products, versions, entitlements, storage, stamping, events } = deps;
   const now = deps.now ?? (() => new Date());
+
+  /**
+   * Has this person had enough for now?
+   *
+   * Returns the refusal, or null to carry on. Neither count excludes
+   * anything: a repeat download of a file they already have still counts,
+   * because the limit is on how many times the file leaves us, not on how
+   * many distinct files they hold.
+   *
+   * The per-product cap is asked first even though the hourly one is
+   * cheaper to hit. Somebody over both should be told the one that will
+   * still be true tomorrow.
+   */
+  async function limitReached(
+    userId: string,
+    product: ProductForDownload,
+  ): Promise<Extract<DownloadDecision, { status: 'limit-reached' }> | null> {
+    const limit = product.downloadLimit ?? DEFAULT_DOWNLOAD_LIMIT;
+
+    const forProduct = await events.countSince({
+      userId,
+      productId: product.id,
+    });
+
+    if (forProduct >= limit) {
+      return {
+        status: 'limit-reached',
+        scope: 'product',
+        limit,
+        retryAfterSeconds: null,
+      };
+    }
+
+    const recent = await events.countForUserSince({
+      userId,
+      since: new Date(now().getTime() - HOUR_IN_MS),
+    });
+
+    if (recent.count >= HOURLY_DOWNLOAD_LIMIT) {
+      /*
+       * A rolling hour reopens when its oldest event ages out of it, not
+       * on the hour, so that is what the customer is told.
+       *
+       * `oldestAt` cannot really be null here - a count of twenty means
+       * twenty rows - but the query types it nullable, and asserting it
+       * away to flatter the types would be the wrong way round. A whole
+       * hour is the honest answer when we genuinely do not know.
+       */
+      const reopensAt = recent.oldestAt
+        ? recent.oldestAt.getTime() + HOUR_IN_MS
+        : now().getTime() + HOUR_IN_MS;
+
+      return {
+        status: 'limit-reached',
+        scope: 'hourly',
+        limit: HOURLY_DOWNLOAD_LIMIT,
+        retryAfterSeconds: Math.max(
+          1,
+          Math.ceil((reopensAt - now().getTime()) / 1000),
+        ),
+      };
+    }
+
+    return null;
+  }
 
   /**
    * The key to hand the customer, stamping it first if need be.
@@ -208,6 +321,19 @@ export function createDownloadsService(deps: DownloadDeps) {
 
       if (!allowed) {
         return { status: 'denied', reason: 'not-entitled' };
+      }
+
+      /*
+       * Asked before the version lookup, the storage read and the stamp:
+       * all of that is work done for a request we are about to refuse. It
+       * also keeps the answer true to what happened - somebody at their
+       * limit should be told that, not that the product is unpublished,
+       * on the day both are true.
+       */
+      const refusal = await limitReached(user.id, product);
+
+      if (refusal) {
+        return refusal;
       }
 
       const version = await versions.findCurrent(product.id);

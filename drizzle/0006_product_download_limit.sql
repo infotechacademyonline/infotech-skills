@@ -1,0 +1,2 @@
+ALTER TABLE "products" ADD COLUMN "download_limit" integer;--> statement-breakpoint
+ALTER TABLE "products" ADD CONSTRAINT "products_download_limit_positive" CHECK ("products"."download_limit" is null or "products"."download_limit" > 0);

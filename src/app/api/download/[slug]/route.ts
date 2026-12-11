@@ -119,6 +119,40 @@ export async function GET(
     case 'unauthenticated':
       return plain(401, 'Sign in to download this.');
 
+    /*
+     * 429, not 403. The difference matters to anything that reads status
+     * codes without reading English: 403 says "not yours", which would be
+     * wrong and alarming for somebody who paid. 429 says "yours, but not
+     * right now".
+     *
+     * Retry-After is sent only for the hourly limit, because only the
+     * hourly limit ends on its own. A per-product limit that advertised a
+     * retry time would be telling the customer to wait for something that
+     * is never going to happen; they need support, and the message says so.
+     */
+    case 'limit-reached': {
+      const extra =
+        decision.retryAfterSeconds === null
+          ? {}
+          : { 'Retry-After': String(decision.retryAfterSeconds) };
+
+      const body =
+        decision.scope === 'product'
+          ? `You have downloaded this ${decision.limit} times, which is the ` +
+            'limit for one purchase. It is still yours to read online, and ' +
+            'support can reset the count if you need the file again.'
+          : `You have downloaded ${decision.limit} files in the last hour, ` +
+            'which is the most this account can do. Please try again shortly.';
+
+      return new Response(body, {
+        status: 429,
+        headers: headers({
+          'Content-Type': 'text/plain; charset=utf-8',
+          ...extra,
+        }),
+      });
+    }
+
     case 'unpublished':
       /*
        * The one refusal that is our fault. The customer is entitled and

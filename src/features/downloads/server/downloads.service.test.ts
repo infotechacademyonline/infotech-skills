@@ -12,9 +12,18 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import type { StoragePort } from '@/features/storage/server/storage.port';
-import { createDownloadsService } from './downloads.service';
+import {
+  createDownloadsService,
+  DEFAULT_DOWNLOAD_LIMIT,
+  HOURLY_DOWNLOAD_LIMIT,
+} from './downloads.service';
 
-const PRODUCT = { id: 'prod-1', title: 'TRACE Cybersecurity Workbook' };
+const PRODUCT = {
+  id: 'prod-1',
+  title: 'TRACE Cybersecurity Workbook',
+  /* NULL: this product has no opinion, so the house default of 5 applies. */
+  downloadLimit: null as number | null,
+};
 const VERSION = {
   id: 'ver-1',
   storageKey: 'workbooks/prod-1/ver-1/file.pdf',
@@ -47,6 +56,9 @@ function deps(overrides: {
   allowed?: boolean;
   recordFails?: boolean;
   alreadyStamped?: boolean;
+  downloadsOfProduct?: number;
+  downloadsThisHour?: number;
+  oldestThisHour?: Date | null;
 }) {
   const record = vi.fn(async () => {
     if (overrides.recordFails) {
@@ -57,6 +69,12 @@ function deps(overrides: {
   const signedDownloadUrl = vi.fn(
     async () => 'https://bucket.test/signed?X-Amz-Expires=300',
   );
+
+  const countSince = vi.fn(async () => overrides.downloadsOfProduct ?? 0);
+  const countForUserSince = vi.fn(async () => ({
+    count: overrides.downloadsThisHour ?? 0,
+    oldestAt: overrides.oldestThisHour ?? null,
+  }));
 
   const exists = vi.fn(async () => overrides.alreadyStamped ?? false);
   const get = vi.fn(async () => MASTER);
@@ -73,6 +91,8 @@ function deps(overrides: {
 
   return {
     record,
+    countSince,
+    countForUserSince,
     signedDownloadUrl,
     exists,
     get,
@@ -95,7 +115,7 @@ function deps(overrides: {
       storage,
       stamping: { stamp },
       now: () => ISSUED_AT,
-      events: { record },
+      events: { record, countSince, countForUserSince },
     }),
   };
 }
@@ -171,7 +191,11 @@ describe('who gets a file', () => {
         get: vi.fn(),
       } as unknown as StoragePort,
       stamping: { stamp: vi.fn() },
-      events: { record: vi.fn() },
+      events: {
+        record: vi.fn(),
+        countSince: vi.fn(),
+        countForUserSince: vi.fn(),
+      },
     });
 
     expect(await service2.requestFor({ slug: 'trace', user: USER })).toEqual({
@@ -222,7 +246,11 @@ describe('who does not, and what they learn from it', () => {
       entitlements: { hasAccess },
       storage: {} as unknown as StoragePort,
       stamping: { stamp: vi.fn() },
-      events: { record: vi.fn() },
+      events: {
+        record: vi.fn(),
+        countSince: vi.fn(),
+        countForUserSince: vi.fn(),
+      },
     });
 
     await service.requestFor({ slug: 'nope', user: USER });
@@ -401,5 +429,144 @@ describe('the stamped copy', () => {
     expect(signedDownloadUrl).toHaveBeenCalledWith(
       expect.objectContaining({ key: 'workbooks/prod-1/ver-1/file.epub' }),
     );
+  });
+});
+
+/*
+ * The limits. Each test fixes the counts it cares about and leaves the rest
+ * at zero, so a failure names which cap misfired rather than which fixture
+ * drifted.
+ */
+describe('how many times', () => {
+  it('lets the last allowed download through', async () => {
+    const { service } = deps({
+      downloadsOfProduct: DEFAULT_DOWNLOAD_LIMIT - 1,
+    });
+
+    const decision = await service.requestFor({ slug: 'trace', user: USER });
+
+    expect(decision.status).toBe('ready');
+  });
+
+  it('refuses the one after that', async () => {
+    const { service } = deps({ downloadsOfProduct: DEFAULT_DOWNLOAD_LIMIT });
+
+    const decision = await service.requestFor({ slug: 'trace', user: USER });
+
+    expect(decision).toEqual({
+      status: 'limit-reached',
+      scope: 'product',
+      limit: DEFAULT_DOWNLOAD_LIMIT,
+      /* Nothing to wait for: this one does not reopen on its own. */
+      retryAfterSeconds: null,
+    });
+  });
+
+  it("obeys the product's own limit over the default", async () => {
+    const { service } = deps({
+      product: { ...PRODUCT, downloadLimit: 2 },
+      downloadsOfProduct: 2,
+    });
+
+    const decision = await service.requestFor({ slug: 'trace', user: USER });
+
+    expect(decision).toMatchObject({ status: 'limit-reached', limit: 2 });
+  });
+
+  it('counts for all time, not for a window', async () => {
+    const { service, countSince } = deps({});
+
+    await service.requestFor({ slug: 'trace', user: USER });
+
+    /*
+     * The absence of `since` IS the assertion. Five downloads per purchase
+     * means five, not five per day: a window here would quietly hand every
+     * buyer unlimited downloads, one window at a time.
+     */
+    expect(countSince).toHaveBeenCalledWith({
+      userId: USER_ID,
+      productId: PRODUCT.id,
+    });
+  });
+
+  it('refuses when the account has had too many this hour', async () => {
+    const { service } = deps({
+      downloadsThisHour: HOURLY_DOWNLOAD_LIMIT,
+      oldestThisHour: new Date(ISSUED_AT.getTime() - 50 * 60 * 1000),
+    });
+
+    const decision = await service.requestFor({ slug: 'trace', user: USER });
+
+    expect(decision).toEqual({
+      status: 'limit-reached',
+      scope: 'hourly',
+      limit: HOURLY_DOWNLOAD_LIMIT,
+      /* The oldest event was 50 minutes ago, so the window reopens in 10. */
+      retryAfterSeconds: 10 * 60,
+    });
+  });
+
+  it('asks about the last hour, measured from now', async () => {
+    const { service, countForUserSince } = deps({});
+
+    await service.requestFor({ slug: 'trace', user: USER });
+
+    expect(countForUserSince).toHaveBeenCalledWith({
+      userId: USER_ID,
+      since: new Date(ISSUED_AT.getTime() - 60 * 60 * 1000),
+    });
+  });
+
+  it('names the lasting refusal when both caps are hit', async () => {
+    const { service } = deps({
+      downloadsOfProduct: DEFAULT_DOWNLOAD_LIMIT,
+      downloadsThisHour: HOURLY_DOWNLOAD_LIMIT,
+      oldestThisHour: new Date(ISSUED_AT.getTime() - 1000),
+    });
+
+    const decision = await service.requestFor({ slug: 'trace', user: USER });
+
+    /*
+     * Both are true, and the customer is told the one that will still be
+     * true in an hour. "Try again shortly" would be a lie here.
+     */
+    expect(decision).toMatchObject({ scope: 'product' });
+  });
+
+  it('does no work for a request it refuses', async () => {
+    const { service, record, signedDownloadUrl, get, put, stamp } = deps({
+      downloadsOfProduct: DEFAULT_DOWNLOAD_LIMIT,
+    });
+
+    await service.requestFor({ slug: 'trace', user: USER });
+
+    /*
+     * A refused download is not a download: it must not be counted, which
+     * would make the limit tighten every time somebody hit it. Nor should
+     * it cost a storage read, a stamp or a signature.
+     */
+    expect(record).not.toHaveBeenCalled();
+    expect(signedDownloadUrl).not.toHaveBeenCalled();
+    expect(get).not.toHaveBeenCalled();
+    expect(put).not.toHaveBeenCalled();
+    expect(stamp).not.toHaveBeenCalled();
+  });
+
+  it('refuses a stranger before it counts anything', async () => {
+    const { service, countSince, countForUserSince } = deps({
+      allowed: false,
+      downloadsOfProduct: 99,
+    });
+
+    const decision = await service.requestFor({ slug: 'trace', user: USER });
+
+    /*
+     * Order matters for what the caller is told: somebody who never bought
+     * it is 'not-entitled', not "over the limit", which would imply they
+     * once had access.
+     */
+    expect(decision).toEqual({ status: 'denied', reason: 'not-entitled' });
+    expect(countSince).not.toHaveBeenCalled();
+    expect(countForUserSince).not.toHaveBeenCalled();
   });
 });

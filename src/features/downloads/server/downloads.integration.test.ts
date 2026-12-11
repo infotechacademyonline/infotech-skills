@@ -118,6 +118,14 @@ describe.skipIf(!DATABASE_URL)('downloading a workbook', () => {
         title: 'ZZ Downloads Workbook',
         level: 'beginner',
         status: 'published',
+        /*
+         * Raised well above the default of five because the other tests in
+         * this file download this workbook repeatedly, and 4.4's cap would
+         * otherwise start refusing them part-way down the file - a failure
+         * that would point at whichever test ran sixth rather than at the
+         * limit. The cap gets its own fixtures, below.
+         */
+        downloadLimit: 50,
       })
       .returning({ id: products.id });
 
@@ -306,4 +314,113 @@ describe.skipIf(!DATABASE_URL)('downloading a workbook', () => {
       status: 'unauthenticated',
     });
   });
+
+  /*
+   * The cap, against real rows. Its own product and its own buyer, so that
+   * nothing above can push it over and it cannot push anything above over.
+   */
+  it('stops at the limit, and the refusal is not itself counted', async () => {
+    const cappedEmail = 'zz-dl-capped@example.test';
+    const cappedSlug = 'zz-dl-capped';
+
+    await db.delete(users).where(eq(users.email, cappedEmail));
+    await db.delete(products).where(inArray(products.slug, [cappedSlug]));
+
+    const [cappedProduct] = await db
+      .insert(products)
+      .values({
+        slug: cappedSlug,
+        title: 'ZZ Capped Workbook',
+        level: 'beginner',
+        status: 'published',
+        /* One download, so the second call is the one under test. */
+        downloadLimit: 1,
+      })
+      .returning({ id: products.id });
+
+    const [cappedUser] = await db
+      .insert(users)
+      .values({
+        email: cappedEmail,
+        name: 'ZZ Capped',
+        emailVerified: true,
+      })
+      .returning({ id: users.id });
+
+    const cappedUserId = cappedUser?.id as string;
+
+    try {
+      await createVersionsService({
+        repository: createVersionsRepository(db),
+        products: createProductsForVersions(db),
+        storage,
+      }).publish({
+        productSlug: cappedSlug,
+        versionLabel: '1.0',
+        body: await aRealPdf(),
+        filename: 'capped.pdf',
+        makeCurrent: true,
+      });
+
+      await entitlements.grant({
+        userId: cappedUserId,
+        productId: cappedProduct?.id as string,
+        access: 'download',
+        source: 'manual',
+      });
+
+      const buyer = {
+        id: cappedUserId,
+        name: 'ZZ Capped',
+        email: cappedEmail,
+      };
+
+      const first = await service.requestFor({ slug: cappedSlug, user: buyer });
+      const second = await service.requestFor({
+        slug: cappedSlug,
+        user: buyer,
+      });
+
+      expect(first.status).toBe('ready');
+      expect(second).toEqual({
+        status: 'limit-reached',
+        scope: 'product',
+        limit: 1,
+        retryAfterSeconds: null,
+      });
+
+      /*
+       * One event, not two. A refusal that recorded itself would make the
+       * limit tighten every time somebody hit it, so a customer who clicked
+       * once too often could never be given their allowance back by a
+       * support reset - the resets would be eaten by their own retries.
+       */
+      const rows = await db
+        .select()
+        .from(downloadEvents)
+        .where(eq(downloadEvents.userId, cappedUserId));
+
+      expect(rows).toHaveLength(1);
+
+      /*
+       * And the shape the hourly cap depends on. `min(created_at)` is typed
+       * as a Date, but a type is a claim about what the driver returns, not
+       * a measurement of it - and the service calls `.getTime()` on this
+       * value, which a string would survive typechecking and fail in
+       * production.
+       */
+      const window = await events.countForUserSince({
+        userId: cappedUserId,
+        since: new Date(Date.now() - 60 * 60 * 1000),
+      });
+
+      expect(window.count).toBe(1);
+      expect(window.oldestAt).toBeInstanceOf(Date);
+      /* And it is the right instant, not merely the right type. */
+      expect(window.oldestAt?.getTime()).toBe(rows[0]?.createdAt.getTime());
+    } finally {
+      await db.delete(users).where(eq(users.email, cappedEmail));
+      await db.delete(products).where(inArray(products.slug, [cappedSlug]));
+    }
+  }, 30_000);
 });

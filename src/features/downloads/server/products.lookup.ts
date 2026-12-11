@@ -2,7 +2,8 @@ import 'server-only';
 
 /**
  * products.lookup.ts
- * The one question a download asks about a product: which id is this slug?
+ * What a download needs to know about a product: its id, its title for the
+ * filename, and how many times one buyer may take it.
  * Called by: src/features/downloads/server.ts.
  *
  * Its own query rather than catalog's, for the same reason the versions
@@ -22,7 +23,11 @@ export function createProductsForDownloads(db: Db) {
   return {
     async findBySlug(slug: string) {
       const [row] = await db
-        .select({ id: products.id, title: products.title })
+        .select({
+          id: products.id,
+          title: products.title,
+          downloadLimit: products.downloadLimit,
+        })
         .from(products)
         .where(eq(products.slug, slug))
         .limit(1);

@@ -11,6 +11,7 @@
 import { sql } from 'drizzle-orm';
 import {
   boolean,
+  check,
   index,
   integer,
   pgEnum,
@@ -101,6 +102,21 @@ export const products = pgTable(
     /** Whether a membership grants read_online access to this product. */
     membersIncluded: boolean('members_included').notNull().default(true),
     sortOrder: integer('sort_order').notNull().default(0),
+
+    /**
+     * How many times one buyer may download this product. NULL means "use
+     * the default", which lives in the downloads service rather than here.
+     *
+     * Nullable rather than `.notNull().default(5)` because those two states
+     * are different things. NULL says nobody has made a decision about this
+     * product, so it follows the house rule and moves when the house rule
+     * moves. A stored 5 says somebody chose 5, and it should stay 5 even if
+     * the default later becomes 3. A default would erase that distinction
+     * the moment the column was added, by writing a decision nobody made
+     * onto all nineteen existing products.
+     */
+    downloadLimit: integer('download_limit'),
+
     seoTitle: text('seo_title'),
     seoDescription: text('seo_description'),
 
@@ -144,6 +160,18 @@ export const products = pgTable(
 
     /* GIN is the index type for "which rows contain this word". */
     index('products_search_idx').using('gin', t.searchVector),
+
+    /*
+     * A limit of zero would mean "bought it, may never open it", and a
+     * negative one is meaningless. Neither is a policy anyone would choose
+     * on purpose, so the database refuses to hold one. The UI will refuse
+     * too, one day; this is the floor that holds when the UI is a psql
+     * prompt.
+     */
+    check(
+      'products_download_limit_positive',
+      sql`${t.downloadLimit} is null or ${t.downloadLimit} > 0`,
+    ),
   ],
 );
 

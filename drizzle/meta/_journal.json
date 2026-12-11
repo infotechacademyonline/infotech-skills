@@ -43,6 +43,13 @@
       "when": 1796901239706,
       "tag": "0005_nice_venus",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796949707963,
+      "tag": "0006_product_download_limit",
+      "breakpoints": true
     }
   ]
 }
