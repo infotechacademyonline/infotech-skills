@@ -2,7 +2,7 @@
  * (admin)/admin/page.tsx
  * What a member of staff can do, and honestly what they cannot yet.
  */
-import { ScrollText } from 'lucide-react';
+import { ScrollText, Users } from 'lucide-react';
 import Link from 'next/link';
 import { Card } from '@/components/ui/card';
 import { requireStaff } from '@/features/admin/server/guard';
@@ -23,6 +23,22 @@ export default async function AdminOverviewPage() {
       </p>
 
       <ul className="grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2">
+        <li>
+          <Link href="/admin/members" className="block">
+            <Card className="hover:border-accent flex items-start gap-3 p-5 transition-colors">
+              <span className="bg-accent-subtle text-accent grid size-9 shrink-0 place-items-center rounded-md">
+                <Users className="size-4" aria-hidden="true" />
+              </span>
+              <div>
+                <p className="text-fg text-sm font-semibold">Members</p>
+                <p className="text-fg-muted mt-1 text-xs">
+                  Look someone up, see what they own, grant or revoke it.
+                </p>
+              </div>
+            </Card>
+          </Link>
+        </li>
+
         <li>
           <Link href="/admin/audit" className="block">
             <Card className="hover:border-accent flex items-start gap-3 p-5 transition-colors">
@@ -48,10 +64,10 @@ export default async function AdminOverviewPage() {
       <Card className="mt-8 p-5">
         <p className="text-fg text-sm font-semibold">Not here yet</p>
         <p className="text-fg-muted mt-1 text-xs">
-          Products, versions, orders, refunds, entitlements and member lookup
-          are all still done from a terminal. Publishing a workbook is{' '}
-          <code>pnpm workbook:publish</code>; everything else is SQL. Each one
-          lands here as it is built, and each will write to the audit log.
+          Products, versions, orders and refunds are still done from a terminal.
+          Publishing a workbook is <code>pnpm workbook:publish</code>
+          {'; '}everything else is SQL. Each one lands here as it is built, and
+          each will write to the audit log.
         </p>
       </Card>
     </>

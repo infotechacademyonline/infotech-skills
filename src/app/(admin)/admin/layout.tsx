@@ -27,6 +27,7 @@ export const dynamic = 'force-dynamic';
 
 const LINKS = [
   { href: '/admin', label: 'Overview' },
+  { href: '/admin/members', label: 'Members' },
   { href: '/admin/audit', label: 'Audit log' },
 ];
 
