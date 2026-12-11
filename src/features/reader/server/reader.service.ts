@@ -17,7 +17,11 @@ import 'server-only';
  * paywalls that drift apart.
  */
 import type { EntitlementAccess } from '@/features/entitlements';
-import { pageImageKey } from '@/features/storage';
+import {
+  accountReference,
+  markedPageKey,
+  pageImageKey,
+} from '@/features/storage';
 import type { StoragePort } from '@/features/storage/server/storage.port';
 
 /**
@@ -81,11 +85,17 @@ export interface ReaderDeps {
       heightPt: number;
     } | null>;
   };
-  storage: Pick<StoragePort, 'signedDownloadUrl'>;
+  storage: Pick<StoragePort, 'signedDownloadUrl' | 'exists' | 'get' | 'put'>;
+  /**
+   * Burns the member's account code into a page. Injected rather than
+   * imported so the tests can watch it being called, and so the one
+   * expensive step in this path is visible in the dependency list.
+   */
+  mark(input: { bytes: Uint8Array; reference: string }): Promise<Uint8Array>;
 }
 
 export function createReaderService(deps: ReaderDeps) {
-  const { products, versions, entitlements, pages, storage } = deps;
+  const { products, versions, entitlements, pages, storage, mark } = deps;
 
   return {
     async pageFor(input: {
@@ -139,13 +149,45 @@ export function createReaderService(deps: ReaderDeps) {
         return { status: 'no-such-page' };
       }
 
+      /*
+       * The member is never sent the clean page. They are sent THEIR
+       * copy, with their account code burned into it, so a page that
+       * turns up on a forum can be traced back to an account.
+       *
+       * Made on first view and kept, because marking costs about 300 ms
+       * for a reading page and 1.1 s for a zoom one - acceptable once,
+       * absurd on every page turn. The cost of keeping it is real and
+       * recorded: one copy per member per page per size they open.
+       */
+      const cleanKey = pageImageKey({
+        productId: product.id,
+        versionId: version.id,
+        pageNumber: page.pageNumber,
+        size: input.size,
+      });
+
+      const markedKey = markedPageKey({
+        userId: input.userId,
+        versionId: version.id,
+        pageNumber: page.pageNumber,
+        size: input.size,
+      });
+
+      if (!(await storage.exists(markedKey))) {
+        const clean = await storage.get(cleanKey);
+
+        await storage.put({
+          key: markedKey,
+          body: await mark({
+            bytes: clean,
+            reference: accountReference(input.userId),
+          }),
+          contentType: 'image/webp',
+        });
+      }
+
       const url = await storage.signedDownloadUrl({
-        key: pageImageKey({
-          productId: product.id,
-          versionId: version.id,
-          pageNumber: page.pageNumber,
-          size: input.size,
-        }),
+        key: markedKey,
         expiresInSeconds: PAGE_URL_SECONDS,
         /*
          * No filename, deliberately. `filename` makes the signed URL ask

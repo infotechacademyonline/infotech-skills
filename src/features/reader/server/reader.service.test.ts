@@ -24,6 +24,8 @@ function deps(
     version?: typeof VERSION | null;
     page?: typeof PAGE | null;
     allowed?: boolean;
+    /** A marked copy that is already in the bucket. */
+    marked?: string;
   } = {},
 ) {
   /* Typed parameter, so the assertions below can read what it was
@@ -40,10 +42,53 @@ function deps(
     overrides.page === undefined ? PAGE : overrides.page,
   );
 
+  /*
+   * A bucket that remembers. The marking path asks whether a copy is
+   * already there and writes one when it is not, so a fake that always
+   * says "no" would hide the caching entirely.
+   */
+  const objects = new Map<string, Uint8Array>();
+  objects.set(
+    'products/prod-1/versions/ver-1/pages/3-reading.webp',
+    new Uint8Array([1, 2, 3]),
+  );
+  objects.set(
+    'products/prod-1/versions/ver-1/pages/3-zoom.webp',
+    new Uint8Array([4, 5, 6]),
+  );
+  if (overrides.marked) {
+    objects.set(overrides.marked, new Uint8Array([9, 9, 9]));
+  }
+
+  const exists = vi.fn(async (key: string) => objects.has(key));
+  const get = vi.fn(async (key: string) => {
+    const found = objects.get(key);
+    if (!found) throw new Error(`no such object: ${key}`);
+    return found;
+  });
+  const put = vi.fn(
+    async (object: {
+      key: string;
+      body: Uint8Array | string;
+      contentType: string;
+    }) => {
+      objects.set(object.key, object.body as Uint8Array);
+    },
+  );
+  const mark = vi.fn(
+    async (_input: { bytes: Uint8Array; reference: string }) =>
+      new Uint8Array([7, 7, 7]),
+  );
+
   return {
     signedDownloadUrl,
     hasAccess,
     findPage,
+    exists,
+    get,
+    put,
+    mark,
+    objects,
     service: createReaderService({
       products: {
         findBySlug: vi.fn(async () =>
@@ -57,7 +102,8 @@ function deps(
       },
       entitlements: { hasAccess },
       pages: { findPage },
-      storage: { signedDownloadUrl },
+      storage: { signedDownloadUrl, exists, get, put },
+      mark,
     }),
   };
 }
@@ -82,8 +128,9 @@ describe('who may see a page', () => {
       expiresInSeconds: PAGE_URL_SECONDS,
     });
 
+    /* THEIR copy, not the clean one. */
     expect(signedDownloadUrl).toHaveBeenCalledWith({
-      key: 'products/prod-1/versions/ver-1/pages/3-reading.webp',
+      key: `marked/${USER_ID}/ver-1/pages/3-reading.webp`,
       expiresInSeconds: 60,
     });
   });
@@ -161,7 +208,7 @@ describe('who may see a page', () => {
 
     expect(signedDownloadUrl).toHaveBeenCalledWith(
       expect.objectContaining({
-        key: 'products/prod-1/versions/ver-1/pages/3-zoom.webp',
+        key: `marked/${USER_ID}/ver-1/pages/3-zoom.webp`,
       }),
     );
   });
@@ -186,6 +233,80 @@ describe('who may see a page', () => {
     await service.pageFor(ask);
 
     expect(signedDownloadUrl.mock.calls[0]?.[0].expiresInSeconds).toBe(60);
+  });
+});
+
+describe("the member's own copy", () => {
+  it('never signs the clean page', async () => {
+    const { service, signedDownloadUrl } = deps();
+
+    await service.pageFor(ask);
+
+    /*
+     * The one assertion this whole feature exists for. A clean page
+     * handed to a member is a page that, if it leaks, points at nobody.
+     */
+    const key = signedDownloadUrl.mock.calls[0]?.[0].key ?? '';
+    expect(key.startsWith('marked/')).toBe(true);
+    expect(key).not.toContain('products/');
+  });
+
+  it('marks the page with the account code, not the raw id', async () => {
+    const { service, mark } = deps();
+
+    await service.pageFor(ask);
+
+    /* ISK-<last 8 hex>, uppercase - the code support can read out on a
+       call, not a uuid nobody can quote down a phone. */
+    expect(mark).toHaveBeenCalledWith({
+      bytes: new Uint8Array([1, 2, 3]),
+      reference: 'ISK-AB16C7E3',
+    });
+  });
+
+  it('keeps the copy, and does not make it twice', async () => {
+    const { service, mark, put } = deps();
+
+    await service.pageFor(ask);
+    await service.pageFor(ask);
+    await service.pageFor(ask);
+
+    /* 300 ms a page the first time is a cost worth paying once. Paying
+       it on every page turn is not. */
+    expect(mark).toHaveBeenCalledTimes(1);
+    expect(put).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not re-read the clean page when a copy already exists', async () => {
+    const { service, get, mark } = deps({
+      marked: `marked/${USER_ID}/ver-1/pages/3-reading.webp`,
+    });
+
+    await service.pageFor(ask);
+
+    expect(get).not.toHaveBeenCalled();
+    expect(mark).not.toHaveBeenCalled();
+  });
+
+  it('gives two members two different copies', async () => {
+    const other = '01a26245-eece-753a-8aff-000000000001';
+    const { service, signedDownloadUrl } = deps();
+
+    await service.pageFor(ask);
+    await service.pageFor({ ...ask, userId: other });
+
+    const first = signedDownloadUrl.mock.calls[0]?.[0].key;
+    const second = signedDownloadUrl.mock.calls[1]?.[0].key;
+
+    expect(first).not.toEqual(second);
+  });
+
+  it('stores the copy as a WebP, so the browser displays it', async () => {
+    const { service, put } = deps();
+
+    await service.pageFor(ask);
+
+    expect(put.mock.calls[0]?.[0].contentType).toBe('image/webp');
   });
 });
 

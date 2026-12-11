@@ -10,6 +10,8 @@
 export {
   accountReference,
   isSafeStorageKey,
+  MARKED_PREFIX,
+  markedPageKey,
   PAGES_PREFIX,
   pageImageKey,
   STAMPED_PREFIX,

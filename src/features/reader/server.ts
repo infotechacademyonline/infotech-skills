@@ -17,6 +17,7 @@ import { storage, storageIsConfigured } from '@/features/storage/server';
 import { versionsRepository } from '@/features/versions/server';
 import { createPagesRepository } from './server/pages.repository';
 import { createReaderService } from './server/reader.service';
+import { markPage } from './watermark';
 
 /** The reader needs a bucket for the same reason downloads do. */
 export function readerIsConfigured(): boolean {
@@ -39,6 +40,7 @@ export function reader() {
     entitlements: entitlements(),
     pages: createPagesRepository(db),
     storage: storage(),
+    mark: markPage,
   });
 }
 

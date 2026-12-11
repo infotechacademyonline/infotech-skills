@@ -30,6 +30,9 @@ const MAX_KEY_BYTES = 1024;
 export const WORKBOOK_PREFIX = 'workbooks';
 
 /** Where per-buyer stamped copies live. Never the master. */
+/** Where per-member page images live. See markedPageKey. */
+export const MARKED_PREFIX = 'marked';
+
 export const STAMPED_PREFIX = 'stamped';
 
 /**
@@ -195,6 +198,42 @@ export function pageImageKey(input: {
 
   if (!isSafeStorageKey(key)) {
     throw new Error('Built an unusable page image key.');
+  }
+
+  return key;
+}
+
+/**
+ * One page of one version, marked for one member.
+ *
+ * Parallel to stampedCopyKey, and for the same reason: a derived copy
+ * that belongs to one account and must never be served to another. Keyed
+ * by user first so that everything made for one member sits under one
+ * prefix - which is what makes "delete what we made for this account"
+ * a prefix delete rather than a hunt.
+ *
+ * It reuses pageImageKey's rules for the page number and the size, so a
+ * marked page and the clean page it came from can never disagree about
+ * what is a legal page or a legal size.
+ */
+export function markedPageKey(input: {
+  userId: string;
+  versionId: string;
+  pageNumber: number;
+  size: string;
+}): string {
+  /* Validate exactly as the clean key does, then re-root it. */
+  const tail = pageImageKey({
+    productId: 'x',
+    versionId: input.versionId,
+    pageNumber: input.pageNumber,
+    size: input.size,
+  }).split('/versions/')[1];
+
+  const key = `${MARKED_PREFIX}/${input.userId}/${tail}`;
+
+  if (!isSafeStorageKey(key)) {
+    throw new Error('A marked-page key built from these ids is not safe.');
   }
 
   return key;
