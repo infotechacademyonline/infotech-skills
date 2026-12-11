@@ -24,6 +24,10 @@ import { basename } from 'node:path';
 import type { Db } from '@/db/client';
 import { createDbClient } from '@/db/client';
 import { products } from '@/db/schema';
+import { buildPages } from '@/features/reader/pages.builder';
+import { renderPages } from '@/features/reader/render';
+import { createPagesRepository } from '@/features/reader/server/pages.repository';
+import { storage } from '@/features/storage/server';
 import { versionsRepository, versionsWith } from '@/features/versions/server';
 import { VersionError } from '@/features/versions/server/versions.service';
 import { makePlaceholderPdf } from './lib/placeholder-pdf';
@@ -177,7 +181,38 @@ async function main(db: Db): Promise<void> {
   const pages = text(flags.get('pages'));
 
   try {
-    const published = await versionsWith(db).publish({
+    /*
+     * The renderer is wired HERE, in the script, and nowhere the
+     * application can reach. It drags @napi-rs/canvas and its native
+     * Skia binary behind it, which Turbopack cannot bundle - and which
+     * has no business in a serverless function anyway, since rendering a
+     * 200-page workbook takes about eight minutes and Vercel allows five.
+     */
+    const bucket = storage();
+    const pageRows = createPagesRepository(db);
+
+    const pagesPort = {
+      build: (input: {
+        productId: string;
+        versionId: string;
+        body: Uint8Array;
+      }) => buildPages({ storage: bucket, render: renderPages }, input),
+      save: async (input: {
+        versionId: string;
+        pages: {
+          pageNumber: number;
+          widthPt: number;
+          heightPt: number;
+          text: string;
+        }[];
+      }) => {
+        await pageRows.createAll(
+          input.pages.map((page) => ({ versionId: input.versionId, ...page })),
+        );
+      },
+    };
+
+    const published = await versionsWith(db, pagesPort).publish({
       productSlug: slug,
       versionLabel: label,
       body,
