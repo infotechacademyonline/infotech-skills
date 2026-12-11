@@ -60,6 +60,10 @@ function deps(
     objects.set(overrides.marked, new Uint8Array([9, 9, 9]));
   }
 
+  const listForVersion = vi.fn(async () => [
+    PAGE,
+    { pageNumber: 4, widthPt: 595.28, heightPt: 841.89 },
+  ]);
   const exists = vi.fn(async (key: string) => objects.has(key));
   const get = vi.fn(async (key: string) => {
     const found = objects.get(key);
@@ -84,6 +88,7 @@ function deps(
     signedDownloadUrl,
     hasAccess,
     findPage,
+    listForVersion,
     exists,
     get,
     put,
@@ -101,7 +106,7 @@ function deps(
         ),
       },
       entitlements: { hasAccess },
-      pages: { findPage },
+      pages: { findPage, listForVersion },
       storage: { signedDownloadUrl, exists, get, put },
       mark,
     }),
@@ -233,6 +238,64 @@ describe('who may see a page', () => {
     await service.pageFor(ask);
 
     expect(signedDownloadUrl.mock.calls[0]?.[0].expiresInSeconds).toBe(60);
+  });
+});
+
+describe('opening a workbook', () => {
+  it('gives the reader the title and the pages', async () => {
+    const { service } = deps();
+
+    expect(
+      await service.openingFor({ slug: 'trace', userId: USER_ID }),
+    ).toEqual({
+      status: 'ready',
+      title: 'TRACE Cybersecurity Workbook',
+      pages: [PAGE, { pageNumber: 4, widthPt: 595.28, heightPt: 841.89 }],
+    });
+  });
+
+  it('refuses a signed-out visitor without touching the catalogue', async () => {
+    const { service, listForVersion } = deps();
+
+    expect(await service.openingFor({ slug: 'trace', userId: null })).toEqual({
+      status: 'unauthenticated',
+    });
+    expect(listForVersion).not.toHaveBeenCalled();
+  });
+
+  it('refuses somebody who is not entitled', async () => {
+    const { service, listForVersion } = deps({ allowed: false });
+
+    expect(
+      await service.openingFor({ slug: 'trace', userId: USER_ID }),
+    ).toEqual({ status: 'denied', reason: 'not-entitled' });
+
+    /* Not even the page COUNT leaks to someone who has not bought it. */
+    expect(listForVersion).not.toHaveBeenCalled();
+  });
+
+  it('guards opening and reading with the same gate', async () => {
+    /*
+     * The two entry points ask the same question - who are you, do you
+     * own this, is it published - and the danger is that they drift,
+     * leaving a reader that lists pages it then refuses to show. Both
+     * are asked here with the same refusal set up.
+     */
+    for (const override of [
+      { allowed: false },
+      { product: null },
+      { version: null },
+    ] as const) {
+      const { service } = deps(override);
+
+      const opening = await service.openingFor({
+        slug: 'trace',
+        userId: USER_ID,
+      });
+      const page = await service.pageFor(ask);
+
+      expect(opening.status).toBe(page.status);
+    }
   });
 });
 

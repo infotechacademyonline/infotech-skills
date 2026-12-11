@@ -38,6 +38,7 @@ import type { EntitlementRow } from '@/features/entitlements/server/entitlements
  */
 const listForUser = vi.fn<() => Promise<EntitlementRow[]>>();
 const downloadsAreConfigured = vi.fn<() => boolean>();
+const readerIsConfigured = vi.fn<() => boolean>();
 
 vi.mock('@/features/auth/server/session', () => ({
   requireUser: async () => ({ id: 'user-1', email: 'buyer@example.test' }),
@@ -49,6 +50,13 @@ vi.mock('@/features/entitlements/server', () => ({
 
 vi.mock('@/features/downloads/server', () => ({
   downloadsAreConfigured: () => downloadsAreConfigured(),
+}));
+
+/* Mocked for the same reason as downloads: importing the real module
+   reaches storage, which validates environment variables the moment it
+   loads, and this test has none. */
+vi.mock('@/features/reader/server', () => ({
+  readerIsConfigured: () => readerIsConfigured(),
 }));
 
 import LibraryPage from './page';
@@ -94,6 +102,7 @@ function downloadLinksIn(tree: unknown) {
 beforeEach(() => {
   vi.clearAllMocks();
   downloadsAreConfigured.mockReturnValue(true);
+  readerIsConfigured.mockReturnValue(true);
   listForUser.mockResolvedValue([anEntitlement()]);
 });
 
@@ -165,5 +174,41 @@ describe('the library, when storage is not configured', () => {
     expect(
       screen.getByText('TRACE Cybersecurity Incident Investigation Workbook'),
     ).toBeTruthy();
+  });
+});
+
+describe('reading online', () => {
+  it('offers a Read link for a membership, which cannot download', async () => {
+    listForUser.mockResolvedValue([anEntitlement({ access: 'read_online' })]);
+
+    render(await LibraryPage());
+
+    const read = screen.getByRole('link', { name: /read .* online/i });
+
+    expect(read.getAttribute('href')).toBe(
+      '/reader/trace-incident-investigation',
+    );
+  });
+
+  it('offers it to a buyer too', async () => {
+    listForUser.mockResolvedValue([anEntitlement({ access: 'download' })]);
+
+    render(await LibraryPage());
+
+    /* Owning the file is no reason to be made to download it before
+       looking at it. */
+    expect(screen.getByRole('link', { name: /read .* online/i })).toBeTruthy();
+  });
+
+  it('says so plainly when the reader has nowhere to read from', async () => {
+    readerIsConfigured.mockReturnValue(false);
+    listForUser.mockResolvedValue([anEntitlement({ access: 'read_online' })]);
+
+    render(await LibraryPage());
+
+    /* A dead button is a worse answer than an honest sentence - the same
+       judgement the download button already makes. */
+    expect(screen.queryByRole('link', { name: /read .* online/i })).toBeNull();
+    expect(screen.getByText('Reading unavailable')).toBeTruthy();
   });
 });

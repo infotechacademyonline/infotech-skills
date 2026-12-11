@@ -44,7 +44,11 @@ export function reader() {
   });
 }
 
-export type { PageDecision, ReaderSize } from './server/reader.service';
+export type {
+  OpeningDecision,
+  PageDecision,
+  ReaderSize,
+} from './server/reader.service';
 export {
   isReaderSize,
   PAGE_URL_SECONDS,

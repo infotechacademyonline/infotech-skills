@@ -47,6 +47,17 @@ export function isReaderSize(value: unknown): value is ReaderSize {
   );
 }
 
+/** What the reader needs before it can draw anything. */
+export type OpeningDecision =
+  | {
+      status: 'ready';
+      title: string;
+      pages: { pageNumber: number; widthPt: number; heightPt: number }[];
+    }
+  | { status: 'unauthenticated' }
+  | { status: 'denied'; reason: 'no-such-product' | 'not-entitled' }
+  | { status: 'unpublished'; productId: string };
+
 export type PageDecision =
   | {
       status: 'ready';
@@ -76,6 +87,9 @@ export interface ReaderDeps {
     ): Promise<boolean>;
   };
   pages: {
+    listForVersion(
+      versionId: string,
+    ): Promise<{ pageNumber: number; widthPt: number; heightPt: number }[]>;
     findPage(
       versionId: string,
       pageNumber: number,
@@ -97,45 +111,82 @@ export interface ReaderDeps {
 export function createReaderService(deps: ReaderDeps) {
   const { products, versions, entitlements, pages, storage, mark } = deps;
 
+  /**
+   * Who are you, do you own this, and is there anything published?
+   *
+   * Shared by both entry points on purpose. Opening a workbook and
+   * fetching one of its pages are the same question asked twice, and
+   * two paywalls written separately are two paywalls that drift apart -
+   * which is how a reader ends up listing the pages of a workbook it
+   * then refuses to show.
+   */
+  async function admit(input: { slug: string; userId: string | null }) {
+    if (!input.userId) {
+      return { refusal: { status: 'unauthenticated' } as const };
+    }
+
+    const product = await products.findBySlug(input.slug);
+
+    if (!product) {
+      return {
+        refusal: { status: 'denied', reason: 'no-such-product' } as const,
+      };
+    }
+
+    /*
+     * `read_online`, not `download`. A membership grants reading and
+     * nothing else, and the ranking in the entitlements feature means a
+     * buyer - who holds `download` - satisfies this too. Asking for
+     * `download` here would lock members out of the one thing their
+     * membership is for.
+     */
+    if (
+      !(await entitlements.hasAccess(input.userId, product.id, 'read_online'))
+    ) {
+      return { refusal: { status: 'denied', reason: 'not-entitled' } as const };
+    }
+
+    const version = await versions.findCurrent(product.id);
+
+    if (!version) {
+      return {
+        refusal: { status: 'unpublished', productId: product.id } as const,
+      };
+    }
+
+    /* The id is returned, not re-read from the input, so that callers
+       get it already narrowed to a string. */
+    return { product, version, userId: input.userId };
+  }
+
   return {
+    /** Everything needed to open a workbook: its title and its pages. */
+    async openingFor(input: {
+      slug: string;
+      userId: string | null;
+    }): Promise<OpeningDecision> {
+      const admitted = await admit(input);
+
+      if ('refusal' in admitted) return admitted.refusal;
+
+      return {
+        status: 'ready',
+        title: admitted.product.title,
+        pages: await pages.listForVersion(admitted.version.id),
+      };
+    },
+
     async pageFor(input: {
       slug: string;
       pageNumber: number;
       size: ReaderSize;
       userId: string | null;
     }): Promise<PageDecision> {
-      if (!input.userId) {
-        return { status: 'unauthenticated' };
-      }
+      const admitted = await admit(input);
 
-      const product = await products.findBySlug(input.slug);
+      if ('refusal' in admitted) return admitted.refusal;
 
-      if (!product) {
-        return { status: 'denied', reason: 'no-such-product' };
-      }
-
-      /*
-       * `read_online`, not `download`. A membership grants reading and
-       * nothing else, and the ranking in the entitlements feature means a
-       * buyer - who holds `download` - satisfies this too. Asking for
-       * `download` here would lock members out of the one thing their
-       * membership is for.
-       */
-      const allowed = await entitlements.hasAccess(
-        input.userId,
-        product.id,
-        'read_online',
-      );
-
-      if (!allowed) {
-        return { status: 'denied', reason: 'not-entitled' };
-      }
-
-      const version = await versions.findCurrent(product.id);
-
-      if (!version) {
-        return { status: 'unpublished', productId: product.id };
-      }
+      const { product, version, userId } = admitted;
 
       /*
        * Does this page exist? Asked before anything is signed, so that
@@ -167,7 +218,7 @@ export function createReaderService(deps: ReaderDeps) {
       });
 
       const markedKey = markedPageKey({
-        userId: input.userId,
+        userId,
         versionId: version.id,
         pageNumber: page.pageNumber,
         size: input.size,
@@ -180,7 +231,7 @@ export function createReaderService(deps: ReaderDeps) {
           key: markedKey,
           body: await mark({
             bytes: clean,
-            reference: accountReference(input.userId),
+            reference: accountReference(userId),
           }),
           contentType: 'image/webp',
         });

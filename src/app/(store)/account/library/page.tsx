@@ -31,8 +31,15 @@
  * it is replaced by is the same promise this file has always made: a dead
  * button is a worse answer than an honest sentence.
  *
- * The online reader is still to come (4.5), so a `read_online` entitlement
- * still gets no button of its own.
+ * The reader (4.5) is a real page now, so every entitlement gets a "Read"
+ * button - a membership because reading is all it grants, and a purchase
+ * because owning a file is no reason to be made to download it before
+ * looking at it.
+ *
+ * That one IS a <Link>. Unlike the download href, /reader/{slug} only
+ * READS: prefetching it costs a page render that was about to happen
+ * anyway and records nothing. The rule is about what a route DOES, not
+ * about which component is nicer.
  */
 
 import { BookOpen, Download, Eye, Library } from 'lucide-react';
@@ -43,6 +50,7 @@ import { Card } from '@/components/ui/card';
 import { requireUser } from '@/features/auth/server/session';
 import { downloadsAreConfigured } from '@/features/downloads/server';
 import { entitlements } from '@/features/entitlements/server';
+import { readerIsConfigured } from '@/features/reader/server';
 
 export const metadata: Metadata = {
   title: 'Your library',
@@ -80,6 +88,7 @@ export default async function LibraryPage() {
    * it could differ between workbooks.
    */
   const downloadsReady = downloadsAreConfigured();
+  const readerReady = readerIsConfigured();
 
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-12 sm:px-6 sm:py-16">
@@ -170,6 +179,26 @@ export default async function LibraryPage() {
                         </span>
                       ))}
 
+                    {readerReady ? (
+                      <Link
+                        href={`/reader/${item.productSlug}`}
+                        className={buttonClasses(
+                          item.access === 'download' ? 'outline' : 'primary',
+                          'sm',
+                        )}
+                        /* Every row says "Read", so the visible text alone
+                           is ambiguous to anyone listing the page's links. */
+                        aria-label={`Read ${item.productTitle} online`}
+                      >
+                        <BookOpen className="size-4" aria-hidden="true" />
+                        Read
+                      </Link>
+                    ) : (
+                      <span className="text-fg-subtle text-xs">
+                        Reading unavailable
+                      </span>
+                    )}
+
                     <Link
                       href={`/workbooks/${item.productSlug}`}
                       className={buttonClasses('outline', 'sm')}
@@ -187,7 +216,7 @@ export default async function LibraryPage() {
       {owned.length > 0 && (
         <p className="text-fg-subtle mt-6 text-xs">
           {downloadsReady
-            ? 'Download as often as you need. The online reader arrives with 4.5.'
+            ? 'Download as often as you need, or read online without downloading anything.'
             : 'Downloads are not available right now. Your access is already recorded, so nothing here will need buying again.'}
         </p>
       )}
