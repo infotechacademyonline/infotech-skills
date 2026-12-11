@@ -5,7 +5,7 @@ import 'server-only';
  * Writing and counting the page rows behind a version.
  * Called by: the page builder (publish time) and, later, the reader.
  */
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import type { Db } from '@/db/client';
 import { productVersionPages } from '@/db/schema';
 
@@ -38,6 +38,33 @@ export function createPagesRepository(db: Db) {
         .returning({ id: productVersionPages.id });
 
       return rows.length;
+    },
+
+    /**
+     * One page of one version, or null.
+     *
+     * The reader asks this before signing anything, so that page 400 of a
+     * 12-page workbook is a 404 rather than a signed URL to an object
+     * that is not there - which the bucket would answer with its own XML
+     * error, in the member's browser, where it means nothing to them.
+     */
+    async findPage(versionId: string, pageNumber: number) {
+      const [row] = await db
+        .select({
+          pageNumber: productVersionPages.pageNumber,
+          widthPt: productVersionPages.widthPt,
+          heightPt: productVersionPages.heightPt,
+        })
+        .from(productVersionPages)
+        .where(
+          and(
+            eq(productVersionPages.versionId, versionId),
+            eq(productVersionPages.pageNumber, pageNumber),
+          ),
+        )
+        .limit(1);
+
+      return row ?? null;
     },
 
     async listForVersion(versionId: string) {
