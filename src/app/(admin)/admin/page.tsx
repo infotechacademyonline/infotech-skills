@@ -64,10 +64,11 @@ export default async function AdminOverviewPage() {
       <Card className="mt-8 p-5">
         <p className="text-fg text-sm font-semibold">Not here yet</p>
         <p className="text-fg-muted mt-1 text-xs">
-          Products, versions, orders and refunds are still done from a terminal.
-          Publishing a workbook is <code>pnpm workbook:publish</code>
-          {'; '}everything else is SQL. Each one lands here as it is built, and
-          each will write to the audit log.
+          Writing product copy, setting prices and uploading a new workbook file
+          are still done from a terminal. Publishing a file is{' '}
+          <code>pnpm workbook:publish</code>
+          {'; '}the rest is SQL. Each one lands here as it is built, and each
+          writes to the audit log.
         </p>
       </Card>
     </>

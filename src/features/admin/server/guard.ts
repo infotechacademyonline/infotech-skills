@@ -56,3 +56,19 @@ export async function requireStaff(): Promise<CurrentUser> {
 export async function requireAdmin(): Promise<CurrentUser> {
   return requireRole('admin');
 }
+
+/**
+ * For changing the catalogue.
+ *
+ * `editor` is the role that owns what the shop sells and what it ships,
+ * and until now it meant something only on the publish CLI. Putting a
+ * product on sale, taking it off, and deciding which file a buyer
+ * receives all belong to the same person, so they share one check.
+ *
+ * Support is deliberately left out. Support fixes individual customers;
+ * nobody handling a ticket should be one misclick from unpublishing the
+ * catalogue.
+ */
+export async function requireEditor(): Promise<CurrentUser> {
+  return requireRole('editor');
+}

@@ -14,3 +14,8 @@ import { roleAtLeast } from '@/features/auth/roles';
 export function canRefund(role: unknown): boolean {
   return roleAtLeast(role, 'admin');
 }
+
+/** Putting things on sale, and choosing which file ships: editor and above. */
+export function canEditCatalog(role: unknown): boolean {
+  return roleAtLeast(role, 'editor');
+}

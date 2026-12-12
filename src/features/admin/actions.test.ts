@@ -11,6 +11,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const requireStaff = vi.fn();
 const requireAdmin = vi.fn();
+const requireEditor = vi.fn();
+const productDetail = vi.fn();
+const setStatus = vi.fn();
+const makeCurrent = vi.fn();
 const findOrder = vi.fn();
 const stripeRefund = vi.fn();
 const stripeConfigured = vi.fn();
@@ -29,6 +33,14 @@ vi.mock('@/db', () => ({ getDb: () => ({}) }));
 vi.mock('./server/guard', () => ({
   requireStaff: () => requireStaff(),
   requireAdmin: () => requireAdmin(),
+  requireEditor: () => requireEditor(),
+}));
+vi.mock('./server/products', () => ({
+  createAdminProductsRepository: () => ({
+    detail: (slug: string) => productDetail(slug),
+    setStatus: (id: string, status: string) => setStatus(id, status),
+    makeVersionCurrent: (p: string, v: string) => makeCurrent(p, v),
+  }),
 }));
 vi.mock('@/features/orders/server/orders.repository', () => ({
   createOrdersRepository: () => ({ findById: (id: string) => findOrder(id) }),
@@ -68,8 +80,10 @@ vi.mock('@/features/audit/server', () => ({
 
 import {
   grantEntitlementAction,
+  promoteVersionAction,
   refundOrderAction,
   revokeEntitlementAction,
+  setProductStatusAction,
 } from './actions';
 
 const STAFF = {
@@ -97,6 +111,18 @@ const PAID_ORDER = {
 
 const REFUND = { orderId: 'order-1', reason: 'Duplicate purchase' };
 
+const VERSION_OLD = { id: 'ver-old', versionLabel: '1.0', isCurrent: true };
+const VERSION_NEW = { id: 'ver-new', versionLabel: '2.0', isCurrent: false };
+
+const WORKBOOK = {
+  id: 'prod-1',
+  slug: 'trace-incident-investigation',
+  title: 'Trace an Incident',
+  status: 'draft',
+  hasCurrentVersion: true,
+  versions: [VERSION_NEW, VERSION_OLD],
+};
+
 const GOOD = {
   email: 'buyer@example.test',
   slug: 'trace-incident-investigation',
@@ -113,6 +139,10 @@ beforeEach(() => {
   record.mockResolvedValue({ id: 'audit-1' });
   auditList.mockResolvedValue({ events: [], more: false });
   requireAdmin.mockResolvedValue({ ...STAFF, role: 'admin' });
+  requireEditor.mockResolvedValue({ ...STAFF, role: 'editor' });
+  productDetail.mockResolvedValue(WORKBOOK);
+  setStatus.mockResolvedValue(undefined);
+  makeCurrent.mockResolvedValue(1);
   stripeConfigured.mockReturnValue(true);
   findOrder.mockResolvedValue(PAID_ORDER);
   stripeRefund.mockResolvedValue({
@@ -394,5 +424,171 @@ describe('refunding an order', () => {
     /* Matching on the order alone would make a second, legitimate
        refund invisible. It is the refund id that identifies a replay. */
     expect(record).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('putting a workbook on sale', () => {
+  it('needs editor, not support', async () => {
+    await setProductStatusAction(
+      {},
+      form({ slug: WORKBOOK.slug, status: 'published' }),
+    );
+
+    /* Nobody handling a support ticket should be one misclick from
+       unpublishing the catalogue. */
+    expect(requireEditor).toHaveBeenCalledTimes(1);
+    expect(requireStaff).not.toHaveBeenCalled();
+  });
+
+  it('changes nothing when the guard refuses', async () => {
+    requireEditor.mockRejectedValue(new Error('NEXT_NOT_FOUND'));
+
+    await expect(
+      setProductStatusAction(
+        {},
+        form({ slug: WORKBOOK.slug, status: 'published' }),
+      ),
+    ).rejects.toThrow();
+    expect(setStatus).not.toHaveBeenCalled();
+  });
+
+  it('REFUSES to publish a workbook with no current version', async () => {
+    productDetail.mockResolvedValue({ ...WORKBOOK, hasCurrentVersion: false });
+
+    const result = await setProductStatusAction(
+      {},
+      form({ slug: WORKBOOK.slug, status: 'published' }),
+    );
+
+    /*
+     * The worst state the shop can be in: somebody pays and receives
+     * nothing, and the first anyone hears of it is an email from them.
+     */
+    expect(result.error).toMatch(/cannot be delivered/i);
+    expect(setStatus).not.toHaveBeenCalled();
+  });
+
+  it('still allows UNpublishing one with no current version', async () => {
+    productDetail.mockResolvedValue({
+      ...WORKBOOK,
+      status: 'published',
+      hasCurrentVersion: false,
+    });
+
+    const result = await setProductStatusAction(
+      {},
+      form({ slug: WORKBOOK.slug, status: 'draft' }),
+    );
+
+    /* The check exists to stop undeliverable things going ON sale.
+       Blocking the fix would be precisely backwards. */
+    expect(result.done).toBeTruthy();
+    expect(setStatus).toHaveBeenCalledWith('prod-1', 'draft');
+  });
+
+  it('records nothing when the status already matches', async () => {
+    const result = await setProductStatusAction(
+      {},
+      form({ slug: WORKBOOK.slug, status: 'draft' }),
+    );
+
+    expect(result.error).toMatch(/already draft/i);
+    expect(setStatus).not.toHaveBeenCalled();
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it('refuses a status it does not know', async () => {
+    const result = await setProductStatusAction(
+      {},
+      form({ slug: WORKBOOK.slug, status: 'on-fire' }),
+    );
+
+    expect(result.error).toBeTruthy();
+    expect(setStatus).not.toHaveBeenCalled();
+  });
+
+  it('logs where it moved from, not just where it moved to', async () => {
+    await setProductStatusAction(
+      {},
+      form({ slug: WORKBOOK.slug, status: 'published' }),
+    );
+
+    expect(record.mock.calls[0]?.[0]).toMatchObject({
+      action: 'product.updated',
+      details: { from: 'draft', to: 'published' },
+    });
+  });
+
+  it('refreshes the storefront, not only the panel', async () => {
+    await setProductStatusAction(
+      {},
+      form({ slug: WORKBOOK.slug, status: 'published' }),
+    );
+
+    /* Staff would otherwise reasonably believe it had not worked. */
+    expect(revalidatePath).toHaveBeenCalledWith('/shop');
+    expect(revalidatePath).toHaveBeenCalledWith(`/workbooks/${WORKBOOK.slug}`);
+  });
+});
+
+describe('changing which file buyers receive', () => {
+  it('needs editor', async () => {
+    requireEditor.mockRejectedValue(new Error('NEXT_NOT_FOUND'));
+
+    await expect(
+      promoteVersionAction(
+        {},
+        form({ slug: WORKBOOK.slug, versionId: 'ver-new' }),
+      ),
+    ).rejects.toThrow();
+    expect(makeCurrent).not.toHaveBeenCalled();
+  });
+
+  it('refuses a version belonging to another workbook', async () => {
+    const result = await promoteVersionAction(
+      {},
+      form({ slug: WORKBOOK.slug, versionId: 'ver-somebody-elses' }),
+    );
+
+    /* Pasting the wrong id must not leave a product pointing at
+       another product's file. */
+    expect(result.error).toMatch(/does not belong/i);
+    expect(makeCurrent).not.toHaveBeenCalled();
+  });
+
+  it('does nothing when it is already current', async () => {
+    const result = await promoteVersionAction(
+      {},
+      form({ slug: WORKBOOK.slug, versionId: 'ver-old' }),
+    );
+
+    expect(result.error).toMatch(/already the current/i);
+    expect(makeCurrent).not.toHaveBeenCalled();
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it('records what it replaced, which is what a rollback needs', async () => {
+    await promoteVersionAction(
+      {},
+      form({ slug: WORKBOOK.slug, versionId: 'ver-new' }),
+    );
+
+    expect(record.mock.calls[0]?.[0]).toMatchObject({
+      action: 'version.promoted',
+      subject: { type: 'version', id: 'ver-new' },
+      details: { versionLabel: '2.0', replaced: '1.0' },
+    });
+  });
+
+  it('writes no entry when the update moved no rows', async () => {
+    makeCurrent.mockResolvedValue(0);
+
+    const result = await promoteVersionAction(
+      {},
+      form({ slug: WORKBOOK.slug, versionId: 'ver-new' }),
+    );
+
+    expect(result.error).toBeTruthy();
+    expect(record).not.toHaveBeenCalled();
   });
 });

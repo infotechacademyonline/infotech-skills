@@ -26,6 +26,11 @@ export const AUDIT_ACTIONS = [
   'order.refunded',
   'product.created',
   'product.updated',
+  /* The file a buyer receives changed, without anything new being
+     published. `promoted`, not `made-current`: the past-tense rule
+     below caught that one, and renaming it was cheaper than carving an
+     exception into a rule whose whole value is having none. */
+  'version.promoted',
   'user.role-changed',
 ] as const;
 

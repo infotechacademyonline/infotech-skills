@@ -21,9 +21,15 @@ import {
   createAdminOrdersRepository,
   createAdminOrdersService,
 } from './server/orders';
+import { createAdminProductsRepository } from './server/products';
 
 export type { MemberSummary } from './server/members';
 export type { OrderListRow } from './server/orders';
+export type {
+  ProductDetail,
+  ProductListRow,
+  ProductVersionRow,
+} from './server/products';
 
 /**
  * Member lookup, wired to the shared pool.
@@ -43,4 +49,11 @@ export function members(db: Db = getDb()) {
  */
 export function adminOrders(db: Db = getDb()) {
   return createAdminOrdersService(createAdminOrdersRepository(db));
+}
+
+/**
+ * The catalogue, as staff manage it.
+ */
+export function adminProducts(db: Db = getDb()) {
+  return createAdminProductsRepository(db);
 }

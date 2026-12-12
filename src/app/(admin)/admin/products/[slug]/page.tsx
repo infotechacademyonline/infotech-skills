@@ -1,0 +1,122 @@
+/**
+ * (admin)/admin/products/[slug]/page.tsx
+ * One workbook: whether it is on sale, and which file buyers receive.
+ */
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { Card } from '@/components/ui/card';
+import { CatalogueActions } from '@/features/admin/catalogue-actions';
+import { canEditCatalog } from '@/features/admin/roles';
+import { adminProducts } from '@/features/admin/server';
+import { requireStaff } from '@/features/admin/server/guard';
+
+export const metadata: Metadata = { title: 'Product' };
+export const dynamic = 'force-dynamic';
+
+const when = new Intl.DateTimeFormat('en-GB', {
+  dateStyle: 'medium',
+  timeZone: 'UTC',
+});
+
+function size(bytes: number | null): string {
+  if (bytes === null) return 'size unknown';
+  return `${(bytes / 1_000_000).toFixed(1)} MB`;
+}
+
+export default async function ProductDetailPage({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}) {
+  const staff = await requireStaff();
+  const { slug } = await params;
+
+  const product = await adminProducts().detail(slug);
+
+  if (!product) notFound();
+
+  const mayEdit = canEditCatalog(staff.role);
+
+  return (
+    <>
+      <Link href="/admin/products" className="text-fg-muted text-xs">
+        ← All products
+      </Link>
+
+      <h1 className="text-fg mt-2 mb-1 text-2xl font-bold tracking-tight">
+        {product.title}
+      </h1>
+      <p className="text-fg-muted mb-6 text-sm">
+        <span className="font-mono">{product.slug}</span> ·{' '}
+        <span className="font-mono">{product.status}</span> · {product.level}
+      </p>
+
+      {product.status === 'published' && !product.hasCurrentVersion && (
+        <Card className="border-danger mb-4 p-4">
+          <p className="text-danger text-sm font-medium">
+            On sale with no current version
+          </p>
+          <p className="text-fg-muted mt-1 text-xs">
+            Somebody can buy this and receive nothing. Promote a version below,
+            or take it off sale.
+          </p>
+        </Card>
+      )}
+
+      {mayEdit ? (
+        <CatalogueActions slug={product.slug} status={product.status} />
+      ) : (
+        <Card className="mb-6 p-4">
+          <p className="text-fg-muted text-xs">
+            Changing what is on sale needs the editor role.
+          </p>
+        </Card>
+      )}
+
+      <h2 className="text-fg mt-8 mb-2 text-sm font-semibold">Versions</h2>
+
+      {product.versions.length === 0 ? (
+        <Card className="p-5">
+          <p className="text-fg-muted text-xs">
+            Nothing published yet. Use{' '}
+            <code>pnpm workbook:publish --as you@example.com</code> — uploading
+            a file from here is not built.
+          </p>
+        </Card>
+      ) : (
+        <ul className="flex list-none flex-col gap-2 p-0">
+          {product.versions.map((version) => (
+            <li key={version.id}>
+              <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
+                <div>
+                  <p className="text-fg text-sm font-medium">
+                    {version.versionLabel}
+                    {version.isCurrent && (
+                      <span className="text-accent ml-2 text-xs font-semibold">
+                        current
+                      </span>
+                    )}
+                  </p>
+                  <p className="text-fg-muted mt-0.5 text-xs">
+                    {version.pageCount ?? '?'} pages ·{' '}
+                    {size(version.fileSizeBytes)} · added{' '}
+                    {when.format(version.createdAt)}
+                    {version.changelog ? ` · ${version.changelog}` : ''}
+                  </p>
+                </div>
+
+                {!version.isCurrent && mayEdit && (
+                  <CatalogueActions
+                    slug={product.slug}
+                    promote={{ id: version.id, label: version.versionLabel }}
+                  />
+                )}
+              </Card>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}

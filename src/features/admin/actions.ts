@@ -25,8 +25,9 @@ import { createEntitlementsRepository } from '@/features/entitlements/server/ent
 import { createEntitlementsService } from '@/features/entitlements/server/entitlements.service';
 import { createOrdersRepository } from '@/features/orders/server/orders.repository';
 import { format, money } from '@/lib/money';
-import { requireAdmin, requireStaff } from './server/guard';
+import { requireAdmin, requireEditor, requireStaff } from './server/guard';
 import { createMembersRepository } from './server/members';
+import { createAdminProductsRepository } from './server/products';
 
 export interface AdminFormState {
   error?: string | undefined;
@@ -365,5 +366,157 @@ export async function refundOrderAction(
       `Refund of ${formatMoney(refund.amountCents, order.currency)} sent to ` +
       `Stripe (${refund.status}). The order and their access update when ` +
       `Stripe confirms it, usually within seconds.`,
+  };
+}
+
+const PRODUCT_STATUSES = ['draft', 'published', 'archived'] as const;
+type ProductStatus = (typeof PRODUCT_STATUSES)[number];
+
+function isProductStatus(value: unknown): value is ProductStatus {
+  return (
+    typeof value === 'string' &&
+    (PRODUCT_STATUSES as readonly string[]).includes(value)
+  );
+}
+
+/**
+ * Put a workbook on sale, or take it off.
+ *
+ * `editor` and above. Support fixes individual customers; nobody
+ * handling a ticket should be one misclick from unpublishing the shop.
+ */
+export async function setProductStatusAction(
+  _previous: AdminFormState,
+  formData: FormData,
+): Promise<AdminFormState> {
+  const staff = await requireEditor();
+
+  const slug = text(formData.get('slug'));
+  const status = formData.get('status');
+
+  if (slug === '' || !isProductStatus(status)) {
+    return {
+      error: 'That change was missing something; reload and try again.',
+    };
+  }
+
+  const db = getDb();
+  const repository = createAdminProductsRepository(db);
+  const product = await repository.detail(slug);
+
+  if (!product) {
+    return { error: `No workbook with the slug ${slug}.` };
+  }
+
+  if (product.status === status) {
+    /* Nothing moved, so nothing is recorded - the same rule the revoke
+       and the refund follow. */
+    return { error: `${product.title} is already ${status}.` };
+  }
+
+  /*
+   * Publishing something nobody can download.
+   *
+   * A published product with no current version can be bought and not
+   * delivered, which is the worst state in the shop: the customer pays,
+   * gets nothing, and the first anybody hears of it is an email. Stopped
+   * here rather than explained afterwards.
+   */
+  if (status === 'published' && !product.hasCurrentVersion) {
+    return {
+      error:
+        `${product.title} has no current version, so publishing it would ` +
+        'put something on sale that cannot be delivered. Publish a file ' +
+        'first, or promote an existing version.',
+    };
+  }
+
+  const before = product.status;
+  await repository.setStatus(product.id, status);
+
+  await audit(db).record({
+    actor: { id: staff.id, email: staff.email, role: staff.role },
+    action: 'product.updated',
+    subject: { type: 'product', id: product.id },
+    summary: `Moved ${product.title} from ${before} to ${status}`,
+    details: { productSlug: product.slug, from: before, to: status },
+  });
+
+  revalidatePath('/admin/products');
+  /* The storefront caches these pages, so the change has to reach them
+     too or staff will reasonably believe it did not work. */
+  revalidatePath('/shop');
+  revalidatePath(`/workbooks/${product.slug}`);
+
+  return { done: `${product.title} is now ${status}.` };
+}
+
+/**
+ * Change which file a buyer receives.
+ *
+ * Not a publish: nothing new is uploaded, an existing version simply
+ * becomes the one downloads serve. Usually used to undo a bad release
+ * by pointing back at the previous file, which is exactly when nobody
+ * wants to be fighting a CLI.
+ */
+export async function promoteVersionAction(
+  _previous: AdminFormState,
+  formData: FormData,
+): Promise<AdminFormState> {
+  const staff = await requireEditor();
+
+  const slug = text(formData.get('slug'));
+  const versionId = text(formData.get('versionId'));
+
+  if (slug === '' || versionId === '') {
+    return {
+      error: 'That change was missing something; reload and try again.',
+    };
+  }
+
+  const db = getDb();
+  const repository = createAdminProductsRepository(db);
+  const product = await repository.detail(slug);
+
+  if (!product) {
+    return { error: `No workbook with the slug ${slug}.` };
+  }
+
+  const version = product.versions.find((row) => row.id === versionId);
+
+  if (!version) {
+    return { error: 'That version does not belong to this workbook.' };
+  }
+
+  if (version.isCurrent) {
+    return { error: `${version.versionLabel} is already the current version.` };
+  }
+
+  const was = product.versions.find((row) => row.isCurrent);
+  const promoted = await repository.makeVersionCurrent(product.id, versionId);
+
+  if (promoted === 0) {
+    return { error: 'Nothing changed; reload and try again.' };
+  }
+
+  await audit(db).record({
+    actor: { id: staff.id, email: staff.email, role: staff.role },
+    action: 'version.promoted',
+    subject: { type: 'version', id: versionId },
+    summary:
+      `Made ${version.versionLabel} the current version of ${product.title}` +
+      (was ? `, replacing ${was.versionLabel}` : ''),
+    details: {
+      productSlug: product.slug,
+      versionLabel: version.versionLabel,
+      replaced: was?.versionLabel ?? null,
+    },
+  });
+
+  revalidatePath('/admin/products');
+  revalidatePath(`/workbooks/${product.slug}`);
+
+  return {
+    done: `${version.versionLabel} is now what buyers of ${product.title} get.`,
   };
 }
