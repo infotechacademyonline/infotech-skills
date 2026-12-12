@@ -151,34 +151,46 @@ export function createAdminProductsRepository(db: Db) {
     /**
      * Point a product at a different file.
      *
-     * In one transaction, for the same reason `create` does it: between
-     * demoting the old version and promoting the new one there is an
-     * instant with NO current version, and a download arriving then
-     * would find a published product it cannot serve. A transaction
-     * means nobody can observe that instant.
+     * The order of these three statements is not a style choice, and I
+     * got it wrong first time. There is a PARTIAL UNIQUE INDEX on
+     * product_versions - `unique (product_id) where is_current` - so a
+     * product may have at most one current version, enforced by
+     * Postgres rather than by us remembering.
+     *
+     * My first attempt promoted the new version before demoting the old
+     * one, reasoning that the reverse leaves an instant with no current
+     * version at all. That instant cannot happen inside a transaction,
+     * and the order I chose cannot happen at all: promoting first means
+     * two current rows exist at once, and the index rejects the
+     * statement outright. Only a real database says so - a mocked
+     * repository has no indexes - which is why this was found by the
+     * integration test and not by the thirty-eight unit tests above it.
+     *
+     * So: check ownership FIRST, then demote, then promote. The check
+     * before the demote is what the original worry was really about. A
+     * version id belonging to another product is rejected while this
+     * product still has its current version intact, rather than after
+     * it has been cleared.
      */
     async makeVersionCurrent(
       productId: string,
       versionId: string,
     ): Promise<number> {
       return db.transaction(async (tx) => {
-        const promoted = await tx
-          .update(productVersions)
-          .set({ isCurrent: true, publishedAt: new Date() })
+        const [target] = await tx
+          .select({ id: productVersions.id })
+          .from(productVersions)
           .where(
             and(
               eq(productVersions.id, versionId),
               eq(productVersions.productId, productId),
             ),
           )
-          .returning({ id: productVersions.id });
+          .limit(1);
 
-        /*
-         * Nothing matched, so the version is not this product's. Return
-         * without demoting anything: the alternative is a product left
-         * with no current version because somebody pasted the wrong id.
-         */
-        if (promoted.length === 0) return 0;
+        /* Not this product's version. Nothing has been touched yet, and
+           nothing will be. */
+        if (!target) return 0;
 
         await tx
           .update(productVersions)
@@ -190,6 +202,12 @@ export function createAdminProductsRepository(db: Db) {
               sql`${productVersions.id} <> ${versionId}`,
             ),
           );
+
+        const promoted = await tx
+          .update(productVersions)
+          .set({ isCurrent: true, publishedAt: new Date() })
+          .where(eq(productVersions.id, versionId))
+          .returning({ id: productVersions.id });
 
         return promoted.length;
       });
