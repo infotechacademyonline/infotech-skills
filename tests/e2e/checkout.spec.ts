@@ -36,7 +36,7 @@ test.describe('the buy panel', () => {
   test('offers exactly one honest control, whichever way the server is configured', async ({
     page,
   }) => {
-    await page.goto(`/workbooks/${PAID_SLUG}`);
+    await page.goto(`/products/${PAID_SLUG}`);
 
     /*
      * This test is written to be TRUE IN BOTH ENVIRONMENTS, and the first
@@ -91,7 +91,7 @@ test.describe('the buy panel', () => {
   test('never offers a card payment for the free workbook', async ({
     page,
   }) => {
-    await page.goto(`/workbooks/${FREE_SLUG}`);
+    await page.goto(`/products/${FREE_SLUG}`);
 
     /*
      * The strongest assertion in this file. `certready` has no price row,

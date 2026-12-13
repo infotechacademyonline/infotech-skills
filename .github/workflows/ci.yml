@@ -329,7 +329,7 @@ jobs:
           grep -q '"environment":"production"' /tmp/health.json
 
           echo "--- pages"
-          for path in / /shop /workbooks/cloud-security; do
+          for path in / /shop /products/cloud-security; do
             code=$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:3000$path")
             echo "$path -> $code"
             [ "$code" = "200" ]
@@ -337,9 +337,23 @@ jobs:
 
           # A slug that does not exist must be a real 404. Serving a 200
           # "not found" page would tell every crawler it exists.
-          code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/workbooks/definitely-not-real)
-          echo "/workbooks/definitely-not-real -> $code"
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/products/definitely-not-real)
+          echo "/products/definitely-not-real -> $code"
           [ "$code" = "404" ]
+
+          # The old path has to keep working. It is live, it is linked to,
+          # and it is the one thing about this move that cannot be checked
+          # by a unit test: next.config redirects only exist in a running
+          # server. 308, not 301, so the request method survives.
+          echo "--- the old /workbooks path still lands"
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/workbooks/cloud-security)
+          dest=$(curl -s -o /dev/null -w '%{redirect_url}' http://localhost:3000/workbooks/cloud-security)
+          echo "/workbooks/cloud-security -> $code $dest"
+          [ "$code" = "308" ]
+          case "$dest" in
+            */products/cloud-security) ;;
+            *) echo "FAIL: old product path did not redirect to /products"; exit 1 ;;
+          esac
 
           echo "--- the catalogue actually rendered"
           # Guards against a page that returns 200 while showing nothing,

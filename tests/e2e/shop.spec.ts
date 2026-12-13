@@ -107,7 +107,7 @@ test.describe('a workbook page', () => {
     const card = page.getByRole('link', { name: 'Cloud Security Workbook' });
     await card.click();
 
-    await expect(page).toHaveURL('/workbooks/cloud-security');
+    await expect(page).toHaveURL('/products/cloud-security');
     await expect(
       page.getByRole('heading', { level: 1, name: 'Cloud Security Workbook' }),
     ).toBeVisible();
@@ -131,7 +131,7 @@ test.describe('a workbook page', () => {
    */
 
   test('an unknown slug is a 404', async ({ page }) => {
-    const response = await page.goto('/workbooks/definitely-not-a-workbook');
+    const response = await page.goto('/products/definitely-not-a-product');
     expect(response?.status()).toBe(404);
   });
 });
