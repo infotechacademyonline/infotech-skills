@@ -22,6 +22,7 @@
 
 import { Download, FileText, Printer } from 'lucide-react';
 import type { Metadata } from 'next';
+import Image from 'next/image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Badge } from '@/components/ui/badge';
@@ -35,6 +36,7 @@ import {
 import { catalog } from '@/features/catalog/server';
 import { BuyButton } from '@/features/checkout/components/buy-button';
 import { paymentsAreConfigured } from '@/features/checkout/server';
+import { photoForTrack, photoUrl } from '@/lib/photography';
 
 type Params = { params: Promise<{ slug: string }> };
 
@@ -124,6 +126,7 @@ export default async function WorkbookPage({ params }: Params) {
   }
 
   const primaryTrack = product.tracks[0];
+  const trackPhoto = primaryTrack ? photoForTrack(primaryTrack.slug) : null;
 
   return (
     <main>
@@ -138,6 +141,28 @@ export default async function WorkbookPage({ params }: Params) {
           aria-hidden
           className="absolute inset-0 -z-10 bg-[radial-gradient(75%_120%_at_80%_0%,var(--isk-cobalt-700)_0%,transparent_62%)] opacity-70"
         />
+        {/*
+          A photograph keyed to the workbook's own track, behind the
+          header band. It is deliberately faint: this page already has
+          a cover, a title and a price competing for the eye, and the
+          picture's job is to say what KIND of work this is before any
+          of them are read.
+
+          `photoForTrack` returns null for a track with no photograph,
+          and that is handled rather than papered over with a stand-in:
+          a cloud photo on a networking workbook would be quietly
+          telling the visitor something untrue about what they are
+          about to pay for.
+        */}
+        {trackPhoto && (
+          <Image
+            src={photoUrl(trackPhoto, 1600)}
+            alt=""
+            fill
+            sizes="100vw"
+            className="absolute inset-0 -z-10 object-cover opacity-25"
+          />
+        )}
         <div aria-hidden className="isk-grid-bg absolute inset-0 -z-10" />
 
         {/*

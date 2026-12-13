@@ -11,7 +11,7 @@
 import { cn } from 'cn';
 import type { HTMLAttributes } from 'react';
 
-export type BadgeTone = 'neutral' | 'free' | 'member' | 'success' | 'warning';
+export type BadgeTone = 'neutral' | 'free' | 'success' | 'warning';
 
 const tones: Record<BadgeTone, string> = {
   neutral: 'bg-bg-sunken text-fg-muted border-border-default',
@@ -21,7 +21,6 @@ const tones: Record<BadgeTone, string> = {
    * like a disabled label.
    */
   free: 'bg-success/10 text-success border-success/30',
-  member: 'bg-member/10 text-member border-member/30',
   success: 'bg-success/10 text-success border-success/30',
   warning: 'bg-warning/10 text-warning border-warning/30',
 };

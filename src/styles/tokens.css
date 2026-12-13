@@ -60,23 +60,36 @@
   --isk-amber-400: #f2b24c;
   --isk-amber-200: #fde3b0;
 
-  /* Ink and greys, tinted blue rather than neutral. A pure grey next to a
-     saturated blue reads as dirty; carrying a little of the brand hue
-     through the greys is what makes a palette feel designed. */
-  --isk-ink-950: #0d1b2f;
-  --isk-ink-700: #4e5e78;
-  --isk-ink-500: #5f6f8a;
-  --isk-paper-50: #f7f9fc;
-  --isk-paper-100: #eef3fa;
-  --isk-line-200: #dde5f0;
-  --isk-line-300: #c6d1e2;
+  /*
+   * Ink and greys, very nearly neutral.
+   *
+   * These used to be strongly blue-tinted, on the argument that a pure
+   * grey beside a saturated blue reads as dirty. That argument is real,
+   * but it was carried too far: when the page background, the text, the
+   * borders AND the accent are all blue, the eye reads the whole screen
+   * as coloured, and every additional hue has to shout to be heard.
+   * That is how one accent turned into four.
+   *
+   * The restrained reference sites solve it the other way round. Their
+   * greys are so close to neutral that a single accent looks vivid
+   * without being loud, and photography supplies the colour instead.
+   * The tint here is now a whisper rather than a statement - enough to
+   * avoid a flat institutional grey, not enough to compete.
+   */
+  --isk-ink-950: #1b1d21;
+  --isk-ink-700: #55565b;
+  --isk-ink-500: #6e6e73;
+  --isk-paper-50: #fbfbfd;
+  --isk-paper-100: #f4f4f7;
+  --isk-line-200: #e4e4e8;
+  --isk-line-300: #d1d1d7;
   --isk-white: #ffffff;
 
-  /* Dark-mode surfaces. */
-  --isk-space-950: #070e1c;
-  --isk-space-900: #0b1526;
-  --isk-space-850: #0f1b2f;
-  --isk-space-line: #1e2d47;
+  /* Dark-mode surfaces, neutral for the same reason. */
+  --isk-space-950: #0a0a0c;
+  --isk-space-900: #141417;
+  --isk-space-850: #1d1d21;
+  --isk-space-line: #2c2c31;
 
   --isk-success-600: #15803d;
   --isk-success-400: #4ade80;
@@ -88,18 +101,38 @@
   /* Track accents. Two shades each, because no single mid-tone is legible
      as text on both a near-white page and a navy one — measured, one
      shade each failed 17 of 18 contrast checks. */
-  --isk-track-cybersecurity-700: #0e7490;
-  --isk-track-cybersecurity-400: #22d3ee;
-  --isk-track-cloud-700: #1d4ed8;
+  /*
+   * Track colours: one hue, six lightnesses.
+   *
+   * These were six unrelated hues - cyan, blue, violet, pink, emerald,
+   * orange - and seeing them in a grid is what "too many colours at
+   * once" actually looks like. Six saturated hues cannot be arranged
+   * into anything calm, because none of them agrees with any other.
+   *
+   * Colour was never the only thing telling the tracks apart: each
+   * card already carries its own 3D form, and its name in plain words.
+   * Form and language do the distinguishing now, and colour stops
+   * competing with them. The steps below still vary enough to feel
+   * deliberate rather than accidental, but they are all the same blue.
+   *
+   * The trade is real and worth naming: you can no longer identify a
+   * track from its colour alone, at a glance, across the page. If that
+   * turns out to matter more than the calm, widening the hue range
+   * here is the only change needed - nothing reads these but the
+   * chips and the scenes.
+   */
+  --isk-track-cybersecurity-700: #0a4a94;
+  --isk-track-cybersecurity-400: #7dbdf5;
+  --isk-track-cloud-700: #0b63c5;
   --isk-track-cloud-400: #60a5fa;
-  --isk-track-data-700: #6d28d9;
-  --isk-track-data-400: #a78bfa;
-  --isk-track-programming-700: #be185d;
-  --isk-track-programming-400: #f472b6;
-  --isk-track-networking-700: #047857;
-  --isk-track-networking-400: #34d399;
-  --isk-track-career-700: #c2410c;
-  --isk-track-career-400: #fb923c;
+  --isk-track-data-700: #1c5fa8;
+  --isk-track-data-400: #8fc4f7;
+  --isk-track-programming-700: #0d5699;
+  --isk-track-programming-400: #6fb2ef;
+  --isk-track-networking-700: #14558c;
+  --isk-track-networking-400: #93c9f2;
+  --isk-track-career-700: #175ba0;
+  --isk-track-career-400: #86bcf0;
 
   /* =====================================================================
      Semantic roles — what components actually use.
@@ -109,9 +142,9 @@
   --isk-bg-sunken: light-dark(var(--isk-paper-100), var(--isk-space-900));
   --isk-bg-raised: light-dark(var(--isk-white), var(--isk-space-850));
 
-  --isk-fg: light-dark(var(--isk-ink-950), #e8eef8);
-  --isk-fg-muted: light-dark(var(--isk-ink-700), #9fb0c8);
-  --isk-fg-subtle: light-dark(var(--isk-ink-500), #7d8ea8);
+  --isk-fg: light-dark(var(--isk-ink-950), #f4f4f7);
+  --isk-fg-muted: light-dark(var(--isk-ink-700), #a1a1a8);
+  --isk-fg-subtle: light-dark(var(--isk-ink-500), #86868d);
 
   /*
    * The text that sits ON the accent. White in light mode, near-black in
@@ -122,7 +155,7 @@
   --isk-fg-on-accent: light-dark(var(--isk-white), #071020);
 
   --isk-border: light-dark(var(--isk-line-200), var(--isk-space-line));
-  --isk-border-strong: light-dark(var(--isk-line-300), #2b3d5c);
+  --isk-border-strong: light-dark(var(--isk-line-300), #3a3a40);
 
   --isk-accent: light-dark(var(--isk-cobalt-600), var(--isk-cobalt-400));
   --isk-accent-hover: light-dark(var(--isk-cobalt-700), var(--isk-cobalt-300));
@@ -132,8 +165,6 @@
   --isk-warm: light-dark(var(--isk-amber-700), var(--isk-amber-400));
   --isk-warm-subtle: light-dark(#fdf3e3, #241b0c);
   --isk-fg-on-warm: light-dark(var(--isk-white), #1a1206);
-
-  --isk-member: light-dark(#6d28d9, #a78bfa);
 
   /*
    * Fixed-surface tokens. The hero and footer are navy in BOTH schemes, so

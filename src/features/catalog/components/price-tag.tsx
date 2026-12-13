@@ -47,7 +47,7 @@ export function PriceTag({
         {priceLabel}
       </span>
       {membersIncluded && (
-        <span className="text-member text-xs font-medium">
+        <span className="text-fg-muted text-xs font-medium">
           Included with membership
         </span>
       )}

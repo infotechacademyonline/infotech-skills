@@ -16,17 +16,20 @@
 import {
   ArrowRight,
   BookOpen,
+  Check,
   Download,
   FileCheck2,
   Sparkles,
 } from 'lucide-react';
 import type { Metadata } from 'next';
+import Image from 'next/image';
 import Link from 'next/link';
 import { buttonClasses } from '@/components/ui/button';
 import { HeroNetwork } from '@/components/visual/hero-network';
 import { TrackGallery } from '@/components/visual/track-gallery';
 import { ProductCard, shopFiltersSchema } from '@/features/catalog';
 import { catalog } from '@/features/catalog/server';
+import { PHOTOS, photoUrl } from '@/lib/photography';
 
 export const metadata: Metadata = {
   /* No `title`: the layout's default already reads "Infotech Skills —
@@ -88,6 +91,32 @@ export default async function HomePage() {
           aria-hidden="true"
           className="absolute inset-0 -z-10"
           style={{ background: 'var(--isk-gradient-hero)' }}
+        />
+        {/*
+          A real photograph, sitting ABOVE the colour wash rather than
+          behind it: that wash ends in an opaque linear-gradient, so an
+          image underneath it would never be seen at all.
+
+          Then a scrim over the photograph. Without one, the headline's
+          contrast depends on whichever part of the picture happens to
+          sit behind a given letter, which is not something you can
+          test once and rely on.
+        */}
+        <Image
+          src={photoUrl(PHOTOS.hero, 2000)}
+          alt={PHOTOS.hero.alt}
+          fill
+          priority
+          sizes="100vw"
+          className="absolute inset-0 -z-10 object-cover opacity-40"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 -z-10"
+          style={{
+            background:
+              'linear-gradient(180deg, rgba(10,24,56,0.82) 0%, rgba(10,24,56,0.92) 100%)',
+          }}
         />
         <div
           aria-hidden="true"
@@ -176,11 +205,63 @@ export default async function HomePage() {
         <TrackGallery tracks={[...featured.tracks]} />
       </section>
 
+      {/* ===================== What you actually get ===================== */}
+      <section className="mx-auto w-full max-w-6xl px-4 pb-20 sm:px-6">
+        <div className="grid items-center gap-10 lg:grid-cols-2">
+          {/*
+            The picture is not decoration here. People hesitate over
+            "workbook" because they cannot tell whether they are buying
+            a video course, a PDF to skim, or something they will
+            actually write in. One photograph answers that faster than
+            the paragraph beside it.
+          */}
+          <div className="border-border-default relative aspect-4/3 overflow-hidden rounded-xl border">
+            <Image
+              src={photoUrl(PHOTOS.workbook, 1200)}
+              alt={PHOTOS.workbook.alt}
+              fill
+              sizes="(min-width: 1024px) 36rem, 100vw"
+              className="object-cover"
+            />
+          </div>
+
+          <div className="flex flex-col gap-5">
+            <span className="isk-eyebrow text-fg-subtle">
+              What you actually get
+            </span>
+            <h2 className="text-h2 text-fg font-extrabold">
+              Pages you work through, not videos you watch
+            </h2>
+            <p className="text-lead text-fg-muted">
+              Every workbook is a printable PDF built around one real task. You
+              read it on screen or print it, write your own findings in it, and
+              keep it afterwards — it stays in your library for good, and you
+              can download it again whenever you need to.
+            </p>
+            <ul className="text-fg-muted flex flex-col gap-2 text-sm">
+              {[
+                'Real investigations, deployments and dashboards',
+                'Yours to keep, re-download and print',
+                'One free workbook, so you can judge before paying',
+              ].map((line) => (
+                <li key={line} className="flex items-start gap-2.5">
+                  <Check
+                    className="text-accent mt-0.5 size-4 shrink-0"
+                    aria-hidden="true"
+                  />
+                  {line}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      </section>
+
       {/* ======================== How it works ======================== */}
       <section className="border-border-default bg-bg-sunken border-y">
         <div className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6">
           <div className="flex flex-col gap-3 pb-10">
-            <span className="isk-eyebrow text-warm">How it works</span>
+            <span className="isk-eyebrow text-fg-subtle">How it works</span>
             <h2 className="text-h2 text-fg font-extrabold">
               Pick. Practise. Prove.
             </h2>
@@ -195,7 +276,7 @@ export default async function HomePage() {
                 <span className="bg-accent-subtle text-accent grid size-11 place-items-center rounded-md">
                   <item.Icon className="size-5" aria-hidden="true" />
                 </span>
-                <span className="font-display text-warm text-4xl font-extrabold">
+                <span className="font-display text-fg text-4xl font-extrabold">
                   0{index + 1}
                 </span>
                 <h3 className="text-h3 text-fg font-bold">{item.step}</h3>

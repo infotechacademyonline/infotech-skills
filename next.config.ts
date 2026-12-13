@@ -22,6 +22,18 @@ const nextConfig: NextConfig = {
    */
   ...(process.env.VERCEL ? {} : { output: 'standalone' as const }),
 
+  /*
+   * Photographs come from Unsplash's CDN. Next refuses remote images
+   * from hosts that are not listed here, by design: without the list,
+   * anyone who can get a url into the page could make this server
+   * resize arbitrary images on their behalf.
+   */
+  images: {
+    remotePatterns: [
+      { protocol: 'https', hostname: 'images.unsplash.com', pathname: '/**' },
+    ],
+  },
+
   // Fail the production build on type errors instead of shipping them.
   typescript: { ignoreBuildErrors: false },
 

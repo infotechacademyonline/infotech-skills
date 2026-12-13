@@ -54,7 +54,6 @@ const buttonVariants = cva(
           'bg-bg-raised text-fg border-border-default hover:border-border-strong hover:bg-bg-sunken',
         onNavy:
           'text-on-navy border-white/25 bg-white/10 backdrop-blur hover:bg-white/20',
-        warm: 'bg-warm text-fg-on-warm hover:opacity-90',
         ghost: 'text-fg-muted hover:bg-bg-sunken hover:text-fg',
         outline: 'border-border-strong text-fg hover:bg-bg-sunken',
         destructive: 'bg-danger text-white hover:opacity-90',

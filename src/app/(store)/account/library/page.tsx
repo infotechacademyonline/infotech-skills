@@ -149,7 +149,7 @@ export default async function LibraryPage() {
                         never" would invite the question it answers.
                       */}
                       {item.endsAt && (
-                        <p className="text-warm mt-0.5 text-xs">
+                        <p className="text-fg-muted mt-0.5 text-xs">
                           Access until {expiryFormatter.format(item.endsAt)}
                         </p>
                       )}
