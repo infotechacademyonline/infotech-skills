@@ -60,7 +60,7 @@ test.describe('the buy panel', () => {
     const form = page.locator('form:has(input[name="productId"])');
     const paymentsConfigured = (await form.count()) === 1;
 
-    const buy = page.getByRole('button', { name: 'Buy this workbook' });
+    const buy = page.getByRole('button', { name: 'Buy now' });
     await expect(buy).toBeVisible();
 
     if (paymentsConfigured) {
@@ -102,9 +102,7 @@ test.describe('the buy panel', () => {
     await expect(
       page.getByRole('button', { name: 'Get it free' }),
     ).toBeVisible();
-    await expect(
-      page.getByRole('button', { name: 'Buy this workbook' }),
-    ).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Buy now' })).toHaveCount(0);
   });
 });
 

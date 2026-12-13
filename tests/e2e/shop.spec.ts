@@ -1,6 +1,6 @@
 /**
  * shop.spec.ts
- * The first end-to-end tests: a shopper finding a workbook.
+ * The first end-to-end tests: a shopper finding a product.
  *
  * Every test here follows a JOURNEY rather than checking a detail. The
  * detail-level checks live in Vitest, which runs them in milliseconds; what
@@ -22,19 +22,19 @@
 import { expect, test } from '@playwright/test';
 
 test.describe('the shop', () => {
-  test('shows the catalogue and says how many workbooks there are', async ({
+  test('shows the catalogue and says how many products there are', async ({
     page,
   }) => {
     await page.goto('/shop');
 
     await expect(
-      page.getByRole('heading', { name: 'Every workbook, one shelf' }),
+      page.getByRole('heading', { name: 'The whole catalogue, one shelf' }),
     ).toBeVisible();
 
-    // The seed holds 19 published workbooks. Asserting on real data from a
+    // The seed holds 19 published products. Asserting on real data from a
     // real query is the whole point of this layer - a mocked response
     // would prove only that the mock was returned.
-    await expect(page.getByText(/19 workbooks/)).toBeVisible();
+    await expect(page.getByText(/19 products/)).toBeVisible();
   });
 
   test('filters by track, and the URL says so', async ({ page }) => {
@@ -59,7 +59,7 @@ test.describe('the shop', () => {
     await page.goto('/shop');
 
     await page
-      .getByRole('searchbox', { name: 'Search workbooks' })
+      .getByRole('searchbox', { name: 'Search the catalogue' })
       .fill('cloud');
     await page.getByRole('button', { name: 'Search' }).click();
 
@@ -74,14 +74,14 @@ test.describe('the shop', () => {
     await page.goto('/shop?q=zzzznotathing');
 
     await expect(
-      page.getByRole('heading', { name: /No workbooks match/ }),
+      page.getByRole('heading', { name: /Nothing matches/ }),
     ).toBeVisible();
 
     // The empty state's job is not to say "no results" but to get the
     // shopper moving again.
-    await page.getByRole('link', { name: 'Browse all workbooks' }).click();
+    await page.getByRole('link', { name: 'Browse everything' }).click();
     await expect(page).toHaveURL(/\/shop$/);
-    await expect(page.getByText(/19 workbooks/)).toBeVisible();
+    await expect(page.getByText(/19 products/)).toBeVisible();
   });
 
   test('an unknown track is a real 404, not an empty grid', async ({
@@ -98,7 +98,7 @@ test.describe('the shop', () => {
   });
 });
 
-test.describe('a workbook page', () => {
+test.describe('a product page', () => {
   test('is reachable from the shop and shows what is being sold', async ({
     page,
   }) => {

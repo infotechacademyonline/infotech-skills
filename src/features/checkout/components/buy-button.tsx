@@ -81,7 +81,7 @@ export function BuyButton({
           className={buttonClasses('primary', 'lg', 'w-full', 'pill')}
           disabled
         >
-          Buy this workbook
+          Buy now
         </button>
         <p className="text-fg-subtle text-center text-xs">
           Card payments are not set up on this site yet.

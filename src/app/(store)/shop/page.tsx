@@ -230,7 +230,7 @@ function EmptyState({
   return (
     <Card className="flex flex-col items-center gap-4 px-6 py-16 text-center">
       <h2 className="font-display text-fg text-lg font-bold">
-        No workbooks match those filters
+        Nothing matches those filters
       </h2>
       <p className="text-fg-muted max-w-md text-sm">
         Nothing here yet for this combination. Try removing one of them, or
@@ -265,7 +265,7 @@ function EmptyState({
           href="/shop"
           className={buttonClasses('primary', 'sm', undefined, 'pill')}
         >
-          Browse all workbooks
+          Browse everything
         </Link>
       </div>
     </Card>
