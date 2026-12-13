@@ -209,7 +209,7 @@ function TrackCard({
             {track.name}
           </span>
           <span className="text-accent mt-2 inline-flex items-center gap-1.5 text-sm font-medium">
-            Browse workbooks
+            Browse this track
             <ArrowRight
               className="size-4 transition-transform duration-300 group-hover:translate-x-1"
               aria-hidden="true"

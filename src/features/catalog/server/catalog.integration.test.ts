@@ -91,7 +91,14 @@ describe.runIf(DATABASE_URL)('catalog against real Postgres', () => {
         },
         {
           slug: `${SLUG_PREFIX}beta`,
-          title: 'Zorblax Beta Workbook',
+          title: 'Zorblax Beta Course',
+          /*
+           * Not a pdf, on purpose. The shop sells more than workbooks, and
+           * the grid has to be able to tell a buyer which is which - so at
+           * least one fixture must not be the default type, or every test
+           * here passes against a catalogue that is secretly uniform.
+           */
+          type: 'video_course',
           level: 'intermediate',
           status: 'published',
           sortOrder: 2,
@@ -317,6 +324,36 @@ describe.runIf(DATABASE_URL)('catalog against real Postgres', () => {
       /* No price row at all: free is not a price of zero. */
       expect(found?.price).toBeNull();
       expect(found?.priceLabel).toBe('Free');
+    });
+  });
+
+  describe('what kind of thing it is', () => {
+    /*
+     * The card decides whether to show a type badge from this field, so a
+     * mapper that quietly drops it does not throw - it renders `undefined`,
+     * which reads as "not a pdf" and stamps the word "undefined" on every
+     * card in the shop.
+     *
+     * A component test cannot catch that: it builds its own fixture and
+     * never crosses the service. This goes through the real database, the
+     * real query and the real mapper, which is the only path production
+     * uses.
+     */
+    it('carries each product type from the database to the grid', async () => {
+      const page = await service.getShopPage(filters());
+      const byTitle = new Map(page.products.map((p) => [p.title, p.type]));
+
+      expect(byTitle.get('Zorblax Beta Course')).toBe('video_course');
+      expect(byTitle.get('Zorblax Alpha Workbook')).toBe('pdf');
+    });
+
+    it('defaults to pdf when a product does not say', async () => {
+      const page = await service.getShopPage(filters());
+      const free = page.products.find((p) => p.title.includes('Free'));
+
+      /* The column has a default. If that ever changes to null, the card's
+         `type !== 'pdf'` test starts badging every unlabelled product. */
+      expect(free?.type).toBe('pdf');
     });
   });
 

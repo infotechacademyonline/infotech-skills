@@ -1,6 +1,6 @@
 /**
  * product-card.tsx
- * One workbook in the shop grid.
+ * One product in the shop grid.
  * Called by: the /shop page and the home page.
  *
  * The clickable-card problem
@@ -22,18 +22,15 @@
 import { cn } from 'cn';
 import Link from 'next/link';
 import { Badge } from '@/components/ui/badge';
+import {
+  LEVEL_LABELS,
+  PRODUCT_TYPE_LABELS,
+  TYPE_BADGE_OMITTED,
+} from '../labels';
 import type { ShopProduct } from '../server/catalog.service';
 import { PriceTag } from './price-tag';
+import { ProductCover } from './product-cover';
 import { TrackChip } from './track-chip';
-import { WorkbookCover } from './workbook-cover';
-
-/** Database enum values are not display text. */
-export const LEVEL_LABELS: Record<string, string> = {
-  beginner: 'Beginner',
-  beginner_intermediate: 'Beginner–Intermediate',
-  intermediate: 'Intermediate',
-  all_levels: 'All levels',
-};
 
 export function ProductCard({ product }: { product: ShopProduct }) {
   const primaryTrack = product.tracks[0];
@@ -49,12 +46,18 @@ export function ProductCard({ product }: { product: ShopProduct }) {
       {/* 3:4 cover. aspect-* reserves the space before anything paints,
           so the grid never jumps as cards settle (CLS budget: under 0.1). */}
       <div className="bg-navy-900 relative aspect-[3/4] w-full overflow-hidden">
-        <WorkbookCover
+        <ProductCover
           slug={product.slug}
           title={product.title}
           colourToken={primaryTrack?.colourToken}
+          type={product.type}
           className="transition-transform duration-500 group-hover:scale-105"
         />
+        {product.type !== TYPE_BADGE_OMITTED && (
+          <Badge tone="neutral" className="absolute top-3 left-3 shadow-sm">
+            {PRODUCT_TYPE_LABELS[product.type] ?? product.type}
+          </Badge>
+        )}
         {product.isFree && (
           <Badge tone="free" className="absolute top-3 right-3 shadow-sm">
             Free
@@ -75,7 +78,7 @@ export function ProductCard({ product }: { product: ShopProduct }) {
 
         <h3 className="font-display text-fg text-base leading-snug font-bold">
           <Link
-            href={`/workbooks/${product.slug}`}
+            href={`/products/${product.slug}`}
             className="after:absolute after:inset-0 after:content-['']"
           >
             {product.title}

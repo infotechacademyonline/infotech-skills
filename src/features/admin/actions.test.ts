@@ -527,7 +527,7 @@ describe('putting a workbook on sale', () => {
 
     /* Staff would otherwise reasonably believe it had not worked. */
     expect(revalidatePath).toHaveBeenCalledWith('/shop');
-    expect(revalidatePath).toHaveBeenCalledWith(`/workbooks/${WORKBOOK.slug}`);
+    expect(revalidatePath).toHaveBeenCalledWith(`/products/${WORKBOOK.slug}`);
   });
 });
 

@@ -108,7 +108,7 @@ export default async function CheckoutSuccessPage({
 
             <p className="text-fg-muted text-sm">
               {order.status === 'paid'
-                ? 'Your workbooks are in your library now.'
+                ? 'Your purchase is in your library now.'
                 : /*
                    * True, and deliberately not "you have paid". We know a
                    * browser came back from the payment page; we do not know
@@ -116,7 +116,7 @@ export default async function CheckoutSuccessPage({
                    * is the normal state for a few seconds, and the only
                    * state until 3.3 exists.
                    */
-                  'Card payments are confirmed by our payment provider, which usually takes a few seconds. Your workbooks appear in your library as soon as that comes through.'}
+                  'Card payments are confirmed by our payment provider, which usually takes a few seconds. Your purchase appears in your library as soon as that comes through.'}
             </p>
 
             <dl className="border-border-default flex flex-col gap-3 border-t pt-5 text-sm">

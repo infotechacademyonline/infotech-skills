@@ -34,6 +34,33 @@ const nextConfig: NextConfig = {
     ],
   },
 
+  /*
+   * /workbooks/:slug moved to /products/:slug when the shop stopped being a
+   * workbook shop. The old path is already live and already linked to, so it
+   * cannot simply disappear.
+   *
+   * permanent: true is a 308, not a 301. The difference matters: a 301 lets a
+   * browser turn a POST into a GET on the way through, which silently changes
+   * what the request meant. 308 keeps the method. Nothing POSTs to a product
+   * page today, so this costs nothing and removes a trap for whoever adds a
+   * form to one later.
+   *
+   * 308 is cached by browsers and search engines FOREVER. That is the point -
+   * it moves the SEO across - but it also means this entry can never be
+   * repointed for anyone who has already followed it once. Treat it as
+   * permanent in the real sense and leave it here.
+   */
+  async redirects() {
+    return [
+      {
+        source: '/workbooks/:slug',
+        destination: '/products/:slug',
+        permanent: true,
+      },
+      { source: '/workbooks', destination: '/shop', permanent: true },
+    ];
+  },
+
   // Fail the production build on type errors instead of shipping them.
   typescript: { ignoreBuildErrors: false },
 

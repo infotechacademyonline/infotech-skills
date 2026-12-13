@@ -446,7 +446,7 @@ export async function setProductStatusAction(
   /* The storefront caches these pages, so the change has to reach them
      too or staff will reasonably believe it did not work. */
   revalidatePath('/shop');
-  revalidatePath(`/workbooks/${product.slug}`);
+  revalidatePath(`/products/${product.slug}`);
 
   return { done: `${product.title} is now ${status}.` };
 }
@@ -514,7 +514,7 @@ export async function promoteVersionAction(
   });
 
   revalidatePath('/admin/products');
-  revalidatePath(`/workbooks/${product.slug}`);
+  revalidatePath(`/products/${product.slug}`);
 
   return {
     done: `${version.versionLabel} is now what buyers of ${product.title} get.`,

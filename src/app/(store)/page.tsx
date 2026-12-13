@@ -33,16 +33,17 @@ import { PHOTOS, photoUrl } from '@/lib/photography';
 
 export const metadata: Metadata = {
   /* No `title`: the layout's default already reads "Infotech Skills —
-     Hands-on IT workbooks", and the template would say the brand twice. */
+     Hands-on IT training you own", and the template would say the brand
+     twice. */
   description:
-    'Hands-on IT workbooks that get you job-ready. Cybersecurity, cloud, data, AI and career labs you work through step by step.',
+    'Hands-on IT training that gets you job-ready. Cybersecurity, cloud, data, AI and career skills you work through step by step.',
 };
 
 const HOW_IT_WORKS = [
   {
     step: 'Pick',
     Icon: BookOpen,
-    body: 'Choose a workbook from the track you want to grow in. Every one is a real task, not a quiz.',
+    body: 'Choose something from the track you want to grow in. Every one is a real task, not a quiz.',
   },
   {
     step: 'Practise',
@@ -143,14 +144,13 @@ export default async function HomePage() {
               visitors. Fixed backgrounds need fixed foregrounds.
             */}
             <h1 className="isk-display text-on-navy">
-              Hands-on IT workbooks that get you{' '}
+              Hands-on IT training that gets you{' '}
               <span className="text-cobalt-300">job-ready</span>
             </h1>
 
             <p className="text-lead text-on-navy-muted max-w-2xl">
-              Stop watching tutorials you forget. Work through real
-              investigations, deployments and dashboards — and finish with proof
-              you can show an employer.
+              Work through real investigations, deployments and dashboards at
+              your own pace — and finish with proof you can show an employer.
             </p>
 
             <div className="flex flex-wrap gap-3 pt-2">
@@ -158,11 +158,11 @@ export default async function HomePage() {
                 href="/shop"
                 className={buttonClasses('primary', 'lg', undefined, 'pill')}
               >
-                Browse workbooks
+                Browse the catalogue
                 <ArrowRight className="size-4" aria-hidden="true" />
               </Link>
               <Link
-                href="/workbooks/certready"
+                href="/products/certready"
                 className={buttonClasses('onNavy', 'lg', undefined, 'pill')}
               >
                 Get the free CertReady
@@ -173,7 +173,7 @@ export default async function HomePage() {
           {/* Three facts, pulled from the database rather than asserted. */}
           <dl className="flex flex-wrap gap-x-10 gap-y-4 border-t border-white/10 pt-8">
             {[
-              { label: 'Workbooks', value: String(featured.total) },
+              { label: 'Products', value: String(featured.total) },
               { label: 'Tracks', value: String(featured.tracks.length) },
               { label: 'Free to start', value: '1' },
             ].map((stat) => (
@@ -209,11 +209,15 @@ export default async function HomePage() {
       <section className="mx-auto w-full max-w-6xl px-4 pb-20 sm:px-6">
         <div className="grid items-center gap-10 lg:grid-cols-2">
           {/*
-            The picture is not decoration here. People hesitate over
-            "workbook" because they cannot tell whether they are buying
-            a video course, a PDF to skim, or something they will
-            actually write in. One photograph answers that faster than
-            the paragraph beside it.
+            The picture is not decoration here. People hesitate before
+            buying because they cannot tell what the thing physically IS -
+            something to skim, something to watch, or something they will
+            actually write in. One photograph answers that faster than the
+            paragraph beside it.
+
+            It is keyed to the catalogue as it stands, which is workbooks.
+            When a second format ships this picture has to stop being the
+            only one, or the page will quietly misdescribe half the shop.
           */}
           <div className="border-border-default relative aspect-4/3 overflow-hidden rounded-xl border">
             <Image
@@ -230,19 +234,19 @@ export default async function HomePage() {
               What you actually get
             </span>
             <h2 className="text-h2 text-fg font-extrabold">
-              Pages you work through, not videos you watch
+              Something you work through, and then own
             </h2>
             <p className="text-lead text-fg-muted">
-              Every workbook is a printable PDF built around one real task. You
-              read it on screen or print it, write your own findings in it, and
-              keep it afterwards — it stays in your library for good, and you
-              can download it again whenever you need to.
+              Today that means workbooks: printable PDFs built around one real
+              task. You read it on screen or print it, write your own findings
+              in it, and keep it afterwards — it stays in your library for good,
+              and you can download it again whenever you need to.
             </p>
             <ul className="text-fg-muted flex flex-col gap-2 text-sm">
               {[
                 'Real investigations, deployments and dashboards',
                 'Yours to keep, re-download and print',
-                'One free workbook, so you can judge before paying',
+                'A free one to start, so you can judge before paying',
               ].map((line) => (
                 <li key={line} className="flex items-start gap-2.5">
                   <Check
@@ -293,13 +297,12 @@ export default async function HomePage() {
           <div className="flex flex-col gap-3">
             <span className="isk-eyebrow text-accent">The catalogue</span>
             <h2 className="text-h2 text-fg font-extrabold">
-              Popular workbooks
+              Popular right now
             </h2>
             {/* A count, not a curated list: there is no sales data yet, so
                 "popular" is still the order the editors chose. */}
             <p className="text-lead text-fg-muted">
-              {featured.total} workbooks, across {featured.tracks.length}{' '}
-              tracks.
+              {featured.total} products, across {featured.tracks.length} tracks.
             </p>
           </div>
           <Link
@@ -337,7 +340,7 @@ export default async function HomePage() {
           </p>
           <div className="flex justify-center pt-8">
             <Link
-              href="/workbooks/certready"
+              href="/products/certready"
               className={buttonClasses('primary', 'lg', undefined, 'pill')}
             >
               Get CertReady free

@@ -41,9 +41,9 @@ import { HeroNetwork } from '@/components/visual/hero-network';
  * placeholder copy, it is a false claim that ships.
  */
 const PROMISES = [
-  'Your workbooks stay in your library for good.',
-  'Download them again whenever you need to.',
-  'Work on screen, or print and write on them.',
+  'What you buy stays in your library for good.',
+  'Download it again whenever you need to.',
+  'Work on screen, or print and write on it.',
 ] as const;
 
 export function AuthShell({

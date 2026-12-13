@@ -35,7 +35,7 @@ export const metadata: Metadata = {
      Infotech Skills" in the tab. */
   title: 'Shop',
   description:
-    'Hands-on IT workbooks across cybersecurity, cloud, data, programming, networking and career skills.',
+    'Hands-on IT training across cybersecurity, cloud, data, programming, networking and career skills.',
 };
 
 /*
@@ -106,7 +106,7 @@ export default async function ShopPage({
           )}
 
           <h1 className="font-display text-on-navy max-w-3xl text-4xl font-extrabold tracking-tight text-balance sm:text-5xl lg:text-6xl">
-            {activeTrack ? activeTrack.name : 'Every workbook, one shelf'}
+            {activeTrack ? activeTrack.name : 'The whole catalogue, one shelf'}
           </h1>
 
           {/*
@@ -127,8 +127,8 @@ export default async function ShopPage({
                  * part of a proper noun, so the sentence is built around
                  * the name instead of bending the name to the sentence.
                  */
-                `${activeTrack.name} workbooks: real tasks, worked step by step, with something to show an employer at the end.`
-              : 'Practical, printable workbooks that walk you through real IT tasks step by step — then leave you with something you can show an employer.'}
+                `${activeTrack.name}: real tasks, worked step by step, with something to show an employer at the end.`
+              : 'Practical IT training that walks you through real tasks step by step — then leaves you with something you can show an employer.'}
           </p>
 
           <ShopSearchForm filters={filters} className="mt-2" />
@@ -159,9 +159,9 @@ export default async function ShopPage({
         <div className="flex flex-col gap-6">
           <div className="border-border-default flex items-baseline justify-between gap-4 border-b pb-4">
             <p className="text-fg-muted text-sm">
-              {/* "1 workbook", not "1 workbooks". Small, and people notice. */}
+              {/* "1 product", not "1 products". Small, and people notice. */}
               <span className="text-fg font-semibold">{shop.total}</span>{' '}
-              {shop.total === 1 ? 'workbook' : 'workbooks'}
+              {shop.total === 1 ? 'product' : 'products'}
               {shop.filters.q && (
                 <>
                   {' '}

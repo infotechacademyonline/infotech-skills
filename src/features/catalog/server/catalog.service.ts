@@ -30,6 +30,12 @@ export interface ShopProduct {
   title: string;
   subtitle: string | null;
   level: string;
+  /**
+   * 'pdf' | 'bundle' | 'video_course' | 'file_pack'. Carried to the card so
+   * the grid can say what a thing IS when that is not obvious, which matters
+   * now the shop is not only workbooks.
+   */
+  type: string;
   isFree: boolean;
   membersIncluded: boolean;
   /** Null for a free product: it has no price row, which is not a price of zero. */
@@ -76,6 +82,7 @@ export function createCatalogService(repo: CatalogRepository) {
       title: string;
       subtitle: string | null;
       level: string;
+      type: string;
       isFree: boolean;
       membersIncluded: boolean;
       amountCents: number | null;
@@ -89,6 +96,7 @@ export function createCatalogService(repo: CatalogRepository) {
       title: row.title,
       subtitle: row.subtitle,
       level: row.level,
+      type: row.type,
       isFree: row.isFree,
       membersIncluded: row.membersIncluded,
       price,

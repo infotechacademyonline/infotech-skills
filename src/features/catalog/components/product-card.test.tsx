@@ -1,6 +1,6 @@
 /**
  * product-card.test.tsx
- * Tests for the card that represents one workbook in the shop grid.
+ * Tests for the card that represents one product in the shop grid.
  *
  * What these tests are FOR
  * ------------------------
@@ -41,6 +41,7 @@ function makeProduct(overrides: Partial<ShopProduct> = {}): ShopProduct {
     title: 'Cloud Security Workbook',
     subtitle: 'Harden a cloud account end to end',
     level: 'intermediate',
+    type: 'pdf',
     isFree: false,
     membersIncluded: false,
     price: { amountCents: 2900, currency: 'USD' },
@@ -59,11 +60,42 @@ function makeProduct(overrides: Partial<ShopProduct> = {}): ShopProduct {
 }
 
 describe('ProductCard', () => {
-  it('links the title to that workbook', () => {
+  it('links the title to that product', () => {
     render(<ProductCard product={makeProduct()} />);
 
     const link = screen.getByRole('link', { name: 'Cloud Security Workbook' });
-    expect(link).toHaveAttribute('href', '/workbooks/cloud-security');
+    expect(link).toHaveAttribute('href', '/products/cloud-security');
+  });
+
+  /*
+   * The badge marks the exception, not the rule.
+   *
+   * Two tests, because they fail for different reasons: the first catches a
+   * badge that never renders, the second catches one that renders on
+   * everything - and a shop where every card is stamped "Workbook" is the
+   * exact look we were asked to get rid of.
+   */
+  it('says so on the card when a product is not a workbook', () => {
+    render(<ProductCard product={makeProduct({ type: 'video_course' })} />);
+
+    expect(screen.getByText('Video course')).toBeInTheDocument();
+  });
+
+  it('puts no type badge on an ordinary workbook', () => {
+    render(<ProductCard product={makeProduct({ type: 'pdf' })} />);
+
+    expect(screen.queryByText('Workbook')).not.toBeInTheDocument();
+  });
+
+  /*
+   * A type added to the database tomorrow must not render as a blank chip.
+   * Falling back to the raw enum value is ugly on purpose: visible, and
+   * obviously a thing someone forgot to label.
+   */
+  it('falls back to the raw value for a type it has no label for', () => {
+    render(<ProductCard product={makeProduct({ type: 'audio_series' })} />);
+
+    expect(screen.getByText('audio_series')).toBeInTheDocument();
   });
 
   /*

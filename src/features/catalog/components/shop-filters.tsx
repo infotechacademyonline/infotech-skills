@@ -29,10 +29,10 @@
 import { cn } from 'cn';
 import { Search } from 'lucide-react';
 import Link from 'next/link';
+import { LEVEL_LABELS } from '../labels';
 import { PRODUCT_LEVELS, type ShopFilters } from '../schemas';
 import type { TrackSummary } from '../server/catalog.service';
 import { shopHref } from '../url';
-import { LEVEL_LABELS } from './product-card';
 import { TrackChip } from './track-chip';
 
 const SORT_LABELS: Record<ShopFilters['sort'], string> = {
@@ -94,14 +94,14 @@ export function ShopSearchForm({
     >
       <Search className="text-on-navy-subtle size-4 shrink-0" aria-hidden />
       <label htmlFor="shop-search" className="sr-only-isk">
-        Search workbooks
+        Search the catalogue
       </label>
       <input
         id="shop-search"
         type="search"
         name="q"
         defaultValue={filters.q ?? ''}
-        placeholder="Search workbooks…"
+        placeholder="Search the catalogue…"
         /*
          * `bg-transparent` and `outline-none` on the input itself: the pill
          * around it is the control now, so an inner box would draw a

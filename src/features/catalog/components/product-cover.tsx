@@ -1,6 +1,6 @@
 /**
- * workbook-cover.tsx
- * Generated cover artwork for a workbook.
+ * product-cover.tsx
+ * Generated cover artwork for a product.
  * Called by: ProductCard and the product page.
  *
  * Blueprint section 4 lists "who makes the cover mockups?" as an open
@@ -24,7 +24,9 @@
  * different cover on every render - and a different one on the server
  * than in the browser, which React reports as a hydration mismatch.
  */
+
 import { cn } from 'cn';
+import { PRODUCT_TYPE_LABELS } from '../labels';
 
 /**
  * A small, stable string hash (FNV-1a). Same slug, same number, forever,
@@ -60,14 +62,22 @@ const TRACK_VAR: Record<string, string> = {
   'track-career': 'var(--isk-track-career-700)',
 };
 
-export function WorkbookCover({
+export function ProductCover({
   slug,
   title,
   colourToken,
+  type,
   className,
 }: {
   slug: string;
   title: string;
+  /*
+   * The cover used to print the word WORKBOOK on everything, which was
+   * true until the shop started selling things that are not workbooks.
+   * Taking it from the product means a video course cannot be captioned
+   * as a book by a constant nobody remembered to look at.
+   */
+  type: string;
   /*
    * `| undefined` is not noise. tsconfig has exactOptionalPropertyTypes,
    * which distinguishes "the property is absent" from "the property is
@@ -188,7 +198,7 @@ export function WorkbookCover({
           letterSpacing="2.6"
           fontFamily="var(--isk-font-mono)"
         >
-          WORKBOOK
+          {(PRODUCT_TYPE_LABELS[type] ?? type).toUpperCase()}
         </text>
       </g>
     </svg>

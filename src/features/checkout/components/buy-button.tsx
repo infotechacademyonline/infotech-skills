@@ -113,7 +113,7 @@ export function BuyButton({
          */
         disabled={isPending}
       >
-        {isPending ? 'Taking you to checkout…' : 'Buy this workbook'}
+        {isPending ? 'Taking you to checkout…' : 'Buy now'}
       </button>
 
       {state.error ? (

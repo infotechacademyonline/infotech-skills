@@ -113,7 +113,7 @@ describe('SignInForm', () => {
     const user = userEvent.setup();
     signInEmail.mockResolvedValue(OK);
 
-    render(<SignInForm returnTo="/workbooks/itil-4-foundation" />);
+    render(<SignInForm returnTo="/products/itil-4-foundation" />);
 
     await user.type(screen.getByLabelText('Email address'), 'ada@example.test');
     await user.type(screen.getByLabelText('Password'), 'correct horse battery');
@@ -122,7 +122,7 @@ describe('SignInForm', () => {
     expect(signInEmail).toHaveBeenCalledWith({
       email: 'ada@example.test',
       password: 'correct horse battery',
-      callbackURL: '/workbooks/itil-4-foundation',
+      callbackURL: '/products/itil-4-foundation',
     });
 
     /*
@@ -130,7 +130,7 @@ describe('SignInForm', () => {
      * was just set, and every server component that reads it has to
      * re-render against the new one.
      */
-    expect(assign).toHaveBeenCalledWith('/workbooks/itil-4-foundation');
+    expect(assign).toHaveBeenCalledWith('/products/itil-4-foundation');
   });
 
   it('trims the address before sending it', async () => {

@@ -25,7 +25,7 @@ import {
 
 export const metadata: Metadata = {
   title: 'Sign in',
-  description: 'Sign in to Infotech Skills to reach your workbook library.',
+  description: 'Sign in to Infotech Skills to reach your library.',
 
   /*
    * Keep this page out of search results. It has no content worth ranking,

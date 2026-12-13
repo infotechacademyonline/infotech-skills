@@ -24,7 +24,7 @@ import { getCurrentUser } from '@/features/auth/server/session';
 export const metadata: Metadata = {
   title: 'Create an account',
   description:
-    'Create an Infotech Skills account to buy workbooks and keep them in your library.',
+    'Create an Infotech Skills account to buy what you learn with and keep it in your library.',
 
   /* Nothing here worth ranking, and a sign-up page found via search is a
    * page people arrive at expecting the thing they searched for. */
@@ -49,7 +49,7 @@ export default async function SignUpPage() {
     <AuthShell
       title="Create your account"
       lead="It takes a moment, and your library is yours from then on."
-      panelHeading="Buy a workbook once. Keep it for good."
+      panelHeading="Buy it once. Keep it for good."
     >
       <SignUpForm googleEnabled={googleIsConfigured()} />
     </AuthShell>

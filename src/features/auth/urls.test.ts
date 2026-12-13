@@ -40,7 +40,7 @@ describe('isSafeReturnPath', () => {
   it.each([
     ['the account page', '/account'],
     ['a path with a query string', '/shop?track=cloud-devops'],
-    ['a nested path', '/workbooks/cloud-security-essentials'],
+    ['a nested path', '/products/cloud-security-essentials'],
     ['the root', '/'],
   ])('accepts %s', (_label, value) => {
     expect(isSafeReturnPath(value)).toBe(true);

@@ -97,8 +97,8 @@ export default async function LibraryPage() {
       </h1>
       <p className="text-fg-muted mb-8 text-base">
         {owned.length === 0
-          ? 'Workbooks you buy will appear here.'
-          : `${owned.length} ${owned.length === 1 ? 'workbook' : 'workbooks'}, yours to come back to.`}
+          ? 'Anything you buy appears here.'
+          : `${owned.length} ${owned.length === 1 ? 'product' : 'products'}, yours to come back to.`}
       </p>
 
       {owned.length === 0 ? (
@@ -200,7 +200,7 @@ export default async function LibraryPage() {
                     )}
 
                     <Link
-                      href={`/workbooks/${item.productSlug}`}
+                      href={`/products/${item.productSlug}`}
                       className={buttonClasses('outline', 'sm')}
                     >
                       View workbook

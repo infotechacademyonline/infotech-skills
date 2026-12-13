@@ -1,6 +1,6 @@
 /**
  * workbooks/[slug]/page.tsx
- * One workbook's page, at /workbooks/cloud-security.
+ * One workbook's page, at /products/cloud-security.
  *
  * `[slug]` in the folder name makes this a dynamic route: one file serves
  * every workbook, and the segment arrives as params.slug.
@@ -30,8 +30,8 @@ import { Card } from '@/components/ui/card';
 import {
   LEVEL_LABELS,
   PriceTag,
+  ProductCover,
   TrackChip,
-  WorkbookCover,
 } from '@/features/catalog';
 import { catalog } from '@/features/catalog/server';
 import { BuyButton } from '@/features/checkout/components/buy-button';
@@ -95,7 +95,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const product = await catalog().getProductPage(slug);
 
   if (!product) {
-    return { title: 'Workbook not found' };
+    return { title: 'Product not found' };
   }
 
   return {
@@ -248,9 +248,10 @@ export default async function WorkbookPage({ params }: Params) {
           */}
           <div className="shadow-accent relative mx-auto w-full max-w-[18rem] overflow-hidden rounded-xl ring-1 ring-white/15">
             <div className="aspect-[3/4] w-full">
-              <WorkbookCover
+              <ProductCover
                 slug={product.slug}
                 title={product.title}
+                type={product.type}
                 colourToken={primaryTrack?.colourToken}
               />
             </div>

@@ -76,12 +76,12 @@ describe('GoogleButton', () => {
     const user = userEvent.setup();
     signInSocial.mockReturnValue(heldOpen());
 
-    render(<GoogleButton callbackURL="/workbooks/itil-4-foundation" />);
+    render(<GoogleButton callbackURL="/products/itil-4-foundation" />);
     await user.click(screen.getByRole('button'));
 
     expect(signInSocial).toHaveBeenCalledWith({
       provider: 'google',
-      callbackURL: '/workbooks/itil-4-foundation',
+      callbackURL: '/products/itil-4-foundation',
 
       /*
        * The destination for a cancelled consent screen or a failed state
@@ -204,11 +204,11 @@ describe('whether the button is offered at all', () => {
      * that workbook, whichever way they sign in. It would be easy for the
      * Google path to quietly drop the returnTo the email path honours.
      */
-    render(<SignInForm googleEnabled returnTo="/workbooks/aws-saa" />);
+    render(<SignInForm googleEnabled returnTo="/products/aws-saa" />);
     await user.click(screen.getByRole('button', { name: /google/i }));
 
     expect(signInSocial).toHaveBeenCalledWith(
-      expect.objectContaining({ callbackURL: '/workbooks/aws-saa' }),
+      expect.objectContaining({ callbackURL: '/products/aws-saa' }),
     );
   });
 });
