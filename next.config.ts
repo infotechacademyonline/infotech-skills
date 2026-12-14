@@ -21,7 +21,37 @@ const nextConfig: NextConfig = {
    * "use the default".
    */
   ...(process.env.VERCEL ? {} : { output: 'standalone' as const }),
+  /*
+   * The renderer's two native dependencies are loaded by Node's own
+   * require, not bundled. Turbopack cannot bundle a .node binary, and
+   * pdf.js resolves its own files at runtime.
+   */
   serverExternalPackages: ['@napi-rs/canvas', 'pdfjs-dist'],
+
+  /*
+   * Two files pdf.js needs that the tracer cannot see.
+   *
+   * Next works out what to ship by following imports. pdf.js does not
+   * import either of these - it builds their paths at runtime, so static
+   * analysis finds nothing and the standalone output ships pdf.mjs
+   * alone. On a laptop nobody notices, because the full node_modules is
+   * sitting there. In the container they are simply absent:
+   *
+   *   pdf.worker.mjs   - without it getDocument throws "Setting up fake
+   *                      worker failed" and NOTHING renders.
+   *   standard_fonts/  - without it pdf.js warns, substitutes a fallback
+   *                      face and carries on, so pages render with the
+   *                      wrong type. The quiet failure is the worse one.
+   *
+   * Found by building the image and rendering a real PDF inside it. A
+   * green build says nothing about either file.
+   */
+  outputFileTracingIncludes: {
+    '/api/admin/products/*/versions': [
+      './node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs',
+      './node_modules/pdfjs-dist/standard_fonts/**/*',
+    ],
+  },
 
   /*
    * Photographs come from Unsplash's CDN. Next refuses remote images
