@@ -1,0 +1,350 @@
+# Deploy to AWS Lightsail
+#
+# Runs only after the CI workflow has gone green on main. It is a separate
+# workflow rather than another job in ci.yml for one reason: ci.yml cancels
+# its own in-progress runs when you push again (`cancel-in-progress: true`),
+# and a deploy is the one thing that must never be killed halfway.
+#
+# It is also DORMANT until you configure it. The `if` below checks for a
+# repository variable, so until LIGHTSAIL_SERVICE exists this workflow is
+# skipped rather than failed, and main stays green. See docs/AWS-LIGHTSAIL.md.
+#
+# What it does, in order:
+#   1. migrate the production database
+#   2. build the image, stamped with the commit it came from
+#   3. push it to the container service
+#   4. deploy it behind a health check
+#   5. wait for the rollout, then prove the NEW version is the one serving
+
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  # Lets you re-run a deploy without pushing an empty commit.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "24"
+
+concurrency:
+  # Never cancel a deploy, and never run two at once: a second rollout
+  # starting while the first is still switching traffic is how you end up
+  # unable to say which image is live.
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to Lightsail
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    # Three gates. The CI one matters most: workflow_run fires on FAILED
+    # runs too, so without it a red build would deploy itself.
+    if: >-
+      vars.LIGHTSAIL_SERVICE != '' &&
+      (github.event_name == 'workflow_dispatch' ||
+       github.event.workflow_run.conclusion == 'success')
+
+    # Lets you require a manual approval later from the repository's
+    # Environments settings, without touching this file.
+    environment:
+      name: production
+      url: ${{ vars.SITE_URL }}
+
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      SERVICE: ${{ vars.LIGHTSAIL_SERVICE }}
+      SITE_URL: ${{ vars.SITE_URL }}
+
+    steps:
+      # workflow_run starts from the default branch, NOT from the commit
+      # that triggered it, so the SHA has to be named explicitly or you
+      # deploy whatever main happened to be at the time.
+      - name: Check out the commit CI tested
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Record what we are deploying
+        run: |
+          set -euo pipefail
+          SHA=$(git rev-parse --short HEAD)
+          echo "APP_VERSION=$SHA" >> "$GITHUB_ENV"
+          echo "Deploying $SHA to $SERVICE in $AWS_REGION"
+
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # ------------------------------------------------------------------
+      # Migrations run BEFORE the new image goes anywhere near traffic.
+      #
+      # That ordering is deliberate and it imposes a rule: every migration
+      # must be safe for the CURRENTLY RUNNING code, because for the next
+      # few minutes the old version is still the one serving. Add columns,
+      # add tables, add indexes. Do not rename or drop in the same release
+      # that stops using them - split it across two.
+      #
+      # If this step fails, nothing is deployed. The site keeps running on
+      # the old image, which is the correct outcome: a schema change that
+      # cannot be applied is not a reason to also take the shop down.
+      # ------------------------------------------------------------------
+      - name: Migrate the production database
+        env:
+          DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+        run: pnpm db:migrate
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      # The AWS CLI cannot push a local image on its own. lightsailctl is
+      # the plugin that does it, and it is not bundled.
+      - name: Install the lightsailctl plugin
+        run: |
+          set -euo pipefail
+          sudo curl -fsSL \
+            "https://s3.us-west-2.amazonaws.com/lightsailctl/latest/linux-amd64/lightsailctl" \
+            -o /usr/local/bin/lightsailctl
+          sudo chmod +x /usr/local/bin/lightsailctl
+          # The AWS CLI finds the plugin on PATH; this only proves it runs.
+          lightsailctl --version || true
+
+      # Only NEXT_PUBLIC_SITE_URL is a build argument, because Next.js
+      # substitutes NEXT_PUBLIC_ values into the bundle while compiling and
+      # there is no later moment to inject one.
+      #
+      # APP_VERSION is NOT baked in - it is handed to the container at
+      # runtime, further down, with the rest of the environment. The last
+      # step reads it back off /api/health, which is the only way to tell
+      # "the new version is live" from "the old one is still answering".
+      - name: Build the image
+        run: |
+          set -euo pipefail
+          docker build \
+            --build-arg "NEXT_PUBLIC_SITE_URL=$SITE_URL" \
+            -t "infotech-skills:$APP_VERSION" \
+            .
+
+      - name: Push the image to the container service
+        id: push
+        run: |
+          set -euo pipefail
+
+          aws lightsail push-container-image \
+            --region "$AWS_REGION" \
+            --service-name "$SERVICE" \
+            --label app \
+            --image "infotech-skills:$APP_VERSION"
+
+          # The reference is read back from the service rather than scraped
+          # from the command above. AWS documents the NAME format
+          # (:service.label.N) but not the output line it appears in, so
+          # parsing stdout would be guessing at a format that is free to
+          # change. get-container-images is a documented API that returns
+          # the same thing as data.
+          REF=$(aws lightsail get-container-images \
+            --region "$AWS_REGION" \
+            --service-name "$SERVICE" \
+            --query 'containerImages | sort_by(@, &createdAt) | [-1].image' \
+            --output text)
+
+          case "$REF" in
+            :"$SERVICE".app.*) ;;
+            *) echo "Unexpected image reference: $REF"; exit 1 ;;
+          esac
+
+          echo "image=$REF" >> "$GITHUB_OUTPUT"
+          echo "Pushed $REF"
+
+      # Built with jq rather than a heredoc so no secret is ever written on
+      # a command line, where it would show up in a process listing, or in
+      # the step's own echoed commands.
+      - name: Write the deployment spec
+        env:
+          IMAGE: ${{ steps.push.outputs.image }}
+          DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+          BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+          STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
+          S3_BUCKET: ${{ secrets.S3_BUCKET }}
+          S3_REGION: ${{ secrets.S3_REGION }}
+          S3_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY_ID }}
+          S3_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+        run: |
+          set -euo pipefail
+
+          jq -n '
+            {
+              app: {
+                image: env.IMAGE,
+                ports: { "3000": "HTTP" },
+                environment: (
+                  {
+                    NODE_ENV: "production",
+                    PORT: "3000",
+                    APP_VERSION: env.APP_VERSION,
+                    NEXT_PUBLIC_SITE_URL: env.SITE_URL,
+                    BETTER_AUTH_URL: env.SITE_URL,
+                    DATABASE_URL: env.DATABASE_URL,
+                    BETTER_AUTH_SECRET: env.BETTER_AUTH_SECRET,
+                    STRIPE_SECRET_KEY: env.STRIPE_SECRET_KEY,
+                    STRIPE_WEBHOOK_SECRET: env.STRIPE_WEBHOOK_SECRET,
+                    SMTP_HOST: env.SMTP_HOST,
+                    SMTP_PORT: env.SMTP_PORT,
+                    SMTP_USER: env.SMTP_USER,
+                    SMTP_PASSWORD: env.SMTP_PASSWORD,
+                    EMAIL_FROM: env.EMAIL_FROM,
+                    S3_BUCKET: env.S3_BUCKET,
+                    S3_REGION: env.S3_REGION,
+                    S3_ACCESS_KEY_ID: env.S3_ACCESS_KEY_ID,
+                    S3_SECRET_ACCESS_KEY: env.S3_SECRET_ACCESS_KEY,
+                    GOOGLE_CLIENT_ID: env.GOOGLE_CLIENT_ID,
+                    GOOGLE_CLIENT_SECRET: env.GOOGLE_CLIENT_SECRET
+                  }
+                  # An unset secret arrives as "" and would be handed to the
+                  # container as an empty string, which several of these
+                  # treat as "configured, but blank" rather than "absent".
+                  | with_entries(select(.value != null and .value != ""))
+                )
+              }
+            }' > containers.json
+
+          jq -n '
+            {
+              containerName: "app",
+              containerPort: 3000,
+              healthCheck: {
+                path: "/api/health",
+                intervalSeconds: 10,
+                timeoutSeconds: 5,
+                healthyThreshold: 2,
+                unhealthyThreshold: 2,
+                # NOT the "200-499" default. That range counts a 404 as
+                # healthy, so an app whose routes failed to build would
+                # pass its own health check and take traffic.
+                successCodes: "200"
+              }
+            }' > public-endpoint.json
+
+          # Shows the shape without the values.
+          jq '.app.environment |= (keys | map({(.): "<set>"}) | add)' containers.json
+
+      - name: Create the deployment
+        run: |
+          set -euo pipefail
+
+          aws lightsail create-container-service-deployment \
+            --region "$AWS_REGION" \
+            --service-name "$SERVICE" \
+            --containers file://containers.json \
+            --public-endpoint file://public-endpoint.json \
+            --output json > deployment.json
+
+          # Every deployment gets a monotonic version number. Capturing it
+          # is what makes the wait below honest: without it the first poll
+          # can see the PREVIOUS deployment sitting there ACTIVE and call
+          # that success, because Lightsail has not registered the new one
+          # yet. Waiting for a specific version cannot be fooled that way.
+          TARGET=$(jq -r '.containerService.nextDeployment.version // .containerService.currentDeployment.version' deployment.json)
+          if [ -z "$TARGET" ] || [ "$TARGET" = "null" ]; then
+            echo "::error::Lightsail accepted the deployment but reported no version."
+            exit 1
+          fi
+          echo "TARGET_VERSION=$TARGET" >> "$GITHUB_ENV"
+          echo "Deployment version $TARGET submitted." 
+
+      - name: Wait for the rollout
+        run: |
+          set -euo pipefail
+
+          # Lightsail evaluates the health check before it switches traffic.
+          # A container that boots and immediately exits, or that answers
+          # anything but 200 on /api/health, never becomes ACTIVE - the old
+          # deployment keeps serving and this reports FAILED.
+          for i in $(seq 1 60); do
+            aws lightsail get-container-services \
+              --region "$AWS_REGION" --service-name "$SERVICE" \
+              --output json > svc.json
+
+            CUR_V=$(jq -r '.containerServices[0].currentDeployment.version // "none"' svc.json)
+            CUR_S=$(jq -r '.containerServices[0].currentDeployment.state // "none"' svc.json)
+            NXT_V=$(jq -r '.containerServices[0].nextDeployment.version // "none"' svc.json)
+            NXT_S=$(jq -r '.containerServices[0].nextDeployment.state // "none"' svc.json)
+
+            echo "[$i] want=$TARGET_VERSION current=$CUR_V/$CUR_S next=$NXT_V/$NXT_S"
+
+            if [ "$NXT_S" = "FAILED" ] || \
+               { [ "$CUR_V" = "$TARGET_VERSION" ] && [ "$CUR_S" = "FAILED" ]; }; then
+              echo "::error::Deployment $TARGET_VERSION failed. The previous version is still serving."
+              aws lightsail get-container-log \
+                --region "$AWS_REGION" --service-name "$SERVICE" \
+                --container-name app --query 'logEvents[-40:]' --output text || true
+              exit 1
+            fi
+
+            if [ "$CUR_V" = "$TARGET_VERSION" ] && [ "$CUR_S" = "ACTIVE" ]; then
+              echo "Deployment $TARGET_VERSION is active."
+              exit 0
+            fi
+
+            sleep 15
+          done
+
+          echo "::error::Timed out waiting for the deployment to become ACTIVE."
+          exit 1
+
+      # ------------------------------------------------------------------
+      # The check that actually proves something.
+      #
+      # A 200 from the site means SOMETHING is serving - and the thing most
+      # likely to be serving after a failed switch is the PREVIOUS image.
+      # So this does not ask "is the site up", it asks "is the commit I
+      # just built the one answering", by reading back the APP_VERSION
+      # baked into this deployment.
+      # ------------------------------------------------------------------
+      - name: Prove the new version is the one serving
+        run: |
+          set -euo pipefail
+
+          curl -fsS --retry 5 --retry-delay 5 --retry-all-errors \
+            "$SITE_URL/api/health" > health.json
+          cat health.json; echo
+
+          LIVE=$(jq -r '.version' health.json)
+          if [ "$LIVE" != "$APP_VERSION" ]; then
+            echo "::error::Expected version $APP_VERSION, the site reports $LIVE."
+            exit 1
+          fi
+
+          test "$(jq -r '.environment' health.json)" = "production"
+
+          for path in / /shop; do
+            CODE=$(curl -s -o /dev/null -w '%{http_code}' "$SITE_URL$path")
+            echo "$path -> $CODE"
+            [ "$CODE" = "200" ]
+          done
+
+          echo "$APP_VERSION is live."
