@@ -208,3 +208,25 @@ export function parseAmount(input: string, currency: Currency = 'USD'): Money {
     currency,
   );
 }
+
+/**
+ * Formats a raw cents-and-currency pair for display, e.g. "$29.00".
+ *
+ * `format` above takes `Money`, and `money()` only accepts the currencies
+ * this shop actually prices in. Stored rows are not so constrained: an
+ * order row keeps the currency it was CHARGED in, and that is history. If
+ * the shop ever sells in euros and later stops, those old orders must
+ * still render, so a function that reads a stored row cannot be allowed to
+ * throw on an unexpected currency.
+ *
+ * So this is deliberately more forgiving than `format`: a known currency
+ * goes through `Money` and gets a proper symbol, and anything else falls
+ * back to "12.34 EUR" rather than failing. Display only.
+ */
+export function formatCents(cents: number, currency: string): string {
+  if (currency.toUpperCase() !== 'USD') {
+    return `${(cents / 100).toFixed(2)} ${currency.toUpperCase()}`;
+  }
+
+  return format(money(cents));
+}

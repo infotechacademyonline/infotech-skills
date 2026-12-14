@@ -306,6 +306,15 @@ export function createOrdersService(
       return repository.listForUser(userId);
     },
 
+    /**
+     * The same list with the products named, for receipts and the account
+     * pages. `limit` is required - see the repository for why an unbounded
+     * order history is a page that decays.
+     */
+    listForUserWithItems(userId: string, limit: number) {
+      return repository.listForUserWithItems(userId, limit);
+    },
+
     /** Abandoned checkouts, for the expiry sweep and reconciliation. */
     listStalePending(minutes = 60) {
       return repository.listStalePending(minutes);

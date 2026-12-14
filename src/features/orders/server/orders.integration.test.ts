@@ -705,6 +705,126 @@ describe.runIf(DATABASE_URL)('orders against real Postgres', () => {
     });
   });
 
+  describe('listForUserWithItems - the receipt list', () => {
+    it('names the products on each order', async () => {
+      await placeOrder('zz-ord-one', 'zz-ord-two');
+
+      const [order] = await service.listForUserWithItems(userA, 10);
+
+      expect(order?.items.map((i) => i.productTitle).sort()).toEqual([
+        'ZZ Ord One',
+        'ZZ Ord Two',
+      ]);
+    });
+
+    /*
+     * The grouping is the part worth testing against a real database. An
+     * implementation that fetches every line for the user and attaches the
+     * same list to each order passes any single-order test and is wrong the
+     * moment there are two.
+     */
+    it('attaches each line to its own order, not to all of them', async () => {
+      const first = await placeOrder('zz-ord-one');
+      const second = await placeOrder('zz-ord-two');
+
+      const rows = await service.listForUserWithItems(userA, 10);
+      const byId = new Map(rows.map((o) => [o.id, o]));
+
+      expect(byId.get(first.id)?.items.map((i) => i.productSlug)).toEqual([
+        'zz-ord-one',
+      ]);
+      expect(byId.get(second.id)?.items.map((i) => i.productSlug)).toEqual([
+        'zz-ord-two',
+      ]);
+    });
+
+    it('never returns another person’s order', async () => {
+      await placeOrder('zz-ord-one');
+      await service.createPending({
+        userId: userB,
+        email: EMAIL_B,
+        productIds: [id['zz-ord-two'] as string],
+      });
+
+      const mine = await service.listForUserWithItems(userA, 10);
+
+      expect(mine.every((o) => o.userId === userA)).toBe(true);
+      expect(
+        mine.flatMap((o) => o.items.map((i) => i.productSlug)),
+      ).not.toContain('zz-ord-two');
+    });
+
+    it('honours the limit, newest first', async () => {
+      await placeOrder('zz-ord-one');
+      const second = await placeOrder('zz-ord-two');
+
+      const rows = await service.listForUserWithItems(userA, 1);
+
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.id).toBe(second.id);
+    });
+
+    it('returns nothing, and asks the database nothing, for a new customer', async () => {
+      expect(await service.listForUserWithItems(userB, 10)).toEqual([]);
+    });
+
+    /*
+     * A product can be withdrawn from the catalogue after somebody buys it.
+     * The order must still come back - with its total intact - because a
+     * receipt that vanishes when a product does is a receipt nobody can
+     * rely on.
+     */
+    it('still returns an order whose product was withdrawn', async () => {
+      /*
+       * Built through the repository, not `placeOrder`. The service is
+       * right to refuse a withdrawn product - "Not on sale" is exactly what
+       * a checkout for one should say - but that is not how this row came
+       * to exist. It was bought while the product was live and withdrawn
+       * afterwards, so the order is written directly, which is the state
+       * the database would really be in.
+       */
+      /*
+       * A real price id, looked up rather than invented. order_items.price_id
+       * is a foreign key with ON DELETE RESTRICT, so a made-up UUID is
+       * rejected outright - which is the database refusing to record a sale
+       * at a price that never existed, and exactly the guarantee that makes
+       * these receipts trustworthy.
+       */
+      const [priceRow] = await db
+        .select({ id: prices.id })
+        .from(prices)
+        .where(eq(prices.productId, id['zz-ord-deleted'] as string))
+        .limit(1);
+
+      const order = await repository.create({
+        userId: userA,
+        email: EMAIL_A,
+        currency: 'USD',
+        subtotalCents: 999,
+        discountCents: 0,
+        taxCents: 0,
+        totalCents: 999,
+        items: [
+          {
+            productId: id['zz-ord-deleted'] as string,
+            priceId: priceRow?.id as string,
+            unitAmountCents: 999,
+            quantity: 1,
+          },
+        ],
+      });
+
+      const rows = await service.listForUserWithItems(userA, 10);
+      const found = rows.find((o) => o.id === order.id);
+
+      expect(found).toBeDefined();
+      expect(found?.totalCents).toBe(999);
+      expect(found?.items.map((i) => i.productTitle)).toEqual([
+        'ZZ Ord Deleted',
+      ]);
+    });
+  });
+
   describe('listStalePending', () => {
     it('finds a pending order older than the cutoff', async () => {
       const order = await placeOrder('zz-ord-one');

@@ -13,7 +13,7 @@
  * lock, and it is explained in full above `transitionStatus`.
  */
 import 'server-only';
-import { and, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Db } from '@/db/client';
 import { orderItems, orders, products } from '@/db/schema';
 import type { OrderStatus } from '../status';
@@ -421,6 +421,79 @@ export function createOrdersRepository(db: Db) {
      * query problem with extra steps, and the detail page fetches them when
      * somebody actually asks.
      */
+    /**
+     * This person's orders WITH their lines, newest first.
+     *
+     * `listForUser` below returns orders without items, which is right for
+     * a count or a total but useless for a receipt: "Order #abc - $29.00"
+     * tells somebody nothing about what they bought. This is the read
+     * behind the account pages, so it names the products.
+     *
+     * Two queries, never one per order. The obvious implementation calls
+     * `itemsFor` inside a map and issues one query per row, so a customer
+     * with forty orders costs forty-one round trips - and it looks
+     * perfectly fine in development, where everyone has two. Instead this
+     * fetches the page of orders, then every line belonging to that page in
+     * a single `inArray`, and groups them in memory.
+     *
+     * The `limit` is not optional and has no default. A customer's order
+     * history is unbounded, and a read with no limit is a page that gets
+     * slower every year somebody keeps buying.
+     */
+    async listForUserWithItems(
+      userId: string,
+      limit: number,
+    ): Promise<OrderRow[]> {
+      const rows = await db
+        .select(orderColumns)
+        .from(orders)
+        .where(eq(orders.userId, userId))
+        .orderBy(desc(orders.createdAt))
+        .limit(limit);
+
+      if (rows.length === 0) return [];
+
+      const lines = await db
+        .select({
+          orderId: orderItems.orderId,
+          id: orderItems.id,
+          productId: orderItems.productId,
+          productSlug: products.slug,
+          productTitle: products.title,
+          priceId: orderItems.priceId,
+          unitAmountCents: orderItems.unitAmountCents,
+          quantity: orderItems.quantity,
+        })
+        .from(orderItems)
+        .innerJoin(products, eq(products.id, orderItems.productId))
+        .where(
+          inArray(
+            orderItems.orderId,
+            rows.map((r) => r.id),
+          ),
+        )
+        .orderBy(products.title);
+
+      const byOrder = new Map<string, OrderItemRow[]>();
+      for (const { orderId, ...item } of lines) {
+        const bucket = byOrder.get(orderId);
+        if (bucket) bucket.push(item);
+        else byOrder.set(orderId, [item]);
+      }
+
+      return rows.map((r) => ({
+        ...r,
+        status: r.status as OrderStatus,
+        /*
+         * An order with no lines is a real possibility, not a bug to throw
+         * on: a product can be hard-deleted from the catalogue, and the
+         * inner join above then drops its line. The page renders the order
+         * with its total and no item names, which is the honest answer.
+         */
+        items: byOrder.get(r.id) ?? [],
+      }));
+    },
+
     async listForUser(userId: string): Promise<Omit<OrderRow, 'items'>[]> {
       const rows = await db
         .select(orderColumns)

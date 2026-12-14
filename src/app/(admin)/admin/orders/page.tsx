@@ -12,7 +12,7 @@ import { RefundForm } from '@/features/admin/refund-form';
 import { canRefund } from '@/features/admin/roles';
 import { adminOrders } from '@/features/admin/server';
 import { requireStaff } from '@/features/admin/server/guard';
-import { format, money } from '@/lib/money';
+import { formatCents } from '@/lib/money';
 
 export const metadata: Metadata = { title: 'Orders' };
 export const dynamic = 'force-dynamic';
@@ -22,14 +22,6 @@ const when = new Intl.DateTimeFormat('en-GB', {
   timeStyle: 'short',
   timeZone: 'UTC',
 });
-
-function amount(cents: number, currency: string): string {
-  if (currency.toUpperCase() !== 'USD') {
-    return `${(cents / 100).toFixed(2)} ${currency.toUpperCase()}`;
-  }
-
-  return format(money(cents));
-}
 
 export default async function OrdersPage({
   searchParams,
@@ -92,7 +84,8 @@ export default async function OrdersPage({
               <Card className="p-4">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <p className="text-fg text-sm font-semibold">
-                    {amount(order.totalCents, order.currency)} · {order.email}
+                    {formatCents(order.totalCents, order.currency)} ·{' '}
+                    {order.email}
                   </p>
                   <time
                     dateTime={order.createdAt.toISOString()}
@@ -115,7 +108,7 @@ export default async function OrdersPage({
                 {order.status === 'paid' && mayRefund && (
                   <RefundForm
                     orderId={order.id}
-                    label={amount(order.totalCents, order.currency)}
+                    label={formatCents(order.totalCents, order.currency)}
                     email={order.email}
                   />
                 )}
