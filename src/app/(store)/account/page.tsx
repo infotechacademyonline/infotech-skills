@@ -46,6 +46,7 @@ import Link from 'next/link';
 import { Badge } from '@/components/ui/badge';
 import { buttonClasses } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Stat } from '@/components/ui/stat';
 import { SessionList } from '@/features/auth/components/session-list';
 import { requireUser } from '@/features/auth/server/session';
 import { sessions } from '@/features/auth/server/sessions';
@@ -86,25 +87,6 @@ const shortDate = new Intl.DateTimeFormat('en-GB', {
 });
 
 /** One number with a word under it. */
-function Stat({
-  label,
-  value,
-  hint,
-}: {
-  label: string;
-  value: string;
-  hint?: string | undefined;
-}) {
-  return (
-    <Card className="p-5">
-      <p className="text-fg-subtle text-xs font-medium tracking-wide uppercase">
-        {label}
-      </p>
-      <p className="text-fg mt-1 text-2xl font-bold tracking-tight">{value}</p>
-      {hint && <p className="text-fg-muted mt-1 text-xs">{hint}</p>}
-    </Card>
-  );
-}
 
 export default async function AccountPage() {
   const user = await requireUser('/account');

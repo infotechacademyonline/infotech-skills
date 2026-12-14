@@ -25,6 +25,10 @@ import { createAdminProductsRepository } from './server/products';
 
 export type { MemberSummary } from './server/members';
 export type { OrderListRow } from './server/orders';
+export type { AdminStats, TopProduct } from './server/stats';
+
+import { readAdminStats } from './server/stats';
+
 export type {
   ProductDetail,
   ProductListRow,
@@ -54,6 +58,17 @@ export function adminOrders(db: Db = getDb()) {
 /**
  * The catalogue, as staff manage it.
  */
+/**
+ * The staff dashboard's figures.
+ *
+ * A plain function rather than a service object: it answers one question
+ * and holds no state, so wrapping it in a class would add a noun without
+ * adding a thought. `now` is passed through for the tests.
+ */
+export function adminStats(db: Db = getDb()) {
+  return { read: (now?: Date) => readAdminStats(db, now) };
+}
+
 export function adminProducts(db: Db = getDb()) {
   return createAdminProductsRepository(db);
 }
