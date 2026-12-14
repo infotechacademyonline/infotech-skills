@@ -21,6 +21,7 @@ const nextConfig: NextConfig = {
    * "use the default".
    */
   ...(process.env.VERCEL ? {} : { output: 'standalone' as const }),
+  serverExternalPackages: ['@napi-rs/canvas', 'pdfjs-dist'],
 
   /*
    * Photographs come from Unsplash's CDN. Next refuses remote images

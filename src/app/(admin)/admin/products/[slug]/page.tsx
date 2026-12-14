@@ -10,6 +10,7 @@ import { CatalogueActions } from '@/features/admin/catalogue-actions';
 import { canEditCatalog } from '@/features/admin/roles';
 import { adminProducts } from '@/features/admin/server';
 import { requireStaff } from '@/features/admin/server/guard';
+import { VersionUpload } from '@/features/admin/version-upload';
 
 export const metadata: Metadata = { title: 'Product' };
 export const dynamic = 'force-dynamic';
@@ -76,12 +77,18 @@ export default async function ProductDetailPage({
 
       <h2 className="text-fg mt-8 mb-2 text-sm font-semibold">Versions</h2>
 
+      {/*
+        Editors only, and the check is a courtesy rather than the
+        defence - the endpoint behind this form calls requireEditor
+        itself, because a route handler is a URL anybody can post to.
+      */}
+      {mayEdit && <VersionUpload slug={product.slug} />}
+
       {product.versions.length === 0 ? (
         <Card className="p-5">
           <p className="text-fg-muted text-xs">
-            Nothing published yet. Use{' '}
-            <code>pnpm workbook:publish --as you@example.com</code> — uploading
-            a file from here is not built.
+            Nothing published yet. Upload a file above, or use{' '}
+            <code>pnpm workbook:publish --as you@example.com</code>.
           </p>
         </Card>
       ) : (
