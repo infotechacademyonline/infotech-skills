@@ -129,7 +129,7 @@ describeIfDb('readAdminStats - against real Postgres', () => {
     tx: Db,
     suffix: string,
     status: 'draft' | 'published',
-    opts: { withFile?: boolean } = {},
+    opts: { withFile?: boolean; withStaleFileOnly?: boolean } = {},
   ) {
     const [row] = await tx
       .insert(products)
@@ -142,12 +142,13 @@ describeIfDb('readAdminStats - against real Postgres', () => {
       .returning({ id: products.id });
     if (!row) throw new Error(`could not create product ${suffix}`);
 
-    if (opts.withFile) {
+    if (opts.withFile || opts.withStaleFileOnly) {
       await tx.insert(productVersions).values({
         productId: row.id,
         versionLabel: 'v1',
         storageKey: `${PREFIX}${suffix}.pdf`,
-        isCurrent: true,
+        /* withStaleFileOnly: a version row exists, but none is current. */
+        isCurrent: opts.withFile === true,
       });
     }
     return row.id;
@@ -358,6 +359,35 @@ describeIfDb('readAdminStats - against real Postgres', () => {
 
       expect(after.catalogue.published - before.catalogue.published).toBe(2);
       expect(after.catalogue.draft - before.catalogue.draft).toBe(1);
+    });
+  });
+
+  it('counts a product whose only version is not the current one', async () => {
+    /*
+     * The case the first version of this query missed.
+     *
+     * A download is served from the version flagged isCurrent. A product
+     * carrying version rows but none marked current delivers nothing - it
+     * is exactly as broken as one with no file at all, and harder to spot,
+     * because the product page looks populated.
+     *
+     * Asking only "does a version row exist" reported this as healthy,
+     * which is worse than not counting at all: staff trust the number and
+     * the customer still pays for nothing.
+     */
+    await inSnapshot(async (tx) => {
+      const before = await readAdminStats(tx, NOW);
+
+      await makeProduct(tx, 'stalefile', 'published', {
+        withStaleFileOnly: true,
+      });
+
+      const after = await readAdminStats(tx, NOW);
+
+      expect(
+        after.attention.publishedWithoutFile -
+          before.attention.publishedWithoutFile,
+      ).toBe(1);
     });
   });
 

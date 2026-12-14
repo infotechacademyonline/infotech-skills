@@ -166,9 +166,22 @@ export async function readAdminStats(
       ),
 
     /*
-     * Published, on sale, and with no version row - so a customer can pay
-     * and then find nothing to download. The worst state in the shop, and
-     * invisible everywhere else in the panel.
+     * Published, on sale, and with nothing a buyer could actually receive.
+     * The worst state in the shop: they pay, get nothing, and the first
+     * anybody hears of it is an email.
+     *
+     * The test is "no CURRENT version", not "no version row". A download
+     * is served from the version flagged isCurrent (see
+     * catalog.repository.ts), so a product carrying three old versions and
+     * no current one is exactly as undeliverable as one carrying none at
+     * all - and far easier to miss, because the product page looks
+     * populated. An earlier version of this query asked only whether any
+     * row existed, and quietly reported that case as healthy.
+     *
+     * This also matches what the publish guard in admin/actions.ts
+     * enforces, so the dashboard counts the same thing the panel refuses
+     * to let you create. Two different definitions of "broken" in one
+     * system is how a number stops being believed.
      */
     db
       .select({ n: count() })
@@ -176,7 +189,11 @@ export async function readAdminStats(
       .where(
         and(
           eq(products.status, 'published'),
-          sql`not exists (select 1 from ${productVersions} where ${productVersions.productId} = ${products.id})`,
+          sql`not exists (
+            select 1 from ${productVersions}
+            where ${productVersions.productId} = ${products.id}
+              and ${productVersions.isCurrent}
+          )`,
         ),
       ),
 
