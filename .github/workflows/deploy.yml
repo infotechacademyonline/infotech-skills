@@ -77,7 +77,29 @@ jobs:
           set -euo pipefail
           SHA=$(git rev-parse --short HEAD)
           echo "APP_VERSION=$SHA" >> "$GITHUB_ENV"
+
+          # Strip a trailing slash from SITE_URL, once, here.
+          #
+          # The console hands you the service URL WITH one, so pasting it
+          # into the variable is the normal thing to do. Everything that
+          # follows then builds "$SITE_URL/api/health", which becomes
+          # https://host//api/health - and the final check uses `curl -fsS`
+          # with no -L, so a redirect is a failure rather than a follow.
+          # The deploy would report the site broken while the site was
+          # perfectly fine, which is the worst kind of red.
+          #
+          # It also reaches the app as NEXT_PUBLIC_SITE_URL and
+          # BETTER_AUTH_URL, where Better Auth derives its trusted origin
+          # from it; an origin that does not match the browser's is a 403
+          # on every sign-in, reported to the user as a wrong password.
+          # sed rather than "${SITE_URL%/}": that strips ONE slash, and a
+          # value pasted as "https://host//" would still produce the double
+          # slash this exists to prevent. Strip however many there are.
+          SITE_URL=$(printf '%s' "$SITE_URL" | sed 's:/*$::')
+          echo "SITE_URL=$SITE_URL" >> "$GITHUB_ENV"
+
           echo "Deploying $SHA to $SERVICE in $AWS_REGION"
+          echo "Site URL: $SITE_URL"
 
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v5
@@ -313,7 +335,22 @@ jobs:
             sleep 15
           done
 
+          # The logs matter MORE here than on the FAILED branch above, not
+          # less, and the first real deploy proved it.
+          #
+          # A container that cannot boot - a missing BETTER_AUTH_SECRET,
+          # say, which makes env.schema refuse to start - does not leave a
+          # deployment sitting in FAILED. It goes ACTIVATING for a quarter
+          # of an hour and then simply vanishes: current=none, next=none.
+          # That path used to exit here having printed sixty identical
+          # polling lines and nothing about the cause, so the one question
+          # worth answering - what did the container say before it died? -
+          # had no answer anywhere in the run.
           echo "::error::Timed out waiting for the deployment to become ACTIVE."
+          echo "Last 40 log lines from the container:"
+          aws lightsail get-container-log \
+            --region "$AWS_REGION" --service-name "$SERVICE" \
+            --container-name app --query 'logEvents[-40:]' --output text || true
           exit 1
 
       # ------------------------------------------------------------------
