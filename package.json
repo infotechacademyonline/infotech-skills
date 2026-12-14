@@ -38,6 +38,7 @@
     "db:check": "drizzle-kit check",
     "db:seed": "tsx src/db/seed.ts",
     "storage:check": "tsx --conditions=react-server --env-file-if-exists=.env.local scripts/check-storage.ts",
+    "staff:create": "tsx --conditions=react-server --env-file-if-exists=.env.local scripts/create-staff-user.ts",
     "workbook:publish": "tsx --conditions=react-server --env-file-if-exists=.env.local scripts/publish-workbook.ts"
   },
   "dependencies": {

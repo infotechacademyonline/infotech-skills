@@ -152,6 +152,35 @@ and the deployment spec is built before any AWS call that changes
 anything, so a failure there aborts with the site still on its old
 image.
 
+## Getting yourself into the admin panel
+
+New sign-ups get the `customer` role, and the panel's floor is `support`, so
+nobody can reach `/admin` until a row is changed directly. There is no
+"make me an admin" screen on purpose: that is a door you can never fully
+close again.
+
+Signing up through the site also needs a verification email, which is a
+problem on a deployment whose mail is not working yet. So there is a script
+that goes straight at the database:
+
+```
+pnpm staff:create --email you@example.com --password '...' --role owner
+```
+
+It reads `DATABASE_URL`, so point that at whichever database you mean and
+check the host it prints before it writes. Run it against production by
+putting the production URL in front of the command for that one invocation,
+rather than leaving it in `.env.local`.
+
+It sets `email_verified` to true, because nobody can click a link that was
+never sent, and creates the credential row that password sign-in looks for.
+Run it again for an existing email and it updates the role and replaces the
+password, so it doubles as a password reset.
+
+Roles, weakest first: `customer`, `support`, `editor`, `admin`, `owner`.
+`editor` changes the catalogue; `admin` and above can refund. Give your own
+account `owner`.
+
 ## 5. Your domain, and the two things that break if you forget
 
 Lightsail → your service → **Custom domains**, attach the domain and
