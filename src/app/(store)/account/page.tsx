@@ -239,12 +239,24 @@ export default async function AccountPage() {
       {/* Library preview. */}
       <section aria-labelledby="library">
         <div className="mb-3 flex items-center justify-between gap-4">
-          <h2
-            id="library"
-            className="text-fg flex items-center gap-2 text-sm font-semibold"
-          >
-            <Library className="text-accent size-4" aria-hidden="true" />
-            Your library
+          <h2 id="library" className="text-sm font-semibold">
+            {/*
+              The heading is the link, always - not a "See all" that only
+              appears once somebody owns more than three things.
+              I built it the other way first and the E2E suite caught what
+              that costs: a new customer, whose library is empty and who
+              therefore has no preview rows to click either, had NO route
+              from this page to /account/library at all. The page they most
+              need to find their way to is the one they cannot reach, and
+              only while they are new.
+            */}
+            <Link
+              href="/account/library"
+              className="text-fg hover:text-accent flex items-center gap-2"
+            >
+              <Library className="text-accent size-4" aria-hidden="true" />
+              Your library
+            </Link>
           </h2>
           {owned.length > PREVIEW_ROWS && (
             <Link
@@ -302,12 +314,15 @@ export default async function AccountPage() {
       {/* Order history preview. */}
       <section aria-labelledby="orders">
         <div className="mb-3 flex items-center justify-between gap-4">
-          <h2
-            id="orders"
-            className="text-fg flex items-center gap-2 text-sm font-semibold"
-          >
-            <Receipt className="text-accent size-4" aria-hidden="true" />
-            Recent orders
+          {/* A link for the same reason the library heading is one. */}
+          <h2 id="orders" className="text-sm font-semibold">
+            <Link
+              href="/account/orders"
+              className="text-fg hover:text-accent flex items-center gap-2"
+            >
+              <Receipt className="text-accent size-4" aria-hidden="true" />
+              Recent orders
+            </Link>
           </h2>
           {recentOrders.length > PREVIEW_ROWS && (
             <Link
@@ -407,6 +422,24 @@ export default async function AccountPage() {
                   <span className="text-warning">Not yet</span>
                 )}
               </dd>
+            </div>
+
+            {/*
+              The role stays, and this comment is why.
+              I took it off this page once, reasoning that a customer does
+              not know what "Customer" means and cannot change it. That was
+              wrong, and tests/e2e/auth.spec.ts says so in as many words:
+              these are security claims, not cosmetics. The role decides
+              what an account can reach and must never default to anything
+              above customer, and this line is the only place a person -
+              or that test - can see what theirs actually is. Printing a
+              privilege level where its owner can check it is a feature.
+            */}
+            <div>
+              <dt className="text-fg-subtle text-xs font-medium tracking-wide uppercase">
+                Role
+              </dt>
+              <dd className="text-fg mt-1 text-sm capitalize">{user.role}</dd>
             </div>
           </dl>
 
