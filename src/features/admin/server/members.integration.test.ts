@@ -42,7 +42,10 @@ describeIfDb('members repository - roles against real Postgres', () => {
     await db.delete(users).where(inArray(users.email, [ALICE, BOB]));
   }
 
-  async function makeUser(email: string, role: 'customer' | 'owner' | 'admin') {
+  async function makeUser(
+    email: string,
+    role: 'customer' | 'support' | 'editor' | 'admin' | 'owner',
+  ) {
     const [row] = await db
       .insert(users)
       .values({ email, name: email, emailVerified: true, role })
@@ -157,5 +160,70 @@ describeIfDb('members repository - roles against real Postgres', () => {
     expect(emails).not.toContain(BOB);
 
     await cleanUp();
+  });
+
+  describe('findByEmail', () => {
+    it('finds a member by their address', async () => {
+      const id = await makeUser(ALICE, 'admin');
+      repository = createMembersRepository(db);
+
+      const found = await repository.findByEmail(ALICE);
+
+      expect(found?.id).toBe(id);
+      expect(found?.role).toBe('admin');
+
+      await cleanUp();
+    });
+
+    it('ignores case and surrounding space', async () => {
+      /*
+       * Staff look people up by pasting an address out of an email, which
+       * arrives with a capital letter and a trailing space more often than
+       * not. Normalising here rather than at each call site is why the
+       * lookup box does not need the person to tidy their clipboard.
+       */
+      await makeUser(ALICE, 'support');
+      repository = createMembersRepository(db);
+
+      const found = await repository.findByEmail(`  ${ALICE.toUpperCase()}  `);
+
+      expect(found?.email).toBe(ALICE);
+
+      await cleanUp();
+    });
+
+    it('returns nothing for an address nobody has', async () => {
+      repository = createMembersRepository(db);
+
+      expect(
+        await repository.findByEmail(`${PREFIX}nobody@example.test`),
+      ).toBeNull();
+    });
+
+    it('returns nothing for an empty address, without asking the database', async () => {
+      /*
+       * An empty box is not a search for the empty string.
+       *
+       * This one does NOT use the real connection, and that is the whole
+       * point. Against a real database, deleting the guard changes
+       * nothing observable: the query finds no row and the caller gets
+       * null either way, so a test that only checks the answer passes on
+       * code that still makes the round trip. Proven by mutation - the
+       * guard was removed and the integration version stayed green.
+       *
+       * A connection that throws if it is touched is the only way to
+       * state the actual claim: on an empty box we do not ask.
+       */
+      const refuses = {
+        select() {
+          throw new Error('the database was asked for an empty address');
+        },
+      } as unknown as Db;
+
+      const guarded = createMembersRepository(refuses);
+
+      expect(await guarded.findByEmail('')).toBeNull();
+      expect(await guarded.findByEmail('    ')).toBeNull();
+    });
   });
 });
