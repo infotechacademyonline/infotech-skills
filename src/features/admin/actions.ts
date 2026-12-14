@@ -15,6 +15,7 @@ import { revalidatePath } from 'next/cache';
 import { getDb } from '@/db';
 import type { AuditEventRow } from '@/features/audit/server';
 import { audit } from '@/features/audit/server';
+import { isUserRole } from '@/features/auth/roles';
 import {
   getStripe,
   stripeIsConfigured,
@@ -25,6 +26,7 @@ import { createEntitlementsRepository } from '@/features/entitlements/server/ent
 import { createEntitlementsService } from '@/features/entitlements/server/entitlements.service';
 import { createOrdersRepository } from '@/features/orders/server/orders.repository';
 import { format, money } from '@/lib/money';
+import { checkRoleChange } from './role-change';
 import { requireAdmin, requireEditor, requireStaff } from './server/guard';
 import { createMembersRepository } from './server/members';
 import { createAdminProductsRepository } from './server/products';
@@ -519,4 +521,111 @@ export async function promoteVersionAction(
   return {
     done: `${version.versionLabel} is now what buyers of ${product.title} get.`,
   };
+}
+
+/**
+ * Change somebody's role.
+ *
+ * `requireAdmin` is the floor rather than the whole check: what an admin
+ * may actually do from here is decided by checkRoleChange, which knows
+ * about ranks, own accounts and the last owner. Support cannot reach
+ * this at all - handing out access is not remediation.
+ *
+ * The order below is deliberate and is the same order the refund
+ * follows: establish who is asking, read the current truth, apply the
+ * policy to that truth, write conditionally on it still being true, and
+ * only record once a row has actually moved.
+ */
+export async function setMemberRoleAction(
+  _previous: AdminFormState,
+  formData: FormData,
+): Promise<AdminFormState> {
+  const staff = await requireAdmin();
+
+  const email = text(formData.get('email'));
+  const nextRole = formData.get('nextRole');
+
+  if (email === '' || !isUserRole(nextRole)) {
+    return {
+      error: 'That change was missing something; reload and try again.',
+    };
+  }
+
+  const db = getDb();
+  const members = createMembersRepository(db);
+  const member = await members.findByEmail(email);
+
+  if (!member) {
+    return { error: `No account with the email ${email}.` };
+  }
+
+  if (!isUserRole(member.role)) {
+    /*
+     * A role we cannot rank is one we cannot reason about, so we refuse
+     * rather than guess. roles.ts makes the same call for the same
+     * reason: a widened column or an older build can put a string here
+     * that this code has never heard of.
+     */
+    return {
+      error:
+        `${member.email} has the role "${member.role}", which this build ` +
+        'does not recognise. A person with database access has to look.',
+    };
+  }
+
+  /*
+   * Counted now, not earlier, and used by the policy rather than by
+   * this function: the number it must not be wrong about is one.
+   */
+  const ownerCount = await members.countOwners();
+
+  const verdict = checkRoleChange({
+    actor: { id: staff.id, role: staff.role },
+    target: { id: member.id, role: member.role },
+    nextRole,
+    ownerCount,
+  });
+
+  if (!verdict.ok) {
+    return { error: verdict.message };
+  }
+
+  const moved = await members.setRole({
+    userId: member.id,
+    nextRole,
+    expecting: member.role,
+  });
+
+  /*
+   * Somebody else changed this person between our read and our write,
+   * so the decision that was approved is not the one that would land.
+   * Nothing moved, so nothing is recorded - and the person is told to
+   * look again rather than being shown a success for a change that did
+   * not happen.
+   */
+  if (moved === 0) {
+    return {
+      error:
+        'Their role changed while you were looking at it. Reload and ' +
+        'check before trying again.',
+    };
+  }
+
+  await audit(db).record({
+    actor: { id: staff.id, email: staff.email, role: staff.role },
+    action: 'user.role-changed',
+    subject: { type: 'user', id: member.id },
+    summary: `Changed ${member.email} from ${member.role} to ${nextRole}`,
+    details: {
+      memberEmail: member.email,
+      from: member.role,
+      to: nextRole,
+      ownerCountBefore: ownerCount,
+    },
+  });
+
+  revalidatePath('/admin/members');
+  revalidatePath('/admin');
+
+  return { done: `${member.email} is now ${nextRole}.` };
 }

@@ -218,15 +218,18 @@ export default async function AdminOverviewPage() {
         </Card>
 
         {/*
-          Said plainly, because the alternative is somebody assuming it is
-          possible, failing to find the button, and concluding the panel is
-          broken rather than unfinished.
+          The rules are stated here rather than discovered on refusal. A
+          person about to hand out access should know the shape of what
+          they can do before they try it.
         */}
         <p className="text-fg-muted mt-2 text-xs">
-          Roles are still granted from a terminal with{' '}
-          <code>pnpm staff:create</code>. Anyone listed here can reach this
-          panel; only an owner should be able to change that, and that control
-          is not built yet.
+          Change a role from{' '}
+          <Link href="/admin/members" className="text-accent underline">
+            Members
+          </Link>
+          . Only an owner can make another owner, nobody can change their own
+          role, and the last owner cannot be demoted — that one has no way back
+          without a terminal.
         </p>
       </section>
 

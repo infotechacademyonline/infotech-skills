@@ -8,12 +8,35 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const requireStaff = vi.fn();
 const lookup = vi.fn();
+const countOwners = vi.fn();
 
 vi.mock('@/features/admin/server/guard', () => ({
   requireStaff: () => requireStaff(),
 }));
 vi.mock('@/features/admin/server', () => ({
-  members: () => ({ lookup: (email: string) => lookup(email) }),
+  members: () => ({
+    lookup: (email: string) => lookup(email),
+    countOwners: () => countOwners(),
+  }),
+}));
+/* Mocked for the same reason MemberActions is: it is a Client Component
+   whose import chain reaches the real actions file, and through it the
+   environment, which a DOM test has none of. */
+vi.mock('@/features/admin/role-control', () => ({
+  RoleControl: ({
+    currentRole,
+    choices,
+    reasonIfNone,
+  }: {
+    currentRole: string;
+    choices: readonly string[];
+    reasonIfNone: string | null;
+  }) => (
+    <div>
+      role {currentRole} offers [{choices.join(',')}]
+      {choices.length === 0 ? ` because ${reasonIfNone}` : ''}
+    </div>
+  ),
 }));
 vi.mock('@/features/admin/member-actions', () => ({
   MemberActions: ({ email }: { email: string }) => (
@@ -52,6 +75,7 @@ beforeEach(() => {
     role: 'support',
   });
   lookup.mockResolvedValue(MEMBER);
+  countOwners.mockResolvedValue(2);
 });
 
 describe('the member lookup page', () => {
@@ -128,5 +152,61 @@ describe('the member lookup page', () => {
     /* Granting to whatever was typed is how a workbook reaches the
        wrong person while the right person's record is on screen. */
     expect(screen.getByText('actions for canonical@example.test')).toBeTruthy();
+  });
+
+  it('counts owners only when somebody is on screen', async () => {
+    render(await MembersPage({ searchParams: Promise.resolve({}) }));
+
+    /* An empty page is not a reason to go and count anything. */
+    expect(countOwners).not.toHaveBeenCalled();
+  });
+
+  it('offers support no role changes at all', async () => {
+    /* The signed-in staff member is support by default in these tests,
+       and support cannot hand out access - that is not remediation. */
+    render(
+      await MembersPage({
+        searchParams: Promise.resolve({ email: 'buyer@example.test' }),
+      }),
+    );
+
+    expect(screen.getByText(/offers \[\]/)).toBeTruthy();
+  });
+
+  it('offers an owner the roles the policy allows', async () => {
+    requireStaff.mockResolvedValue({
+      id: 'staff-owner',
+      email: 'o@t.test',
+      role: 'owner',
+    });
+
+    render(
+      await MembersPage({
+        searchParams: Promise.resolve({ email: 'buyer@example.test' }),
+      }),
+    );
+
+    const node = screen.getByText(/offers \[/);
+    expect(node.textContent).toMatch(/owner/);
+    /* Never the role they already hold. */
+    expect(node.textContent).not.toMatch(/\[customer|,customer/);
+  });
+
+  it('offers nothing on the last owner, and says why', async () => {
+    requireStaff.mockResolvedValue({
+      id: 'staff-owner',
+      email: 'o@t.test',
+      role: 'owner',
+    });
+    lookup.mockResolvedValue({ ...MEMBER, role: 'owner' });
+    countOwners.mockResolvedValue(1);
+
+    render(
+      await MembersPage({
+        searchParams: Promise.resolve({ email: 'buyer@example.test' }),
+      }),
+    );
+
+    expect(screen.getByText(/only owner/)).toBeTruthy();
   });
 });

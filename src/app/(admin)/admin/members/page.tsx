@@ -9,8 +9,11 @@
 import type { Metadata } from 'next';
 import { Card } from '@/components/ui/card';
 import { MemberActions } from '@/features/admin/member-actions';
+import { assignableRoles } from '@/features/admin/role-change';
+import { RoleControl } from '@/features/admin/role-control';
 import { members } from '@/features/admin/server';
 import { requireStaff } from '@/features/admin/server/guard';
+import { isUserRole, USER_ROLES } from '@/features/auth/roles';
 
 export const metadata: Metadata = { title: 'Members' };
 export const dynamic = 'force-dynamic';
@@ -27,11 +30,28 @@ export default async function MembersPage({
 }) {
   /* The check that matters, beside the data it protects - not in the
      layout, which does not control whether this renders. */
-  await requireStaff();
+  const staff = await requireStaff();
 
   const { email } = await searchParams;
   const wanted = email?.trim() ?? '';
   const member = wanted === '' ? null : await members().lookup(wanted);
+
+  /*
+   * Only counted when there is somebody on screen to change, and only
+   * to decide what the menu offers. The action counts again before it
+   * writes: this number is a hint, that one is the decision.
+   */
+  const ownerCount = member ? await members().countOwners() : 0;
+
+  const roleChoices =
+    member && isUserRole(member.role) && isUserRole(staff.role)
+      ? assignableRoles(
+          { id: staff.id, role: staff.role },
+          { id: member.id, role: member.role },
+          ownerCount,
+          USER_ROLES,
+        )
+      : [];
 
   return (
     <>
@@ -116,9 +136,55 @@ export default async function MembersPage({
             </ul>
           )}
 
+          <RoleControl
+            email={member.email}
+            currentRole={member.role}
+            choices={roleChoices}
+            reasonIfNone={reasonNoRoleChange({
+              isSelf: member.id === staff.id,
+              memberRole: member.role,
+              staffRole: staff.role,
+              ownerCount,
+            })}
+          />
+
           <MemberActions email={member.email} />
         </>
       )}
     </>
   );
+}
+
+/**
+ * Why the role menu is empty, said in the words that fit this case.
+ *
+ * An empty control with no explanation reads as broken. Each of these
+ * is a rule from role-change.ts restated for a person rather than for a
+ * caller - the rules themselves stay in one place.
+ */
+function reasonNoRoleChange(input: {
+  isSelf: boolean;
+  memberRole: string;
+  staffRole: string;
+  ownerCount: number;
+}): string {
+  if (input.isSelf) {
+    return 'This is your own account. Ask another owner to change your role.';
+  }
+
+  if (input.memberRole === 'owner' && input.ownerCount <= 1) {
+    return (
+      'They are the only owner. Make somebody else an owner first, or ' +
+      'there would be nobody left who can.'
+    );
+  }
+
+  if (input.staffRole !== 'owner') {
+    return (
+      `They are ${input.memberRole}, which is not below your own role. ` +
+      'Only an owner can change that.'
+    );
+  }
+
+  return 'There is nothing to change here.';
 }
