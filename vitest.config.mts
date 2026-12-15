@@ -58,6 +58,14 @@ export default defineConfig({
           environment: 'node',
           include: ['src/**/*.test.ts', 'tests/unit/**/*.test.ts'],
           exclude: ['node_modules', '.next', 'tests/e2e'],
+          /*
+           * Points the suite at this machine and refuses a remote
+           * database or bucket. Runs before each test file, which is
+           * what lets it win over the `.env.local` the integration
+           * tests load themselves. See the file; the ordering is the
+           * entire mechanism.
+           */
+          setupFiles: ['./tests/setup/env.ts'],
         },
       },
       {

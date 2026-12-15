@@ -19,6 +19,12 @@ dist/
 # fixing a stray space in .env.local.
 .env*
 !.env.example
+# Local-only service addresses for the test suite: the same throwaway
+# credentials docker-compose.yml already carries in plain sight. Committed
+# on purpose, so a fresh checkout runs the suite against this machine
+# rather than inheriting whatever .env.local points at - which is
+# production. Keep real secrets out of it; it is read by everyone's tests.
+!.env.test
 *.pem
 *.key
 
