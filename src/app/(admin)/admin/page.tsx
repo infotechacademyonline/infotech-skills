@@ -21,6 +21,7 @@ import {
   AlertTriangle,
   ArrowRight,
   Package,
+  Plus,
   ScrollText,
   ShieldCheck,
   TrendingUp,
@@ -49,13 +50,24 @@ export default async function AdminOverviewPage() {
 
   return (
     <>
-      <div className="mb-8">
-        <h1 className="text-fg text-2xl font-bold tracking-tight">
-          Last 30 days
-        </h1>
-        <p className="text-fg-muted mt-1 text-sm">
-          Signed in as {staff.email}, with the {staff.role} role.
-        </p>
+      <div className="bg-gradient-brand mb-8 flex flex-col justify-between gap-5 rounded-2xl p-6 sm:flex-row sm:items-end sm:p-8">
+        <div>
+          <p className="text-on-navy-muted text-xs font-semibold tracking-[0.18em] uppercase">
+            Store overview
+          </p>
+          <h1 className="text-on-navy mt-2 text-3xl font-bold tracking-tight">
+            Last 30 days
+          </h1>
+          <p className="text-on-navy-muted mt-2 text-sm">
+            Signed in as {staff.email}, with the {staff.role} role.
+          </p>
+        </div>
+        <Link
+          href="/admin/products/new"
+          className="bg-accent text-fg-on-accent inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold"
+        >
+          <Plus className="size-4" /> Add product
+        </Link>
       </div>
 
       {/* The headline four. */}

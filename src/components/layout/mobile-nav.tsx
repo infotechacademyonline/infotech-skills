@@ -47,7 +47,7 @@ export function MobileNav({ tracks }: { tracks: TrackSummary[] }) {
             variant="ghost"
             size="icon-sm"
             aria-label="Open menu"
-            className="md:hidden"
+            className="lg:hidden"
           />
         }
       >

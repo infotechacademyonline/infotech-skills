@@ -47,18 +47,18 @@ export async function SiteHeader() {
         Skip to content
       </a>
 
-      <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-4 px-4 sm:px-6">
+      <div className="mx-auto flex min-h-16 w-full max-w-6xl items-center gap-2 px-3 sm:gap-4 sm:px-6">
         <Link href="/" aria-label="Infotech Skills, home">
           <Logo />
         </Link>
 
         <nav
           aria-label="Main"
-          className="ml-4 hidden items-center gap-1 md:flex"
+          className="ml-4 hidden items-center gap-1 lg:flex"
         >
           <Link
             href="/shop"
-            className="text-fg-muted hover:bg-bg-sunken hover:text-fg rounded-md px-3 py-2 text-sm font-medium transition-colors duration-200"
+            className="text-fg-muted hover:bg-bg-sunken hover:text-fg rounded-md px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors duration-200"
           >
             Shop
           </Link>
@@ -69,7 +69,7 @@ export async function SiteHeader() {
             <Link
               key={track.id}
               href={`/shop?track=${track.slug}`}
-              className="text-fg-muted hover:bg-bg-sunken hover:text-fg rounded-md px-3 py-2 text-sm font-medium transition-colors duration-200"
+              className="text-fg-muted hover:bg-bg-sunken hover:text-fg rounded-md px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors duration-200"
             >
               {track.name}
             </Link>
@@ -90,7 +90,7 @@ export async function SiteHeader() {
             href="/shop"
             className={cn(
               buttonClasses('primary', 'sm', undefined, 'pill'),
-              'hidden sm:inline-flex',
+              'hidden lg:inline-flex',
             )}
           >
             Browse the catalogue

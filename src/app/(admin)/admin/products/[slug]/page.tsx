@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Card } from '@/components/ui/card';
 import { CatalogueActions } from '@/features/admin/catalogue-actions';
+import { ProductEditor } from '@/features/admin/product-editor';
 import { canEditCatalog } from '@/features/admin/roles';
 import { adminProducts } from '@/features/admin/server';
 import { requireStaff } from '@/features/admin/server/guard';
@@ -44,7 +45,6 @@ export default async function ProductDetailPage({
       <Link href="/admin/products" className="text-fg-muted text-xs">
         ← All products
       </Link>
-
       <h1 className="text-fg mt-2 mb-1 text-2xl font-bold tracking-tight">
         {product.title}
       </h1>
@@ -52,7 +52,20 @@ export default async function ProductDetailPage({
         <span className="font-mono">{product.slug}</span> ·{' '}
         <span className="font-mono">{product.status}</span> · {product.level}
       </p>
-
+      {mayEdit && (
+        <ProductEditor
+          product={{
+            id: product.id,
+            title: product.title,
+            slug: product.slug,
+            subtitle: product.subtitle,
+            level: product.level,
+            isFree: product.isFree,
+            amountCents: product.amountCents,
+          }}
+        />
+      )}
+      `n`n{' '}
       {product.status === 'published' && !product.hasCurrentVersion && (
         <Card className="border-danger mb-4 p-4">
           <p className="text-danger text-sm font-medium">
@@ -64,7 +77,6 @@ export default async function ProductDetailPage({
           </p>
         </Card>
       )}
-
       {mayEdit ? (
         <CatalogueActions slug={product.slug} status={product.status} />
       ) : (
@@ -74,16 +86,13 @@ export default async function ProductDetailPage({
           </p>
         </Card>
       )}
-
       <h2 className="text-fg mt-8 mb-2 text-sm font-semibold">Versions</h2>
-
       {/*
         Editors only, and the check is a courtesy rather than the
         defence - the endpoint behind this form calls requireEditor
         itself, because a route handler is a URL anybody can post to.
       */}
       {mayEdit && <VersionUpload slug={product.slug} />}
-
       {product.versions.length === 0 ? (
         <Card className="p-5">
           <p className="text-fg-muted text-xs">

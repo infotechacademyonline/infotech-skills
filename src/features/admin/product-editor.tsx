@@ -1,0 +1,150 @@
+'use client';
+import { useActionState, useEffect } from 'react';
+import { type AdminFormState, saveProductAction } from './actions';
+
+const EMPTY: AdminFormState = {};
+export function ProductEditor({
+  product,
+}: {
+  product?: {
+    id: string;
+    title: string;
+    slug: string;
+    subtitle: string | null;
+    level: string;
+    isFree: boolean;
+    amountCents: number | null;
+  };
+}) {
+  const [state, action, pending] = useActionState(saveProductAction, EMPTY);
+  useEffect(() => {
+    const next = state as AdminFormState & { redirect?: string };
+    if (next.redirect) window.location.assign(next.redirect);
+  }, [state]);
+  return (
+    <form
+      action={action}
+      className="bg-bg-raised border-border-default rounded-2xl border p-5 shadow-sm sm:p-7"
+    >
+      {product && <input type="hidden" name="id" value={product.id} />}
+      <div className="mb-6">
+        <p className="text-accent text-xs font-semibold tracking-[0.16em] uppercase">
+          {product ? 'Edit product' : 'New product'}
+        </p>
+        <h2 className="text-fg mt-2 text-xl font-semibold">
+          {product ? 'Refine the product page' : 'Add a new digital product'}
+        </h2>
+        <p className="text-fg-muted mt-1 text-sm">
+          Keep the promise clear, the price easy to scan, and the delivery file
+          ready before publishing.
+        </p>
+      </div>
+      <div className="grid gap-5 sm:grid-cols-2">
+        <label className="sm:col-span-2">
+          <span className="text-fg mb-1.5 block text-sm font-medium">
+            Product name
+          </span>
+          <input
+            required
+            name="title"
+            defaultValue={product?.title}
+            className="border-border-default bg-bg w-full rounded-xl border px-3 py-2.5 text-sm"
+            placeholder="e.g. Cloud Security Field Guide"
+          />
+        </label>
+        <label>
+          <span className="text-fg mb-1.5 block text-sm font-medium">
+            URL slug
+          </span>
+          <input
+            required
+            name="slug"
+            defaultValue={product?.slug}
+            className="border-border-default bg-bg w-full rounded-xl border px-3 py-2.5 text-sm"
+            placeholder="cloud-security-field-guide"
+          />
+        </label>
+        <label>
+          <span className="text-fg mb-1.5 block text-sm font-medium">
+            Level
+          </span>
+          <select
+            name="level"
+            defaultValue={product?.level ?? 'beginner'}
+            className="border-border-default bg-bg w-full rounded-xl border px-3 py-2.5 text-sm"
+          >
+            <option value="beginner">Beginner</option>
+            <option value="intermediate">Intermediate</option>
+            <option value="beginner_intermediate">Beginner–Intermediate</option>
+            <option value="all_levels">All levels</option>
+          </select>
+        </label>
+        <label className="sm:col-span-2">
+          <span className="text-fg mb-1.5 block text-sm font-medium">
+            Short promise
+          </span>
+          <input
+            name="subtitle"
+            defaultValue={product?.subtitle ?? ''}
+            className="border-border-default bg-bg w-full rounded-xl border px-3 py-2.5 text-sm"
+            placeholder="Practical exercises for safer cloud deployments"
+          />
+        </label>
+        <label>
+          <span className="text-fg mb-1.5 block text-sm font-medium">
+            Price (USD)
+          </span>
+          <input
+            name="amount"
+            type="number"
+            min="0"
+            step="0.01"
+            defaultValue={
+              product?.amountCents == null
+                ? ''
+                : (product.amountCents / 100).toFixed(2)
+            }
+            className="border-border-default bg-bg w-full rounded-xl border px-3 py-2.5 text-sm"
+            placeholder="29.00"
+          />
+        </label>
+        <label className="bg-accent-subtle flex items-center gap-3 rounded-xl p-3 text-sm">
+          <input
+            name="isFree"
+            type="checkbox"
+            defaultChecked={product?.isFree}
+            className="size-4"
+          />
+          <span>
+            <span className="text-fg block font-medium">Free product</span>
+            <span className="text-fg-muted text-xs">
+              Collect interest without charging.
+            </span>
+          </span>
+        </label>
+      </div>
+      {state.error && (
+        <p role="alert" className="text-danger mt-4 text-sm">
+          {state.error}
+        </p>
+      )}
+      {state.done && (
+        <p role="status" className="text-success mt-4 text-sm">
+          {state.done}
+        </p>
+      )}
+      <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
+        <a href="/admin/products" className="text-fg-muted px-3 py-2 text-sm">
+          Cancel
+        </a>
+        <button
+          type="submit"
+          disabled={pending}
+          className="bg-accent text-fg-on-accent rounded-xl px-5 py-2.5 text-sm font-semibold shadow-sm disabled:opacity-60"
+        >
+          {pending ? 'Saving…' : product ? 'Save changes' : 'Create draft'}
+        </button>
+      </div>
+    </form>
+  );
+}

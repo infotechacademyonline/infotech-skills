@@ -42,14 +42,14 @@ afterEach(() => {
 });
 
 describe('ThemeToggle', () => {
-  it('is a radio group with one option per theme', async () => {
+  it('is a radio group with one option per available theme', async () => {
     render(<ThemeToggle />);
 
     // findBy*, not getBy*: the component renders a placeholder until it has
     // mounted, so the real control appears one tick later. See the
     // `mounted` guard in the component and the test below it.
     const radios = await screen.findAllByRole('radio');
-    expect(radios).toHaveLength(3);
+    expect(radios).toHaveLength(2);
 
     expect(
       screen.getByRole('group', { name: 'Colour theme' }),
@@ -59,18 +59,18 @@ describe('ThemeToggle', () => {
   it('names each option for a screen reader', async () => {
     render(<ThemeToggle />);
 
-    for (const name of ['Light', 'Dark', 'System']) {
+    for (const name of ['Light', 'Dark']) {
       expect(await screen.findByRole('radio', { name })).toBeInTheDocument();
     }
   });
 
-  it('starts on System when nothing has been chosen', async () => {
+  it('starts on Light when nothing has been chosen', async () => {
     render(<ThemeToggle />);
 
-    expect(await screen.findByRole('radio', { name: 'System' })).toBeChecked();
+    expect(await screen.findByRole('radio', { name: 'Light' })).toBeChecked();
     // Nothing chosen means nothing imposed: no attribute at all, so the
     // stylesheet falls through to prefers-color-scheme.
-    expect(document.documentElement).not.toHaveAttribute('data-theme');
+    expect(document.documentElement).toHaveAttribute('data-theme', 'light');
   });
 
   it('restores the choice from a previous visit', async () => {
@@ -87,7 +87,7 @@ describe('ThemeToggle', () => {
     localStorage.setItem('isk-theme', 'banana');
     render(<ThemeToggle />);
 
-    expect(await screen.findByRole('radio', { name: 'System' })).toBeChecked();
+    expect(await screen.findByRole('radio', { name: 'Light' })).toBeChecked();
   });
 
   it('applies dark and remembers it', async () => {
@@ -102,12 +102,12 @@ describe('ThemeToggle', () => {
     expect(localStorage.getItem('isk-theme')).toBe('dark');
   });
 
-  it('REMOVES the attribute when going back to System', async () => {
+  it('switches back to Light', async () => {
     const user = userEvent.setup();
     render(<ThemeToggle />);
 
     await user.click(await screen.findByRole('radio', { name: 'Dark' }));
-    await user.click(screen.getByRole('radio', { name: 'System' }));
+    await user.click(screen.getByRole('radio', { name: 'Light' }));
 
     /*
      * The subtle one, and the reason this test is spelled out.
@@ -117,10 +117,10 @@ describe('ThemeToggle', () => {
      * neither CSS rule, so the page silently keeps whatever it had. The
      * attribute has to go away for prefers-color-scheme to take over.
      */
-    expect(document.documentElement).not.toHaveAttribute('data-theme');
+    expect(document.documentElement).toHaveAttribute('data-theme', 'light');
     // But the CHOICE is still remembered, so the next visit does not
     // reset to system by accident.
-    expect(localStorage.getItem('isk-theme')).toBe('system');
+    expect(localStorage.getItem('isk-theme')).toBe('light');
   });
 
   it('keeps exactly one option selected', async () => {

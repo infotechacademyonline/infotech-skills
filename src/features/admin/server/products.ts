@@ -141,7 +141,91 @@ export function createAdminProductsRepository(db: Db) {
       };
     },
 
-    async setStatus(productId: string, status: string): Promise<void> {
+    async updateDetails(
+      productId: string,
+      values: {
+        title: string;
+        slug: string;
+        subtitle: string | null;
+        level:
+          | 'beginner'
+          | 'beginner_intermediate'
+          | 'intermediate'
+          | 'all_levels';
+        isFree: boolean;
+        amountCents: number | null;
+      },
+    ): Promise<void> {
+      await db.transaction(async (tx) => {
+        await tx
+          .update(products)
+          .set({
+            title: values.title,
+            slug: values.slug,
+            subtitle: values.subtitle,
+            level: values.level,
+            isFree: values.isFree,
+          })
+          .where(eq(products.id, productId));
+        if (values.isFree || values.amountCents === null) {
+          await tx
+            .update(prices)
+            .set({ active: false })
+            .where(eq(prices.productId, productId));
+        } else {
+          await tx
+            .update(prices)
+            .set({ active: false })
+            .where(eq(prices.productId, productId));
+          await tx.insert(prices).values({
+            productId,
+            amountCents: values.amountCents,
+            currency: 'USD',
+            interval: 'one_time',
+            active: true,
+          });
+        }
+      });
+    },
+
+    async create(values: {
+      title: string;
+      slug: string;
+      subtitle: string | null;
+      level:
+        | 'beginner'
+        | 'beginner_intermediate'
+        | 'intermediate'
+        | 'all_levels';
+      isFree: boolean;
+      amountCents: number | null;
+    }): Promise<{ id: string; slug: string }> {
+      return db.transaction(async (tx) => {
+        const [product] = await tx
+          .insert(products)
+          .values({
+            title: values.title,
+            slug: values.slug,
+            subtitle: values.subtitle,
+            level: values.level,
+            isFree: values.isFree,
+            status: 'draft',
+          })
+          .returning({ id: products.id, slug: products.slug });
+        if (!product) throw new Error('Product was not created');
+        if (!values.isFree && values.amountCents !== null)
+          await tx.insert(prices).values({
+            productId: product.id,
+            amountCents: values.amountCents,
+            currency: 'USD',
+            interval: 'one_time',
+            active: true,
+          });
+        return product;
+      });
+    },
+
+    async setStatus(productId: string, status: string) {
       await db
         .update(products)
         .set({ status: status as 'draft' | 'published' | 'archived' })

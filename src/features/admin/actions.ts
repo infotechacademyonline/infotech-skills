@@ -629,3 +629,79 @@ export async function setMemberRoleAction(
 
   return { done: `${member.email} is now ${nextRole}.` };
 }
+
+export async function saveProductAction(
+  _previous: AdminFormState,
+  formData: FormData,
+): Promise<AdminFormState> {
+  const _staff = await requireEditor();
+  const id = text(formData.get('id'));
+  const title = text(formData.get('title'));
+  const slug = text(formData.get('slug'))
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+  const subtitle = text(formData.get('subtitle')) || null;
+  const levelValue = text(formData.get('level'));
+  const level = [
+    'beginner',
+    'beginner_intermediate',
+    'intermediate',
+    'all_levels',
+  ].includes(levelValue)
+    ? (levelValue as
+        | 'beginner'
+        | 'beginner_intermediate'
+        | 'intermediate'
+        | 'all_levels')
+    : null;
+  const isFree = formData.get('isFree') === 'on';
+  const rawAmount = text(formData.get('amount'));
+  const amountCents =
+    isFree || rawAmount === '' ? null : Math.round(Number(rawAmount) * 100);
+  if (
+    !title ||
+    !slug ||
+    !level ||
+    (amountCents !== null && (!Number.isFinite(amountCents) || amountCents < 0))
+  )
+    return {
+      error: 'Add a title, a valid slug, level, and non-negative price.',
+    };
+  const repository = createAdminProductsRepository(getDb());
+  try {
+    if (id) {
+      await repository.updateDetails(id, {
+        title,
+        slug,
+        subtitle,
+        level,
+        isFree,
+        amountCents,
+      });
+      revalidatePath('/admin/products');
+      revalidatePath(`/admin/products/${slug}`);
+      return { done: `${title} was updated.` };
+    }
+    const product = await repository.create({
+      title,
+      slug,
+      subtitle,
+      level,
+      isFree,
+      amountCents,
+    });
+    revalidatePath('/admin/products');
+    return {
+      done: `${title} was created as a draft.`,
+      redirect: `/admin/products/${product.slug}`,
+    } as AdminFormState & { redirect: string };
+  } catch (error) {
+    return {
+      error:
+        error instanceof Error && error.message.includes('unique')
+          ? 'That slug is already in use.'
+          : 'Could not save this product.',
+    };
+  }
+}
