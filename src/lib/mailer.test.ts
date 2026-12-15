@@ -18,6 +18,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const sendMail = vi.fn();
+const verify = vi.fn();
 /*
  * The config parameter is declared even though the body ignores it. Without
  * it, vi.fn infers a zero-argument function and `mock.calls[0][0]` is a type
@@ -26,7 +27,10 @@ const sendMail = vi.fn();
  * `config.host` rather than a cast at every use.
  */
 type TransportConfig = Record<string, unknown>;
-const createTransport = vi.fn((_config: TransportConfig) => ({ sendMail }));
+const createTransport = vi.fn((_config: TransportConfig) => ({
+  sendMail,
+  verify,
+}));
 
 /** The configuration the transport was built with. */
 function lastTransportConfig(): TransportConfig {
@@ -69,6 +73,8 @@ async function freshMailer(env: Record<string, unknown> = BASE_ENV) {
   (globalThis as { iskMailer?: unknown }).iskMailer = undefined;
   createTransport.mockClear();
   sendMail.mockReset();
+  verify.mockReset();
+  verify.mockResolvedValue(true);
   return import('./mailer');
 }
 
@@ -205,5 +211,109 @@ describe('sendEmail', () => {
     await expect(
       sendEmail({ to: 'ada@example.test', subject: 'Hi', text: 'Hello' }),
     ).rejects.toThrow('550 relay denied');
+  });
+});
+
+describe('verifyMailer - what it tells a stranger', () => {
+  /**
+   * A failure shaped like the real thing: nodemailer puts the host and
+   * port into the message, and the username too when auth is involved.
+   * Everything here except the code must be thrown away.
+   */
+  function smtpFailure(code: string, extra: Record<string, unknown> = {}) {
+    return Object.assign(
+      new Error(
+        'Invalid login: 535 Authentication failed for ' +
+          'no-reply@infotechskills.com at smtp.resend.com:465',
+      ),
+      { code, ...extra },
+    );
+  }
+
+  it('says ok when the server accepts the handshake', async () => {
+    const { verifyMailer } = await freshMailer();
+
+    await expect(verifyMailer()).resolves.toEqual({ ok: true });
+    expect(verify).toHaveBeenCalled();
+  });
+
+  it('sends nothing while probing', async () => {
+    const { verifyMailer } = await freshMailer();
+    await verifyMailer();
+
+    /* A probe that emails somebody is not a probe. */
+    expect(sendMail).not.toHaveBeenCalled();
+  });
+
+  it('keeps the code and discards the message around it', async () => {
+    const { verifyMailer } = await freshMailer();
+    verify.mockRejectedValue(smtpFailure('EAUTH'));
+
+    const result = await verifyMailer();
+
+    expect(result.ok).toBe(false);
+    expect(result.reason).toBe('EAUTH');
+  });
+
+  it('includes the SMTP reply code, which is the precise part', async () => {
+    const { verifyMailer } = await freshMailer();
+    verify.mockRejectedValue(smtpFailure('EAUTH', { responseCode: 535 }));
+
+    /* 535 says "your password is wrong" outright - worth repeating. */
+    expect((await verifyMailer()).reason).toBe('EAUTH 535');
+  });
+
+  it('refuses to pass through a code it does not recognise', async () => {
+    const { verifyMailer } = await freshMailer();
+    verify.mockRejectedValue(smtpFailure('EWEIRD_LEAKS_mail.internal.host'));
+
+    /*
+     * An unrecognised code is the one whose text nobody has audited, so
+     * it is replaced rather than forwarded.
+     */
+    expect((await verifyMailer()).reason).toBe('unknown');
+  });
+
+  it('never lets the host or the address escape, whatever the shape', async () => {
+    const { verifyMailer } = await freshMailer();
+
+    for (const error of [
+      smtpFailure('EAUTH', { responseCode: 535 }),
+      smtpFailure('ECONNECTION'),
+      smtpFailure('NOT_A_KNOWN_CODE'),
+      'a bare string, not an Error',
+      { code: 123, responseCode: 'not a number' },
+    ]) {
+      verify.mockRejectedValue(error);
+
+      const serialised = JSON.stringify(await verifyMailer());
+
+      for (const secret of [
+        'smtp.resend.com',
+        'infotechskills.com',
+        '465',
+        'Authentication failed',
+        'Invalid login',
+        'mail.internal.host',
+      ]) {
+        expect(serialised).not.toContain(secret);
+      }
+    }
+  });
+
+  it('never throws, whatever the transport does', async () => {
+    const { verifyMailer } = await freshMailer();
+    verify.mockImplementation(() => {
+      throw new Error('synchronous explosion');
+    });
+
+    /*
+     * Thrown synchronously rather than rejected, because that is the
+     * case a plain `.catch()` on the promise would miss.
+     */
+    await expect(verifyMailer()).resolves.toEqual({
+      ok: false,
+      reason: 'unknown',
+    });
   });
 });

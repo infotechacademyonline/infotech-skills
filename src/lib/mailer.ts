@@ -92,3 +92,107 @@ export async function sendEmail(message: OutgoingEmail): Promise<void> {
     ...(message.html ? { html: message.html } : {}),
   });
 }
+
+/** What a mail probe found, in terms safe to show a stranger. */
+export interface MailerProbe {
+  ok: boolean;
+  /*
+   * A short, fixed-vocabulary reason. Deliberately NOT the raw error
+   * message: nodemailer puts the host, the port and sometimes the
+   * username into that string, and this is reported by a public
+   * endpoint. A code names the fault precisely enough to fix it while
+   * telling a stranger nothing they could use.
+   */
+  reason?: string;
+}
+
+/**
+ * How long to wait before calling the mail server unreachable.
+ *
+ * Short on purpose. This runs inside a request, and a mail server that
+ * takes more than a few seconds to say hello is already broken from the
+ * point of view of somebody waiting for a sign-in link.
+ */
+const PROBE_TIMEOUT_MS = 5000;
+
+/**
+ * Nodemailer's error codes, which are stable and safe to repeat, plus
+ * what each one actually means when you are trying to fix it.
+ *
+ *   EAUTH        the credentials were refused
+ *   ECONNECTION  could not open a connection at all
+ *   ETIMEDOUT    opened, then nothing came back
+ *   EDNS         the host name does not resolve
+ *   ESOCKET      TLS failed, often port 465 vs 587 the wrong way round
+ *
+ * Anything outside this list is reported as 'unknown' rather than passed
+ * through, because an unrecognised error is exactly the one whose text
+ * might carry the host or the username.
+ */
+const SAFE_CODES = new Set([
+  'EAUTH',
+  'ECONNECTION',
+  'ETIMEDOUT',
+  'EDNS',
+  'ESOCKET',
+  'EENVELOPE',
+  'EMESSAGE',
+]);
+
+/**
+ * Ask the mail server whether it would accept us, without sending
+ * anything.
+ *
+ * This is SMTP's own handshake - connect, greet, authenticate, stop. No
+ * message is composed and nobody receives anything, so it is safe to run
+ * from a diagnostic endpoint.
+ *
+ * Never throws. A probe that can fail is a probe that takes down
+ * whatever called it, and the entire point of this function is to be
+ * called by a health check that must keep answering.
+ */
+export async function verifyMailer(): Promise<MailerProbe> {
+  try {
+    await Promise.race([
+      transport().verify(),
+      new Promise<never>((_, reject) => {
+        setTimeout(
+          () =>
+            reject(
+              Object.assign(new Error('probe timed out'), {
+                code: 'ETIMEDOUT',
+              }),
+            ),
+          PROBE_TIMEOUT_MS,
+        ).unref?.();
+      }),
+    ]);
+
+    return { ok: true };
+  } catch (error) {
+    const code = (error as { code?: unknown }).code;
+
+    /*
+     * An SMTP reply code (535, 550, ...) is as safe as a nodemailer code
+     * and often more precise - 535 says "your password is wrong"
+     * outright. Taken only when it is a plain number, never the text
+     * beside it.
+     */
+    const replyCode = (error as { responseCode?: unknown }).responseCode;
+
+    const parts: string[] = [];
+
+    if (typeof code === 'string' && SAFE_CODES.has(code)) {
+      parts.push(code);
+    }
+
+    if (typeof replyCode === 'number' && Number.isFinite(replyCode)) {
+      parts.push(String(replyCode));
+    }
+
+    return {
+      ok: false,
+      reason: parts.length > 0 ? parts.join(' ') : 'unknown',
+    };
+  }
+}
