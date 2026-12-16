@@ -37,9 +37,11 @@ import { FormError } from './fields';
 export function GoogleButton({
   /** Where to land after Google sends the browser back to us. */
   callbackURL = '/dashboard',
+  errorCallbackURL = '/sign-in',
   label = 'Continue with Google',
 }: {
   callbackURL?: string;
+  errorCallbackURL?: string;
   label?: string;
 }) {
   const [failed, setFailed] = useState(false);
@@ -64,7 +66,7 @@ export function GoogleButton({
        * for dead magic links. Same page, same wording, because "that did
        * not work, try again" is the whole of the useful advice.
        */
-      errorCallbackURL: '/sign-in',
+      errorCallbackURL,
     });
 
     /*

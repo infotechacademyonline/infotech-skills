@@ -21,7 +21,11 @@ export default async function SettingsPage() {
           Manage sign-in, notifications, and account security.
         </p>
       </div>
-      <AccountNav />
+      <AccountNav
+        dashboardHref={
+          user.role === 'customer' ? '/dashboard' : '/admin/dashboard'
+        }
+      />
       <div className="grid gap-4 md:grid-cols-2">
         <Card className="p-5">
           <KeyRound className="text-accent size-5" />

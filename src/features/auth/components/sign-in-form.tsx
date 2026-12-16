@@ -63,6 +63,8 @@ const GENERIC_FAILURE =
 
 export function SignInForm({
   returnTo,
+  errorCallbackURL = '/sign-in',
+  showSignUp = true,
   /**
    * Whether to offer Google.
    *
@@ -75,6 +77,8 @@ export function SignInForm({
   googleEnabled = false,
 }: {
   returnTo?: string;
+  errorCallbackURL?: string;
+  showSignUp?: boolean;
   googleEnabled?: boolean;
 }) {
   const [mode, setMode] = useState<Mode>('password');
@@ -170,7 +174,7 @@ export function SignInForm({
        * visitor saw an empty form and no reason — the most common complaint
        * about magic links, and self-inflicted.
        */
-      errorCallbackURL: '/sign-in',
+      errorCallbackURL,
     });
 
     if (error) {
@@ -231,7 +235,11 @@ export function SignInForm({
            * going to fill in. It is also where every other site puts it,
            * and sign-in is the wrong place to be original.
            */}
-          <GoogleButton callbackURL={callbackURL} label="Sign in with Google" />
+          <GoogleButton
+            callbackURL={callbackURL}
+            errorCallbackURL={errorCallbackURL}
+            label="Sign in with Google"
+          />
           <OrDivider />
         </>
       )}
@@ -304,13 +312,18 @@ export function SignInForm({
         )}
       </div>
 
-      <p className="text-fg-subtle border-border-default border-t pt-4 text-xs">
-        New here?{' '}
-        <a href="/sign-up" className="text-accent underline underline-offset-4">
-          Create an account
-        </a>
-        .
-      </p>
+      {showSignUp && (
+        <p className="text-fg-subtle border-border-default border-t pt-4 text-xs">
+          New here?{' '}
+          <a
+            href="/sign-up"
+            className="text-accent underline underline-offset-4"
+          >
+            Create an account
+          </a>
+          .
+        </p>
+      )}
     </form>
   );
 }

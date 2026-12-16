@@ -2,6 +2,7 @@
 import { ArrowRight, BookOpen, ShoppingBag, UserRound } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { Card } from '@/components/ui/card';
 import { Stat } from '@/components/ui/stat';
 import { AccountNav } from '@/features/auth/components/account-nav';
@@ -18,6 +19,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function DashboardPage() {
   const user = await requireUser('/dashboard');
+  if (user.role !== 'customer') redirect('/admin/dashboard');
   const [owned, recentOrders] = await Promise.all([
     entitlements().listForUser(user.id),
     orders().listForUserWithItems(user.id, 5),

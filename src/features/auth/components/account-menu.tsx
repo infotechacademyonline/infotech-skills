@@ -39,6 +39,8 @@ export function AccountMenu() {
 
   const name =
     session.user.name?.trim() || session.user.email.split('@')[0] || 'Account';
+  const dashboardHref =
+    session.user.role === 'customer' ? '/dashboard' : '/admin/dashboard';
   const initials = name
     .split(/\s+/)
     .slice(0, 2)
@@ -74,7 +76,7 @@ export function AccountMenu() {
           </div>
           <nav aria-label="Account" className="flex flex-col gap-1">
             <Link
-              href="/dashboard"
+              href={dashboardHref}
               className="text-fg-muted hover:bg-bg-sunken hover:text-fg flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm"
             >
               <LayoutDashboard className="text-accent size-4" /> Dashboard

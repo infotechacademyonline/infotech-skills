@@ -1,19 +1,23 @@
 import { LayoutDashboard, Library, Receipt, Settings } from 'lucide-react';
 import Link from 'next/link';
 
-const LINKS = [
-  { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { href: '/profile/settings', label: 'Settings', icon: Settings },
-  { href: '/profile/library', label: 'Library', icon: Library },
-  { href: '/profile/orders', label: 'Orders', icon: Receipt },
-];
-export function AccountNav() {
+export function AccountNav({
+  dashboardHref = '/dashboard',
+}: {
+  dashboardHref?: string;
+} = {}) {
+  const links = [
+    { href: dashboardHref, label: 'Dashboard', icon: LayoutDashboard },
+    { href: '/profile/settings', label: 'Settings', icon: Settings },
+    { href: '/profile/library', label: 'Library', icon: Library },
+    { href: '/profile/orders', label: 'Orders', icon: Receipt },
+  ];
   return (
     <nav
       aria-label="Account pages"
       className="bg-bg-raised border-border-default flex gap-1 overflow-x-auto rounded-2xl border p-1.5 shadow-sm"
     >
-      {LINKS.map(({ href, label, icon: Icon }) => (
+      {links.map(({ href, label, icon: Icon }) => (
         <Link
           key={href}
           href={href}

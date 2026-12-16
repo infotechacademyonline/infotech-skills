@@ -153,7 +153,11 @@ export default async function AccountPage({
         />
       </section>
 
-      <AccountNav />
+      <AccountNav
+        dashboardHref={
+          user.role === 'customer' ? '/dashboard' : '/admin/dashboard'
+        }
+      />
 
       <section
         aria-labelledby="profile"

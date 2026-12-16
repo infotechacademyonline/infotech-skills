@@ -17,6 +17,7 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { SignInForm } from '@/features/auth';
 import { AuthShell } from '@/features/auth/components/auth-shell';
+import { canUseAdminPanel } from '@/features/auth/roles';
 import { googleIsConfigured } from '@/features/auth/server/auth';
 import {
   getCurrentUser,
@@ -64,7 +65,13 @@ export default async function SignInPage({
     : undefined;
 
   const user = await getCurrentUser();
-  if (user) redirect(returnTo ?? '/dashboard');
+  if (user) {
+    redirect(
+      canUseAdminPanel(user.role)
+        ? '/admin/dashboard'
+        : (returnTo ?? '/dashboard'),
+    );
+  }
 
   /*
    * A link that did not work. Better Auth sends every failure here as

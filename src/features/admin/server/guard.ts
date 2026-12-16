@@ -1,7 +1,12 @@
 import 'server-only';
 
-import { ADMIN_PANEL_MIN_ROLE } from '@/features/auth/roles';
-import type { CurrentUser } from '@/features/auth/server/session';
+import { notFound, redirect } from 'next/navigation';
+import { canUseAdminPanel, roleAtLeast } from '@/features/auth/roles';
+import {
+  type CurrentUser,
+  getCurrentUser,
+} from '@/features/auth/server/session';
+
 /**
  * guard.ts
  * The one check every admin page and every admin read must pass.
@@ -28,19 +33,21 @@ import type { CurrentUser } from '@/features/auth/server/session';
  * guide says. The layout calls it too, but only so the chrome knows who
  * it is drawing for.
  */
-import { requireRole } from '@/features/auth/server/session';
 
 /**
  * The signed-in member of staff, or no page at all.
  *
- * `requireRole` sends a signed-out visitor to sign in - they may well be
- * allowed, they just have not proved it - and gives a signed-in customer
+ * A signed-out visitor is sent to the staff sign-in page - they may well be
+ * allowed, they just have not proved it - and a signed-in customer
  * a 404 rather than a 403, because "forbidden" tells them the page is
  * there. Neither decision is made here; this names the minimum role and
  * lets that helper do what it already does well.
  */
 export async function requireStaff(): Promise<CurrentUser> {
-  return requireRole(ADMIN_PANEL_MIN_ROLE);
+  const user = await getCurrentUser();
+  if (!user) redirect('/admin/sign-in?returnTo=%2Fadmin%2Fdashboard');
+  if (!canUseAdminPanel(user.role)) notFound();
+  return user;
 }
 
 /**
@@ -54,7 +61,9 @@ export async function requireStaff(): Promise<CurrentUser> {
  * site.
  */
 export async function requireAdmin(): Promise<CurrentUser> {
-  return requireRole('admin');
+  const user = await requireStaff();
+  if (!roleAtLeast(user.role, 'admin')) notFound();
+  return user;
 }
 
 /**
@@ -70,5 +79,7 @@ export async function requireAdmin(): Promise<CurrentUser> {
  * catalogue.
  */
 export async function requireEditor(): Promise<CurrentUser> {
-  return requireRole('editor');
+  const user = await requireStaff();
+  if (!roleAtLeast(user.role, 'editor')) notFound();
+  return user;
 }
