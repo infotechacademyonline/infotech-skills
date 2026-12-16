@@ -113,7 +113,7 @@ test.describe('a product page', () => {
     ).toBeVisible();
 
     // The facts a shopper needs before buying.
-    await expect(page.getByText('Playbook')).toBeVisible();
+    await expect(page.getByText('Playbook', { exact: true })).toBeVisible();
     await expect(page.getByText('$29.00')).toBeVisible();
   });
 
