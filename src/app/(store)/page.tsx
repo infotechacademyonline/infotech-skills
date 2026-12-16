@@ -4,7 +4,7 @@
  *
  * Blueprint section 11 describes the full landing page. What is here is
  * the part that can be built honestly today: an animated hero, the track
- * grid, how it works, real featured workbooks and a closing call to
+ * grid, how it works, real featured products and a closing call to
  * action.
  *
  * Reviews, the FAQ and the newsletter are left out rather than faked.
@@ -16,9 +16,13 @@
 import {
   ArrowRight,
   BookOpen,
+  Boxes,
   Check,
   Download,
   FileCheck2,
+  GraduationCap,
+  LayoutTemplate,
+  Rocket,
   Sparkles,
 } from 'lucide-react';
 import type { Metadata } from 'next';
@@ -36,24 +40,24 @@ export const metadata: Metadata = {
      Hands-on IT training you own", and the template would say the brand
      twice. */
   description:
-    'Hands-on IT training that gets you job-ready. Cybersecurity, cloud, data, AI and career skills you work through step by step.',
+    'A marketplace for practical digital products that help you learn, build and ship: playbooks, courses, toolkits and bundles.',
 };
 
 const HOW_IT_WORKS = [
   {
-    step: 'Pick',
+    step: 'Discover',
     Icon: BookOpen,
-    body: 'Choose something from the track you want to grow in. Every one is a real task, not a quiz.',
+    body: 'Find a resource for the thing you are trying to do, not a shelf of content you may never open.',
   },
   {
-    step: 'Practise',
+    step: 'Make it yours',
     Icon: Download,
-    body: 'Work through it at your own pace, on screen or printed. You fill in the findings yourself.',
+    body: 'Download, watch, remix or print. Every product is designed to move from screen into real work.',
   },
   {
-    step: 'Prove',
-    Icon: FileCheck2,
-    body: 'Finish with something you can show: an investigation write-up, a dashboard, a portfolio piece.',
+    step: 'Move forward',
+    Icon: Rocket,
+    body: 'Leave with a finished artefact, a sharper skill or a shortcut you can use again tomorrow.',
   },
 ] as const;
 
@@ -133,7 +137,7 @@ export default async function HomePage() {
                 aria-hidden="true"
               />
               <span className="isk-eyebrow text-on-navy-muted">
-                From Infotech Academy
+                The Infotech marketplace
               </span>
             </span>
 
@@ -143,14 +147,15 @@ export default async function HomePage() {
               headline would have been near-invisible for half of all
               visitors. Fixed backgrounds need fixed foregrounds.
             */}
-            <h1 className="isk-display text-on-navy">
-              Hands-on IT training that gets you{' '}
-              <span className="text-cobalt-300">job-ready</span>
+            <h1 className="isk-display text-on-navy max-w-4xl">
+              Find the digital tools that move your next idea{' '}
+              <span className="text-cobalt-300">forward.</span>
             </h1>
 
             <p className="text-lead text-on-navy-muted max-w-2xl">
-              Work through real investigations, deployments and dashboards at
-              your own pace — and finish with proof you can show an employer.
+              A curated marketplace of practical resources for people learning,
+              building and shipping in tech. Pick a playbook, toolkit, course or
+              bundle and make it yours.
             </p>
 
             <div className="flex flex-wrap gap-3 pt-2">
@@ -158,14 +163,14 @@ export default async function HomePage() {
                 href="/shop"
                 className={buttonClasses('primary', 'lg', undefined, 'pill')}
               >
-                Browse the catalogue
+                Explore the marketplace
                 <ArrowRight className="size-4" aria-hidden="true" />
               </Link>
               <Link
                 href="/products/certready"
                 className={buttonClasses('onNavy', 'lg', undefined, 'pill')}
               >
-                Get the free CertReady
+                Start with something free
               </Link>
             </div>
           </div>
@@ -173,9 +178,9 @@ export default async function HomePage() {
           {/* Three facts, pulled from the database rather than asserted. */}
           <dl className="flex flex-wrap gap-x-10 gap-y-4 border-t border-white/10 pt-8">
             {[
-              { label: 'Products', value: String(featured.total) },
-              { label: 'Tracks', value: String(featured.tracks.length) },
-              { label: 'Free to start', value: '1' },
+              { label: 'Digital products', value: String(featured.total) },
+              { label: 'Ways to learn', value: '04' },
+              { label: 'Free to start', value: '01' },
             ].map((stat) => (
               <div key={stat.label} className="flex flex-col gap-1">
                 <dt className="isk-eyebrow text-on-navy-subtle">
@@ -193,16 +198,96 @@ export default async function HomePage() {
       {/* =========================== Tracks =========================== */}
       <section className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6">
         <div className="flex flex-col gap-3 pb-10">
-          <span className="isk-eyebrow text-accent">Choose your path</span>
-          <h2 className="text-h2 text-fg font-extrabold">Pick a track</h2>
+          <span className="isk-eyebrow text-accent">Browse by world</span>
+          <h2 className="text-h2 text-fg font-extrabold">
+            Start with the problem you want to solve
+          </h2>
           <p className="text-lead text-fg-muted max-w-xl">
-            Six paths through the work. Start wherever you are.
+            Six practical worlds, connected by one idea: useful beats noisy.
           </p>
         </div>
 
         {/* The six scenes are built in track-gallery.tsx, which keeps
             three.js out of the first paint. See the long note there. */}
         <TrackGallery tracks={[...featured.tracks]} />
+      </section>
+
+      {/* ========================== Formats ========================== */}
+      <section className="bg-bg-sunken border-border-default border-y">
+        <div className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6">
+          <div className="flex flex-col gap-3 pb-10">
+            <span className="isk-eyebrow text-accent">Choose your format</span>
+            <h2 className="text-h2 text-fg font-extrabold">
+              Take the idea with you
+            </h2>
+            <p className="text-lead text-fg-muted max-w-2xl">
+              Some things are better read. Some are better watched. Others are a
+              folder of parts you can remix. Shop by the way you want to use the
+              resource.
+            </p>
+          </div>
+
+          <ul className="grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              {
+                href: '/shop?type=pdf',
+                label: 'Playbooks',
+                note: 'Guided, practical and ready to annotate.',
+                Icon: FileCheck2,
+                tone: 'bg-accent-subtle text-accent',
+              },
+              {
+                href: '/shop?type=video_course',
+                label: 'Courses',
+                note: 'Learn in motion, with a path to follow.',
+                Icon: GraduationCap,
+                tone: 'bg-warm-subtle text-warm',
+              },
+              {
+                href: '/shop?type=file_pack',
+                label: 'Toolkits',
+                note: 'Templates, checklists and files to remix.',
+                Icon: LayoutTemplate,
+                tone: 'bg-accent-subtle text-accent',
+              },
+              {
+                href: '/shop?type=bundle',
+                label: 'Bundles',
+                note: 'A considered stack for a bigger move.',
+                Icon: Boxes,
+                tone: 'bg-warm-subtle text-warm',
+              },
+            ].map(({ href, label, note, Icon, tone }) => (
+              <li key={label}>
+                <Link
+                  href={href}
+                  className="border-border-default bg-bg-raised hover:border-border-strong group flex h-full flex-col gap-6 rounded-xl border p-6 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-lg"
+                >
+                  <span
+                    className={`grid size-12 place-items-center rounded-2xl ${tone}`}
+                  >
+                    <Icon className="size-5" aria-hidden="true" />
+                  </span>
+                  <span className="flex flex-col gap-2">
+                    <span className="font-display text-fg text-xl font-bold">
+                      {label}
+                    </span>
+                    <span className="text-fg-muted text-sm leading-6">
+                      {note}
+                    </span>
+                  </span>
+                  <span className="text-accent mt-auto inline-flex items-center gap-2 text-sm font-semibold">
+                    Browse {label.toLowerCase()}
+                    <ArrowRight
+                      className="size-4 transition-transform group-hover:translate-x-1"
+                      aria-hidden="true"
+                    />
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
       </section>
 
       {/* ===================== What you actually get ===================== */}
@@ -215,9 +300,8 @@ export default async function HomePage() {
             actually write in. One photograph answers that faster than the
             paragraph beside it.
 
-            It is keyed to the catalogue as it stands, which is workbooks.
-            When a second format ships this picture has to stop being the
-            only one, or the page will quietly misdescribe half the shop.
+            The visual is deliberately tactile: digital products are still
+            made to be used away from the browser.
           */}
           <div className="border-border-default relative aspect-4/3 overflow-hidden rounded-xl border">
             <Image
@@ -231,22 +315,22 @@ export default async function HomePage() {
 
           <div className="flex flex-col gap-5">
             <span className="isk-eyebrow text-fg-subtle">
-              What you actually get
+              More than a download
             </span>
             <h2 className="text-h2 text-fg font-extrabold">
-              Something you work through, and then own
+              Useful things with a point of view
             </h2>
             <p className="text-lead text-fg-muted">
-              Today that means workbooks: printable PDFs built around one real
-              task. You read it on screen or print it, write your own findings
-              in it, and keep it afterwards — it stays in your library for good,
-              and you can download it again whenever you need to.
+              Every listing has a job to do. It might sharpen a skill, give you
+              a starting point, remove a repetitive task or help you ship a
+              better piece of work. Buy once, keep it in your library and come
+              back when the next project calls for it.
             </p>
             <ul className="text-fg-muted flex flex-col gap-2 text-sm">
               {[
-                'Real investigations, deployments and dashboards',
-                'Yours to keep, re-download and print',
-                'A free one to start, so you can judge before paying',
+                'Made for real work, not passive scrolling',
+                'Instant access, yours to keep and reuse',
+                'A free place to start, with no pressure to upgrade',
               ].map((line) => (
                 <li key={line} className="flex items-start gap-2.5">
                   <Check
@@ -267,7 +351,7 @@ export default async function HomePage() {
           <div className="flex flex-col gap-3 pb-10">
             <span className="isk-eyebrow text-fg-subtle">How it works</span>
             <h2 className="text-h2 text-fg font-extrabold">
-              Pick. Practise. Prove.
+              Discover. Make. Move.
             </h2>
           </div>
 
@@ -297,12 +381,13 @@ export default async function HomePage() {
           <div className="flex flex-col gap-3">
             <span className="isk-eyebrow text-accent">The catalogue</span>
             <h2 className="text-h2 text-fg font-extrabold">
-              Popular right now
+              A starting point, not a finish line
             </h2>
-            {/* A count, not a curated list: there is no sales data yet, so
-                "popular" is still the order the editors chose. */}
+            {/* A count, not a sales claim: there is no sales data yet, so
+                this is the editor's current shelf. */}
             <p className="text-lead text-fg-muted">
-              {featured.total} products, across {featured.tracks.length} tracks.
+              {featured.total} products across {featured.tracks.length} worlds,
+              chosen to help you make progress today.
             </p>
           </div>
           <Link
@@ -332,18 +417,18 @@ export default async function HomePage() {
             style={{ background: 'var(--isk-gradient-hero)' }}
           />
           <h2 className="text-h2 text-on-navy font-extrabold">
-            Start with the free one
+            Make your next move tangible
           </h2>
           <p className="text-lead text-on-navy-muted mx-auto max-w-xl pt-4">
-            CertReady walks you through choosing a certification and building a
-            study plan. No card, no account trial — it is simply free.
+            Start with a practical resource, then keep going when you are ready.
+            The marketplace is built for momentum, not endless browsing.
           </p>
           <div className="flex justify-center pt-8">
             <Link
-              href="/products/certready"
+              href="/shop"
               className={buttonClasses('primary', 'lg', undefined, 'pill')}
             >
-              Get CertReady free
+              Explore all products
               <ArrowRight className="size-4" aria-hidden="true" />
             </Link>
           </div>

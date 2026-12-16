@@ -18,6 +18,7 @@ import { z } from 'zod';
 import {
   DEFAULT_SORT,
   MAX_PRODUCTS_PER_PAGE,
+  PRODUCT_TYPES,
   PRODUCTS_PER_PAGE,
   SORT_OPTIONS,
 } from './constants';
@@ -55,6 +56,7 @@ export const slugSchema = z
 export const shopFiltersSchema = z.object({
   track: slugSchema.optional(),
   level: z.enum(PRODUCT_LEVELS).optional(),
+  type: z.enum(PRODUCT_TYPES).optional(),
   /** Free-text search, fed to Postgres full-text search. */
   q: z.string().trim().min(1).max(200).optional(),
   sort: z.enum(SORT_OPTIONS).default(DEFAULT_SORT).catch(DEFAULT_SORT),
@@ -87,6 +89,7 @@ export function parseShopFilters(
   const candidate = {
     track: first(input.track),
     level: first(input.level),
+    type: first(input.type),
     q: first(input.q),
     sort: first(input.sort),
     page: first(input.page),
@@ -122,6 +125,7 @@ export function parseShopFilters(
   return shopFiltersSchema.parse({
     track: keepIfValid(slugSchema, candidate.track),
     level: keepIfValid(z.enum(PRODUCT_LEVELS), candidate.level),
+    type: keepIfValid(z.enum(PRODUCT_TYPES), candidate.type),
     q: keepIfValid(z.string().trim().min(1).max(200), candidate.q),
     sort: candidate.sort,
     page: candidate.page,

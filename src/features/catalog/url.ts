@@ -25,6 +25,7 @@ import type { ShopFilters } from './schemas';
 export type ShopHrefOverrides = Partial<{
   track: string | undefined;
   level: string | undefined;
+  type: ShopFilters['type'];
   q: string | undefined;
   sort: ShopFilters['sort'];
   page: number;
@@ -47,6 +48,7 @@ export function shopHref(
   const params = new URLSearchParams();
   if (next.track) params.set('track', next.track);
   if (next.level) params.set('level', next.level);
+  if (next.type) params.set('type', next.type);
   if (next.q) params.set('q', next.q);
   if (next.sort !== DEFAULT_SORT) params.set('sort', next.sort);
   if (page > 1) params.set('page', String(page));
@@ -63,7 +65,7 @@ export function shopHref(
  */
 export function withoutFilter(
   current: ShopFilters,
-  key: 'track' | 'level' | 'q',
+  key: 'track' | 'level' | 'type' | 'q',
 ): string {
   return shopHref(current, { [key]: undefined });
 }

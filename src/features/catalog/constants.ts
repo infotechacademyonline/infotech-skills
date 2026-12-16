@@ -32,3 +32,13 @@ export const SORT_OPTIONS = [
 export type SortOption = (typeof SORT_OPTIONS)[number];
 
 export const DEFAULT_SORT: SortOption = 'popular';
+
+/** The formats a marketplace product can take. */
+export const PRODUCT_TYPES = [
+  'pdf',
+  'bundle',
+  'video_course',
+  'file_pack',
+] as const;
+
+export type ProductType = (typeof PRODUCT_TYPES)[number];

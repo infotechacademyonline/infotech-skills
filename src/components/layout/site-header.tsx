@@ -60,7 +60,7 @@ export async function SiteHeader() {
             href="/shop"
             className="text-fg-muted hover:bg-bg-sunken hover:text-fg rounded-md px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors duration-200"
           >
-            Shop
+            Marketplace
           </Link>
           {/* Tracks are a flat list of links rather than a dropdown: six
               items do not need a menu, and a menu would need JavaScript,
@@ -93,7 +93,7 @@ export async function SiteHeader() {
               'hidden lg:inline-flex',
             )}
           >
-            Browse the catalogue
+            Explore products
           </Link>
           <MobileNav tracks={tracks} />
         </div>

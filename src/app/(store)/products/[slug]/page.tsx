@@ -29,6 +29,7 @@ import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import {
   LEVEL_LABELS,
+  PRODUCT_TYPE_LABELS,
   PriceTag,
   ProductCover,
   TrackChip,
@@ -110,14 +111,14 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   };
 }
 
-/** What the shopper gets. Fixed for every workbook, so it lives here. */
+/** What the shopper gets. The promise stays useful across every format. */
 const INCLUDED = [
-  { icon: Download, text: 'Instant download after payment' },
+  { icon: Download, text: 'Instant access after payment' },
   { icon: FileText, text: 'Yours to keep, including future editions' },
-  { icon: Printer, text: 'Printable and screen-friendly' },
+  { icon: Printer, text: 'Built for real work, on your terms' },
 ] as const;
 
-export default async function WorkbookPage({ params }: Params) {
+export default async function ProductPage({ params }: Params) {
   const { slug } = await params;
   const product = await catalog().getProductPage(slug);
 
@@ -180,7 +181,7 @@ export default async function WorkbookPage({ params }: Params) {
                 href="/shop"
                 className="isk-eyebrow text-on-navy-subtle hover:text-on-navy underline-offset-4 transition-colors hover:underline"
               >
-                ← All workbooks
+                ← All products
               </Link>
             </nav>
 
@@ -235,7 +236,9 @@ export default async function WorkbookPage({ params }: Params) {
               )}
               <div className="flex flex-col gap-1">
                 <dt className="isk-eyebrow text-on-navy-subtle">Format</dt>
-                <dd className="text-on-navy font-semibold">Printable PDF</dd>
+                <dd className="text-on-navy font-semibold">
+                  {PRODUCT_TYPE_LABELS[product.type] ?? product.type}
+                </dd>
               </div>
             </dl>
           </div>
@@ -262,7 +265,7 @@ export default async function WorkbookPage({ params }: Params) {
       <div className="mx-auto grid w-full max-w-6xl gap-10 px-4 py-12 sm:px-6 lg:grid-cols-[1fr_20rem] lg:gap-16 lg:py-16">
         <article className="flex flex-col gap-5">
           <h2 className="font-display text-fg text-2xl font-bold">
-            About this workbook
+            About this product
           </h2>
           {product.descriptionMd ? (
             /*
@@ -280,7 +283,7 @@ export default async function WorkbookPage({ params }: Params) {
              * here would put promises on a sales page that nobody approved.
              */
             <p className="text-fg-subtle text-sm italic">
-              A full description for this workbook is being written.
+              A full description for this product is being written.
             </p>
           )}
         </article>

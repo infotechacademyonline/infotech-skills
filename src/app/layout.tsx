@@ -48,12 +48,12 @@ const manrope = Manrope({
 
 export const metadata: Metadata = {
   title: {
-    default: 'Infotech Skills — Hands-on IT training you own',
+    default: 'Infotech Skills — A marketplace for useful digital products',
     // "%s" is replaced by each page's own title.
     template: '%s · Infotech Skills',
   },
   description:
-    'Hands-on IT training that gets you job-ready. Cybersecurity, cloud, data, AI and career skills from Infotech Academy.',
+    'A marketplace for practical digital products from Infotech Academy: playbooks, courses, toolkits and bundles for learning and doing.',
   applicationName: 'Infotech Skills',
 };
 

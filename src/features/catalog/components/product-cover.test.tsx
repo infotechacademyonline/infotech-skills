@@ -37,12 +37,12 @@ describe('ProductCover', () => {
     expect(screen.queryByText('WORKBOOK')).not.toBeInTheDocument();
   });
 
-  it('still says WORKBOOK for a pdf, which is what one is', () => {
+  it('labels a pdf as a playbook, not a workbook', () => {
     render(
       <ProductCover slug="cloud-security" title="Cloud Security" type="pdf" />,
     );
 
-    expect(screen.getByText('WORKBOOK')).toBeInTheDocument();
+    expect(screen.getByText('PLAYBOOK')).toBeInTheDocument();
   });
 
   /*

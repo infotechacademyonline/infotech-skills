@@ -37,7 +37,13 @@ export { ProductCard } from './components/product-card';
 export { ProductCover } from './components/product-cover';
 export { ShopFilterRail, ShopSearchForm } from './components/shop-filters';
 export { TrackChip } from './components/track-chip';
-export { PRODUCTS_PER_PAGE, SORT_OPTIONS, type SortOption } from './constants';
+export {
+  PRODUCT_TYPES,
+  PRODUCTS_PER_PAGE,
+  type ProductType,
+  SORT_OPTIONS,
+  type SortOption,
+} from './constants';
 export { LEVEL_LABELS, PRODUCT_TYPE_LABELS } from './labels';
 export {
   PRODUCT_LEVELS,

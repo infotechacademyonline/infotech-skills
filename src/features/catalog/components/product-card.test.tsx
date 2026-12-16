@@ -68,12 +68,9 @@ describe('ProductCard', () => {
   });
 
   /*
-   * The badge marks the exception, not the rule.
-   *
-   * Two tests, because they fail for different reasons: the first catches a
-   * badge that never renders, the second catches one that renders on
-   * everything - and a shop where every card is stamped "Workbook" is the
-   * exact look we were asked to get rid of.
+   * The format is part of the product's identity now. A marketplace card
+   * should make the difference between a playbook, course or bundle obvious
+   * before someone opens the detail page.
    */
   it('says so on the card when a product is not a workbook', () => {
     render(<ProductCard product={makeProduct({ type: 'video_course' })} />);
@@ -81,10 +78,10 @@ describe('ProductCard', () => {
     expect(screen.getByText('Video course')).toBeInTheDocument();
   });
 
-  it('puts no type badge on an ordinary workbook', () => {
+  it('labels an ordinary pdf as a playbook', () => {
     render(<ProductCard product={makeProduct({ type: 'pdf' })} />);
 
-    expect(screen.queryByText('Workbook')).not.toBeInTheDocument();
+    expect(screen.getByText('Playbook')).toBeInTheDocument();
   });
 
   /*

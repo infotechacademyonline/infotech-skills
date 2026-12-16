@@ -80,6 +80,8 @@ export interface ProductSeed {
   n: number;
   slug: string;
   title: string;
+  /** The marketplace format; omitted entries remain playbooks (PDFs). */
+  type?: 'pdf' | 'bundle' | 'video_course' | 'file_pack';
   trackSlugs: readonly string[];
   level: SeedLevel;
   /**
@@ -127,6 +129,7 @@ export const PRODUCTS: readonly ProductSeed[] = [
     n: 4,
     slug: 'azure-deployment-lab',
     title: 'Azure Deployment Lab Workbook',
+    type: 'file_pack',
     trackSlugs: ['cloud-devops'],
     level: 'intermediate',
     priceCents: 2900,
@@ -143,6 +146,7 @@ export const PRODUCTS: readonly ProductSeed[] = [
     n: 6,
     slug: 'automated-testing-starter-lab',
     title: 'Automated Testing Starter Lab Workbook',
+    type: 'bundle',
     trackSlugs: ['cloud-devops'],
     level: 'beginner',
     priceCents: 1900,
@@ -159,6 +163,7 @@ export const PRODUCTS: readonly ProductSeed[] = [
     n: 8,
     slug: 'power-bi-portfolio-mastery',
     title: 'Power BI Portfolio Mastery Workbook',
+    type: 'video_course',
     trackSlugs: ['data-analytics'],
     level: 'intermediate',
     priceCents: 2900,
@@ -191,6 +196,7 @@ export const PRODUCTS: readonly ProductSeed[] = [
     n: 12,
     slug: 'ai-skills-pathfinder',
     title: 'AI Skills Pathfinder Workbook',
+    type: 'bundle',
     trackSlugs: ['programming-ai'],
     level: 'beginner',
     priceCents: 1900,

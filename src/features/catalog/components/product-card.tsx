@@ -22,11 +22,7 @@
 import { cn } from 'cn';
 import Link from 'next/link';
 import { Badge } from '@/components/ui/badge';
-import {
-  LEVEL_LABELS,
-  PRODUCT_TYPE_LABELS,
-  TYPE_BADGE_OMITTED,
-} from '../labels';
+import { LEVEL_LABELS, PRODUCT_TYPE_LABELS } from '../labels';
 import type { ShopProduct } from '../server/catalog.service';
 import { PriceTag } from './price-tag';
 import { ProductCover } from './product-cover';
@@ -53,11 +49,9 @@ export function ProductCard({ product }: { product: ShopProduct }) {
           type={product.type}
           className="transition-transform duration-500 group-hover:scale-105"
         />
-        {product.type !== TYPE_BADGE_OMITTED && (
-          <Badge tone="neutral" className="absolute top-3 left-3 shadow-sm">
-            {PRODUCT_TYPE_LABELS[product.type] ?? product.type}
-          </Badge>
-        )}
+        <Badge tone="neutral" className="absolute top-3 left-3 shadow-sm">
+          {PRODUCT_TYPE_LABELS[product.type] ?? product.type}
+        </Badge>
         {product.isFree && (
           <Badge tone="free" className="absolute top-3 right-3 shadow-sm">
             Free

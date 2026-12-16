@@ -223,6 +223,14 @@ describe.runIf(DATABASE_URL)('catalog against real Postgres', () => {
       expect(page.total).toBe(1);
     });
 
+    it('filters by marketplace format', async () => {
+      const page = await service.getShopPage(filters({ type: 'video_course' }));
+
+      expect(page.products.map((p) => p.slug)).toEqual([`${SLUG_PREFIX}beta`]);
+      expect(page.products[0]?.type).toBe('video_course');
+      expect(page.total).toBe(1);
+    });
+
     it('finds products by full-text search', async () => {
       const page = await service.getShopPage(filters({ q: 'zorblax' }));
       expect(page.total).toBe(3);

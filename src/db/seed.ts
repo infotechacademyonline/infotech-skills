@@ -84,6 +84,7 @@ async function seed() {
         PRODUCTS.map((p) => ({
           slug: p.slug,
           title: p.title,
+          type: p.type ?? 'pdf',
           level: p.level,
           /* Published so the shop has something to show locally. */
           status: 'published' as const,
@@ -95,6 +96,7 @@ async function seed() {
         target: products.slug,
         set: {
           title: sql`excluded.title`,
+          type: sql`excluded.type`,
           level: sql`excluded.level`,
           status: sql`excluded.status`,
           isFree: sql`excluded.is_free`,

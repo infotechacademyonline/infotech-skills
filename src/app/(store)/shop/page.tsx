@@ -30,12 +30,12 @@ import {
 import { catalog } from '@/features/catalog/server';
 
 export const metadata: Metadata = {
-  /* Just "Shop". The layout's template appends " · Infotech Skills", so
-     spelling the brand out here produced "Shop — Infotech Skills ·
+  /* Just "Marketplace". The layout's template appends " · Infotech Skills", so
+     spelling the brand out here produced "Marketplace — Infotech Skills ·
      Infotech Skills" in the tab. */
-  title: 'Shop',
+  title: 'Marketplace',
   description:
-    'Hands-on IT training across cybersecurity, cloud, data, programming, networking and career skills.',
+    'A curated marketplace for practical digital products: playbooks, courses, toolkits and bundles for your next move.',
 };
 
 /*
@@ -96,17 +96,17 @@ export default async function ShopPage({
               className="isk-eyebrow text-on-navy-subtle"
             >
               <Link href="/shop" className="underline-offset-4 hover:underline">
-                All workbooks
+                All products
               </Link>
               <span aria-hidden> / </span>
               <span>{activeTrack.name}</span>
             </nav>
           ) : (
-            <p className="isk-eyebrow text-on-navy-subtle">The catalogue</p>
+            <p className="isk-eyebrow text-on-navy-subtle">The marketplace</p>
           )}
 
           <h1 className="font-display text-on-navy max-w-3xl text-4xl font-extrabold tracking-tight text-balance sm:text-5xl lg:text-6xl">
-            {activeTrack ? activeTrack.name : 'The whole catalogue, one shelf'}
+            {activeTrack ? activeTrack.name : 'Find the next thing you can use'}
           </h1>
 
           {/*
@@ -127,8 +127,8 @@ export default async function ShopPage({
                  * part of a proper noun, so the sentence is built around
                  * the name instead of bending the name to the sentence.
                  */
-                `${activeTrack.name}: real tasks, worked step by step, with something to show an employer at the end.`
-              : 'Practical IT training that walks you through real tasks step by step — then leaves you with something you can show an employer.'}
+                `${activeTrack.name}: practical digital resources for learning, building and shipping with confidence.`
+              : 'Browse useful digital products made for the moment after inspiration: learn a skill, build the thing, or make your work easier.'}
           </p>
 
           <ShopSearchForm filters={filters} className="mt-2" />
@@ -251,6 +251,14 @@ function EmptyState({
             className={buttonClasses('secondary', 'sm', undefined, 'pill')}
           >
             Any level
+          </Link>
+        )}
+        {filters.type && (
+          <Link
+            href={withoutFilter(filters, 'type')}
+            className={buttonClasses('secondary', 'sm', undefined, 'pill')}
+          >
+            Any format
           </Link>
         )}
         {filters.track && (

@@ -29,7 +29,8 @@
 import { cn } from 'cn';
 import { Search } from 'lucide-react';
 import Link from 'next/link';
-import { LEVEL_LABELS } from '../labels';
+import { PRODUCT_TYPES } from '../constants';
+import { LEVEL_LABELS, PRODUCT_TYPE_LABELS } from '../labels';
 import { PRODUCT_LEVELS, type ShopFilters } from '../schemas';
 import type { TrackSummary } from '../server/catalog.service';
 import { shopHref } from '../url';
@@ -59,6 +60,7 @@ function CarriedFilters({ filters }: { filters: ShopFilters }) {
       {filters.level && (
         <input type="hidden" name="level" value={filters.level} />
       )}
+      {filters.type && <input type="hidden" name="type" value={filters.type} />}
       {filters.sort !== 'popular' && (
         <input type="hidden" name="sort" value={filters.sort} />
       )}
@@ -239,6 +241,27 @@ export function ShopFilterRail({
               active={active}
             >
               {LEVEL_LABELS[level]}
+            </FilterLink>
+          );
+        })}
+      </FilterGroup>
+
+      <FilterGroup label="Format">
+        <FilterLink
+          href={shopHref(filters, { type: undefined })}
+          active={!filters.type}
+        >
+          Any format
+        </FilterLink>
+        {PRODUCT_TYPES.map((type) => {
+          const active = filters.type === type;
+          return (
+            <FilterLink
+              key={type}
+              href={shopHref(filters, { type: active ? undefined : type })}
+              active={active}
+            >
+              {PRODUCT_TYPE_LABELS[type]}
             </FilterLink>
           );
         })}

@@ -67,7 +67,7 @@ export function MobileNav({ tracks }: { tracks: TrackSummary[] }) {
             onClick={() => setOpen(false)}
             className="font-display text-fg text-lg font-bold"
           >
-            All workbooks
+            All products
           </Link>
 
           <div className="flex flex-col gap-3">

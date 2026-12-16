@@ -30,8 +30,8 @@ export async function SiteFooter() {
         <div className="flex max-w-sm flex-col gap-4">
           <Logo onNavy />
           <p className="text-on-navy-muted text-sm">
-            Hands-on IT workbooks that get you job-ready. Built by the team
-            behind Infotech Academy and IRSL Consulting.
+            Practical digital products for learning, building and shipping.
+            Built by the team behind Infotech Academy and IRSL Consulting.
           </p>
         </div>
 
@@ -54,7 +54,7 @@ export async function SiteFooter() {
             href="/shop"
             className="text-on-navy-muted hover:text-on-navy text-sm underline-offset-4 transition-colors hover:underline"
           >
-            All workbooks
+            All products
           </Link>
           <Link
             href="/shop?sort=newest"

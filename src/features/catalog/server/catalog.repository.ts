@@ -76,6 +76,7 @@ export function createCatalogRepository(db: Db) {
     and(
       isVisible(),
       filters.level ? eq(products.level, filters.level) : undefined,
+      filters.type ? eq(products.type, filters.type) : undefined,
       trackId
         ? exists(
             db
