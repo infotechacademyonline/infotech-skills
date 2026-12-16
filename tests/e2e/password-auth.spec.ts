@@ -154,7 +154,7 @@ async function signUpAndConfirm(page: Page, address: string, password: string) {
   await page.goto(link);
 
   await expect(
-    page.getByRole('heading', { name: 'Your account' }),
+    page.getByRole('heading', { name: /Welcome back/ }),
   ).toBeVisible();
 }
 
@@ -232,7 +232,7 @@ test.describe('signing up with a password', () => {
     await page.getByRole('button', { name: 'Sign in' }).click();
 
     await expect(
-      page.getByRole('heading', { name: 'Your account' }),
+      page.getByRole('heading', { name: /Welcome back/ }),
     ).toBeVisible();
     await expect(page.getByText('Customer')).toBeVisible();
   });
@@ -323,7 +323,7 @@ test.describe('resetting a password', () => {
     await otherPage.getByLabel('Password').fill(STRONG);
     await otherPage.getByRole('button', { name: 'Sign in' }).click();
     await expect(
-      otherPage.getByRole('heading', { name: 'Your account' }),
+      otherPage.getByRole('heading', { name: /Welcome back/ }),
     ).toBeVisible();
 
     // Ask for the reset in the first browser.
@@ -374,7 +374,7 @@ test.describe('resetting a password', () => {
     await page.getByLabel('Password').fill(newPassword);
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(
-      page.getByRole('heading', { name: 'Your account' }),
+      page.getByRole('heading', { name: /Welcome back/ }),
     ).toBeVisible();
 
     await other.close();

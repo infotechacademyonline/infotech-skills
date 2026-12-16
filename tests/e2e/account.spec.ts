@@ -57,7 +57,7 @@ async function magicLinkFor(page: Page, address: string): Promise<string> {
   throw new Error(`No sign-in email arrived for ${address} within 15s.`);
 }
 
-/** Sign in by magic link, landing on /account. */
+/** Sign in by magic link, landing on the customer dashboard. */
 async function signIn(page: Page, address: string) {
   await page.goto('/sign-in');
   await page.getByRole('button', { name: 'Email me a link instead' }).click();
@@ -66,7 +66,7 @@ async function signIn(page: Page, address: string) {
   await expect(page.getByText('Check your email')).toBeVisible();
 
   await page.goto(await magicLinkFor(page, address));
-  await expect(page).toHaveURL(/\/account$/);
+  await expect(page).toHaveURL(/\/dashboard$/);
 }
 
 test.describe('the library', () => {

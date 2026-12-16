@@ -62,7 +62,7 @@ async function signIn(page: Page, address: string) {
   await expect(page.getByText('Check your email')).toBeVisible();
 
   await page.goto(await magicLinkFor(page, address));
-  await expect(page).toHaveURL(/\/account$/);
+  await expect(page).toHaveURL(/\/dashboard$/);
 }
 
 test.describe('the public catalogue endpoints', () => {

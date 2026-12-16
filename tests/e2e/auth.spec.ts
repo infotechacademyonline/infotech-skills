@@ -138,9 +138,9 @@ test.describe('signing in', () => {
     await page.goto(link);
 
     // The callbackURL took effect.
-    await expect(page).toHaveURL(/\/account$/);
+    await expect(page).toHaveURL(/\/dashboard$/);
     await expect(
-      page.getByRole('heading', { name: 'Your account' }),
+      page.getByRole('heading', { name: /Welcome back/ }),
     ).toBeVisible();
 
     /*
@@ -192,7 +192,7 @@ test.describe('signing in', () => {
     await page.goto('/sign-in');
     await requestMagicLink(page, address);
     await page.goto(await magicLinkFor(page, address));
-    await expect(page).toHaveURL(/\/account$/);
+    await expect(page).toHaveURL(/\/dashboard$/);
 
     await page.getByRole('button', { name: 'Sign out' }).click();
 
@@ -203,7 +203,7 @@ test.describe('signing in', () => {
      * rather than only clearing its own state. If this ever regresses, a
      * signed-out visitor sits looking at their own library.
      */
-    await expect(page).toHaveURL(/\/sign-in\?returnTo=%2Faccount$/);
+    await expect(page).toHaveURL(/\/sign-in\?returnTo=%2Fdashboard$/);
     await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible();
   });
 
@@ -218,7 +218,7 @@ test.describe('signing in', () => {
     const link = await magicLinkFor(page, address);
 
     await page.goto(link);
-    await expect(page).toHaveURL(/\/account$/);
+    await expect(page).toHaveURL(/\/dashboard$/);
 
     /*
      * Clear the session before replaying, and the reason is worth keeping.
@@ -259,6 +259,6 @@ test.describe('signing in', () => {
     await page.goto(await magicLinkFor(page, address));
 
     expect(new URL(page.url()).hostname).not.toBe('evil.example');
-    await expect(page).toHaveURL(/\/account$/);
+    await expect(page).toHaveURL(/\/dashboard$/);
   });
 });
