@@ -3,4 +3,6 @@ import AccountPage from '../account/page';
 
 export const dynamic = 'force-dynamic';
 
-export default AccountPage;
+export default function DashboardPage() {
+  return <AccountPage returnTo="/dashboard" />;
+}

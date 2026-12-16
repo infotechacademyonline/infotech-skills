@@ -90,8 +90,12 @@ const shortDate = new Intl.DateTimeFormat('en-GB', {
 
 /** One number with a word under it. */
 
-export default async function AccountPage() {
-  const user = await requireUser('/dashboard');
+export default async function AccountPage({
+  returnTo = '/account',
+}: {
+  returnTo?: string;
+} = {}) {
+  const user = await requireUser(returnTo);
 
   /*
    * Three independent reads, so they go together rather than one after
@@ -422,18 +426,6 @@ export default async function AccountPage() {
 
         <Card className="p-5">
           <dl className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <dt className="text-fg-subtle text-xs font-medium tracking-wide uppercase">
-                Email
-              </dt>
-              {/*
-                A real <dl>: it is the element that says "these labels name
-                these values", which a screen reader reads as pairs. A grid
-                of <div>s with bold text looks the same and says nothing.
-              */}
-              <dd className="text-fg mt-1 text-sm break-all">{user.email}</dd>
-            </div>
-
             <div>
               <dt className="text-fg-subtle text-xs font-medium tracking-wide uppercase">
                 Email confirmed
