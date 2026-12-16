@@ -366,8 +366,11 @@ jobs:
         run: |
           set -euo pipefail
 
+          # The public site can sit behind an edge cache. The health route
+          # is no-store, but a cache-busting query keeps this proof tied to
+          # the rollout we just activated instead of a previous response.
           curl -fsS --retry 5 --retry-delay 5 --retry-all-errors \
-            "$SITE_URL/api/health" > health.json
+            "$SITE_URL/api/health?deploy=$APP_VERSION&ts=$(date +%s)" > health.json
           cat health.json; echo
 
           LIVE=$(jq -r '.version' health.json)
