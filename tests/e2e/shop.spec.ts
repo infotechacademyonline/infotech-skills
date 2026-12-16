@@ -28,7 +28,7 @@ test.describe('the shop', () => {
     await page.goto('/shop');
 
     await expect(
-      page.getByRole('heading', { name: 'The whole catalogue, one shelf' }),
+      page.getByRole('heading', { name: 'Find the next thing you can use' }),
     ).toBeVisible();
 
     // The seed holds 19 published products. Asserting on real data from a
@@ -113,7 +113,7 @@ test.describe('a product page', () => {
     ).toBeVisible();
 
     // The facts a shopper needs before buying.
-    await expect(page.getByText('Printable PDF')).toBeVisible();
+    await expect(page.getByText('Playbook')).toBeVisible();
     await expect(page.getByText('$29.00')).toBeVisible();
   });
 
