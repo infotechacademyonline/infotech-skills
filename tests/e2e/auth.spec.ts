@@ -143,6 +143,8 @@ test.describe('signing in', () => {
       page.getByRole('heading', { name: /Welcome back/ }),
     ).toBeVisible();
 
+    await page.goto('/profile');
+
     /*
      * The server knows who this is — asserted inside #main, not across
      * the whole page.
@@ -173,6 +175,7 @@ test.describe('signing in', () => {
     await page.goto('/sign-in');
     await requestMagicLink(page, address);
     await page.goto(await magicLinkFor(page, address));
+    await page.goto('/profile');
 
     /*
      * Both of these are security claims, not cosmetics. The role decides

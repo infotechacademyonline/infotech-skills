@@ -103,6 +103,7 @@ test.describe('the library', () => {
 
   test('is reachable from the account page', async ({ page }) => {
     await signIn(page, uniqueEmail('zz-lib-nav'));
+    await page.goto('/profile');
 
     await page.getByRole('link', { name: /Your library/ }).click();
 
@@ -115,6 +116,7 @@ test.describe('active sessions', () => {
     page,
   }) => {
     await signIn(page, uniqueEmail('zz-sess-one'));
+    await page.goto('/profile');
 
     await expect(
       page.getByRole('heading', { name: 'Where you are signed in' }),
@@ -180,6 +182,7 @@ test.describe('active sessions', () => {
 
   test('signing out here ends the current session', async ({ page }) => {
     await signIn(page, uniqueEmail('zz-sess-self'));
+    await page.goto('/profile');
 
     await page.getByRole('button', { name: 'End this session' }).click();
 
