@@ -47,6 +47,7 @@ export function VersionUpload({ slug }: { slug: string }) {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [selectedFile, setSelectedFile] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
   /* True while anything is still in flight, which is what drives polling. */
@@ -109,6 +110,7 @@ export function VersionUpload({ slug }: { slug: string }) {
       }
 
       formRef.current?.reset();
+      setSelectedFile(null);
       await refresh();
     } catch {
       setError('The upload did not reach the server. Check your connection.');
@@ -118,22 +120,46 @@ export function VersionUpload({ slug }: { slug: string }) {
   }
 
   return (
-    <Card className="mb-6 p-4">
-      <h3 className="text-fg mb-1 text-sm font-semibold">Upload a file</h3>
-      <p className="text-fg-muted mb-3 text-xs">
-        PDF or EPUB. A PDF is rendered page by page for the reader, which takes
-        about two seconds a page — you can leave this screen.
-      </p>
+    <Card className="mb-6 rounded-[1.5rem] border-dashed p-5 sm:p-6">
+      <div className="mb-5 flex flex-col justify-between gap-2 sm:flex-row sm:items-start">
+        <div>
+          <p className="text-accent text-[11px] font-semibold tracking-[0.18em] uppercase">
+            Delivery file
+          </p>
+          <h3 className="text-fg mt-1 text-lg font-semibold">
+            Upload a release
+          </h3>
+          <p className="text-fg-muted mt-1 max-w-2xl text-sm">
+            PDF or EPUB files are checked, stored, and rendered for buyers in
+            the background. You can leave this screen while it finishes.
+          </p>
+        </div>
+        <span className="bg-accent-subtle text-accent rounded-full px-3 py-1 text-xs font-medium">
+          Max 200 MB
+        </span>
+      </div>
 
       <form ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-3">
-        <label className="text-fg-muted flex flex-col gap-1 text-xs">
-          File
+        <label className="border-border-default bg-bg-sunken text-fg hover:border-accent flex min-h-28 cursor-pointer items-center justify-center rounded-2xl border border-dashed p-4 text-center text-sm transition-colors">
+          <span>
+            <span className="text-fg block font-semibold">
+              {selectedFile ?? 'Choose a PDF or EPUB'}
+            </span>
+            <span className="text-fg-muted mt-1 block text-xs">
+              {selectedFile
+                ? 'Ready to upload and validate.'
+                : 'The file will be validated before it can go live.'}
+            </span>
+          </span>
           <input
             type="file"
             name="file"
             accept=".pdf,.epub"
             required
-            className="text-fg text-sm"
+            className="sr-only"
+            onChange={(event) =>
+              setSelectedFile(event.target.files?.[0]?.name ?? null)
+            }
           />
         </label>
 

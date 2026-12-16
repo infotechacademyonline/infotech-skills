@@ -47,6 +47,8 @@ import { Badge } from '@/components/ui/badge';
 import { buttonClasses } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Stat } from '@/components/ui/stat';
+import { AccountNav } from '@/features/auth/components/account-nav';
+import { ProfileForm } from '@/features/auth/components/profile-form';
 import { SessionList } from '@/features/auth/components/session-list';
 import { requireUser } from '@/features/auth/server/session';
 import { sessions } from '@/features/auth/server/sessions';
@@ -89,7 +91,7 @@ const shortDate = new Intl.DateTimeFormat('en-GB', {
 /** One number with a word under it. */
 
 export default async function AccountPage() {
-  const user = await requireUser('/account');
+  const user = await requireUser('/dashboard');
 
   /*
    * Three independent reads, so they go together rather than one after
@@ -122,15 +124,54 @@ export default async function AccountPage() {
   const currency = paid[0]?.currency ?? 'USD';
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-col gap-10 px-4 py-12 sm:px-6 sm:py-16">
-      <div>
-        <h1 className="text-fg mb-2 text-3xl font-bold tracking-tight">
-          Your account
-        </h1>
-        <p className="text-fg-muted text-base">
-          What you have, what you pay for, and where you are signed in.
-        </p>
-      </div>
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-8 sm:px-6 sm:py-12">
+      <section className="bg-gradient-brand relative overflow-hidden rounded-[1.75rem] p-6 shadow-lg sm:p-8">
+        <div className="relative z-10 flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="text-on-navy-muted text-xs font-semibold tracking-[0.2em] uppercase">
+              Your workspace
+            </p>
+            <h1 className="font-display text-on-navy mt-2 text-3xl font-bold tracking-tight sm:text-4xl">
+              Welcome back, {user.name?.split(' ')[0] || 'there'}.
+            </h1>
+            <p className="text-on-navy-muted mt-2 max-w-xl text-sm">
+              Keep your digital products, profile, and account activity in one
+              calm place.
+            </p>
+          </div>
+          <div className="bg-on-navy/15 text-on-navy flex size-16 shrink-0 items-center justify-center rounded-2xl text-xl font-bold ring-1 ring-white/20">
+            {(user.name?.slice(0, 1) || user.email.slice(0, 1)).toUpperCase()}
+          </div>
+        </div>
+        <div
+          aria-hidden
+          className="absolute -right-12 -bottom-24 size-64 rounded-full bg-white/10 blur-2xl"
+        />
+      </section>
+
+      <AccountNav />
+
+      <section
+        aria-labelledby="profile"
+        className="grid gap-5 lg:grid-cols-[1fr_0.8fr]"
+      >
+        <div>
+          <p className="text-accent text-xs font-semibold tracking-[0.18em] uppercase">
+            Profile
+          </p>
+          <h2
+            id="profile"
+            className="text-fg mt-2 text-2xl font-bold tracking-tight"
+          >
+            Make this space yours
+          </h2>
+          <p className="text-fg-muted mt-2 max-w-xl text-sm">
+            Your account and profile now live together, so the details you
+            update are the same ones used across your dashboard.
+          </p>
+        </div>
+        <ProfileForm initialName={user.name} email={user.email} />
+      </section>
 
       <section aria-labelledby="at-a-glance">
         <h2 id="at-a-glance" className="sr-only">

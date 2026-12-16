@@ -74,16 +74,10 @@ export function AccountMenu() {
           </div>
           <nav aria-label="Account" className="flex flex-col gap-1">
             <Link
-              href="/account"
+              href="/dashboard"
               className="text-fg-muted hover:bg-bg-sunken hover:text-fg flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm"
             >
               <LayoutDashboard className="text-accent size-4" /> Dashboard
-            </Link>
-            <Link
-              href="/account/profile"
-              className="text-fg-muted hover:bg-bg-sunken hover:text-fg flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm"
-            >
-              <User className="text-accent size-4" /> Profile
             </Link>
             <Link
               href="/account/settings"

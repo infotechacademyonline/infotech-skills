@@ -97,7 +97,7 @@ export function SignUpForm({
        * so sending them to the library rather than back to a form is the
        * whole point of the round trip.
        */
-      callbackURL: '/account',
+      callbackURL: '/dashboard',
     });
 
     if (!error) {

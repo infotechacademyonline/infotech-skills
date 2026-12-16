@@ -253,7 +253,8 @@
      ===================================================================== */
   --isk-font-display:
     var(--font-manrope), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --isk-font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --isk-font-sans:
+    var(--font-manrope), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --isk-font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
 
   /*

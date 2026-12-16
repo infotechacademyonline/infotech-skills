@@ -36,7 +36,7 @@ import { FormError } from './fields';
 
 export function GoogleButton({
   /** Where to land after Google sends the browser back to us. */
-  callbackURL = '/account',
+  callbackURL = '/dashboard',
   label = 'Continue with Google',
 }: {
   callbackURL?: string;

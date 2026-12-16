@@ -12,6 +12,7 @@ import { canEditCatalog } from '@/features/admin/roles';
 import { adminProducts } from '@/features/admin/server';
 import { requireStaff } from '@/features/admin/server/guard';
 import { VersionUpload } from '@/features/admin/version-upload';
+import { PRODUCT_TYPE_LABELS } from '@/features/catalog/labels';
 
 export const metadata: Metadata = { title: 'Product' };
 export const dynamic = 'force-dynamic';
@@ -50,7 +51,8 @@ export default async function ProductDetailPage({
       </h1>
       <p className="text-fg-muted mb-6 text-sm">
         <span className="font-mono">{product.slug}</span> ·{' '}
-        <span className="font-mono">{product.status}</span> · {product.level}
+        <span className="font-mono">{product.status}</span> · {product.level} ·{' '}
+        {PRODUCT_TYPE_LABELS[product.type] ?? product.type}
       </p>
       {mayEdit && (
         <ProductEditor
@@ -58,6 +60,7 @@ export default async function ProductDetailPage({
             id: product.id,
             title: product.title,
             slug: product.slug,
+            type: product.type,
             subtitle: product.subtitle,
             level: product.level,
             isFree: product.isFree,
@@ -65,7 +68,6 @@ export default async function ProductDetailPage({
           }}
         />
       )}
-      `n`n{' '}
       {product.status === 'published' && !product.hasCurrentVersion && (
         <Card className="border-danger mb-4 p-4">
           <p className="text-danger text-sm font-medium">

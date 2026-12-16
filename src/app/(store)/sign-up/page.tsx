@@ -43,7 +43,7 @@ export default async function SignUpPage() {
    * account", and the next thing they do is make a second one.
    */
   const user = await getCurrentUser();
-  if (user) redirect('/account');
+  if (user) redirect('/dashboard');
 
   return (
     <AuthShell

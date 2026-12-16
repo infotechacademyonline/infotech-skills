@@ -1,5 +1,6 @@
 'use client';
 import { useActionState, useEffect } from 'react';
+import { PRODUCT_TYPE_LABELS } from '@/features/catalog/labels';
 import { type AdminFormState, saveProductAction } from './actions';
 
 const EMPTY: AdminFormState = {};
@@ -10,6 +11,7 @@ export function ProductEditor({
     id: string;
     title: string;
     slug: string;
+    type: 'pdf' | 'bundle' | 'video_course' | 'file_pack';
     subtitle: string | null;
     level: string;
     isFree: boolean;
@@ -24,7 +26,7 @@ export function ProductEditor({
   return (
     <form
       action={action}
-      className="bg-bg-raised border-border-default rounded-2xl border p-5 shadow-sm sm:p-7"
+      className="bg-bg-raised border-border-default rounded-[1.75rem] border p-5 shadow-sm sm:p-8"
     >
       {product && <input type="hidden" name="id" value={product.id} />}
       <div className="mb-6">
@@ -51,6 +53,24 @@ export function ProductEditor({
             className="border-border-default bg-bg w-full rounded-xl border px-3 py-2.5 text-sm"
             placeholder="e.g. Cloud Security Field Guide"
           />
+        </label>
+        <label>
+          <span className="text-fg mb-1.5 block text-sm font-medium">
+            Product format
+          </span>
+          <select
+            name="type"
+            defaultValue={product?.type ?? 'pdf'}
+            className="border-border-default bg-bg text-fg w-full rounded-xl border px-3 py-2.5 text-sm"
+          >
+            {(['pdf', 'bundle', 'video_course', 'file_pack'] as const).map(
+              (type) => (
+                <option key={type} value={type}>
+                  {PRODUCT_TYPE_LABELS[type]}
+                </option>
+              ),
+            )}
+          </select>
         </label>
         <label>
           <span className="text-fg mb-1.5 block text-sm font-medium">

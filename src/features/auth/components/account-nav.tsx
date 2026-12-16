@@ -1,15 +1,8 @@
-import {
-  LayoutDashboard,
-  Library,
-  Receipt,
-  Settings,
-  User,
-} from 'lucide-react';
+import { LayoutDashboard, Library, Receipt, Settings } from 'lucide-react';
 import Link from 'next/link';
 
 const LINKS = [
-  { href: '/account', label: 'Dashboard', icon: LayoutDashboard },
-  { href: '/account/profile', label: 'Profile', icon: User },
+  { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/account/settings', label: 'Settings', icon: Settings },
   { href: '/account/library', label: 'Library', icon: Library },
   { href: '/account/orders', label: 'Orders', icon: Receipt },

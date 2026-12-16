@@ -642,6 +642,12 @@ export async function saveProductAction(
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');
   const subtitle = text(formData.get('subtitle')) || null;
+  const typeValue = text(formData.get('type'));
+  const type = ['pdf', 'bundle', 'video_course', 'file_pack'].includes(
+    typeValue,
+  )
+    ? (typeValue as 'pdf' | 'bundle' | 'video_course' | 'file_pack')
+    : null;
   const levelValue = text(formData.get('level'));
   const level = [
     'beginner',
@@ -663,6 +669,7 @@ export async function saveProductAction(
     !title ||
     !slug ||
     !level ||
+    !type ||
     (amountCents !== null && (!Number.isFinite(amountCents) || amountCents < 0))
   )
     return {
@@ -674,6 +681,7 @@ export async function saveProductAction(
       await repository.updateDetails(id, {
         title,
         slug,
+        type,
         subtitle,
         level,
         isFree,
@@ -686,6 +694,7 @@ export async function saveProductAction(
     const product = await repository.create({
       title,
       slug,
+      type,
       subtitle,
       level,
       isFree,

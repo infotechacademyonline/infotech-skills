@@ -61,7 +61,7 @@ export default async function SettingsPage() {
             Review and end devices signed in to your account.
           </p>
           <Link
-            href="/account"
+            href="/dashboard"
             className="text-accent mt-4 inline-flex text-sm font-semibold"
           >
             View sessions →

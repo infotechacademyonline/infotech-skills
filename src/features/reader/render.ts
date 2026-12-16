@@ -30,7 +30,7 @@
  * customer, which is exactly the cost this design avoids.
  */
 import { createRequire } from 'node:module';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import { createCanvas } from '@napi-rs/canvas';
 import sharp from 'sharp';
 
@@ -117,16 +117,17 @@ function standardFontsPath(): string {
   const root = dirname(require.resolve('pdfjs-dist/package.json'));
 
   /* A trailing slash: pdf.js appends a filename to this. */
-  return `${root}/standard_fonts/`;
+  return `${join(root, 'standard_fonts')}/`;
 }
 
 async function openDocument(source: Uint8Array) {
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const data = new Uint8Array(source);
 
   try {
     return await pdfjs.getDocument({
       /* A copy: pdf.js takes ownership of the buffer it is given. */
-      data: new Uint8Array(source),
+      data,
       standardFontDataUrl: standardFontsPath(),
       /*
        * Fail on a damaged page rather than rendering half of it.
@@ -144,6 +145,25 @@ async function openDocument(source: Uint8Array) {
       stopAtErrors: true,
     }).promise;
   } catch (cause) {
+    /*
+     * Some real-world PDFs contain a broken font descriptor. pdf.js can
+     * reject those while resolving its standard-font path even though the
+     * document pages themselves are readable. Retry once with the runtime's
+     * font fallback and recovery mode so an otherwise useful upload is not
+     * stranded by a non-essential font resource.
+     */
+    if (cause instanceof TypeError && /path.*argument/i.test(String(cause))) {
+      try {
+        return await pdfjs.getDocument({
+          data: new Uint8Array(data),
+          stopAtErrors: false,
+          useSystemFonts: true,
+        }).promise;
+      } catch {
+        /* Keep the original, more actionable error below. */
+      }
+    }
+
     throw new RenderError(
       'unreadable-source',
       `The file could not be read as a PDF: ${String(cause)}`,

@@ -12,6 +12,7 @@ import { prices, products, productVersions } from '@/db/schema';
 export interface ProductListRow {
   id: string;
   slug: string;
+  type: 'pdf' | 'bundle' | 'video_course' | 'file_pack';
   title: string;
   status: string;
   isFree: boolean;
@@ -63,6 +64,7 @@ export function createAdminProductsRepository(db: Db) {
         .select({
           id: products.id,
           slug: products.slug,
+          type: products.type,
           title: products.title,
           status: products.status,
           isFree: products.isFree,
@@ -83,6 +85,7 @@ export function createAdminProductsRepository(db: Db) {
         .groupBy(
           products.id,
           products.slug,
+          products.type,
           products.title,
           products.status,
           products.isFree,
@@ -103,6 +106,7 @@ export function createAdminProductsRepository(db: Db) {
         .select({
           id: products.id,
           slug: products.slug,
+          type: products.type,
           title: products.title,
           subtitle: products.subtitle,
           level: products.level,
@@ -146,6 +150,7 @@ export function createAdminProductsRepository(db: Db) {
       values: {
         title: string;
         slug: string;
+        type: 'pdf' | 'bundle' | 'video_course' | 'file_pack';
         subtitle: string | null;
         level:
           | 'beginner'
@@ -162,6 +167,7 @@ export function createAdminProductsRepository(db: Db) {
           .set({
             title: values.title,
             slug: values.slug,
+            type: values.type,
             subtitle: values.subtitle,
             level: values.level,
             isFree: values.isFree,
@@ -191,6 +197,7 @@ export function createAdminProductsRepository(db: Db) {
     async create(values: {
       title: string;
       slug: string;
+      type: 'pdf' | 'bundle' | 'video_course' | 'file_pack';
       subtitle: string | null;
       level:
         | 'beginner'
@@ -206,6 +213,7 @@ export function createAdminProductsRepository(db: Db) {
           .values({
             title: values.title,
             slug: values.slug,
+            type: values.type,
             subtitle: values.subtitle,
             level: values.level,
             isFree: values.isFree,

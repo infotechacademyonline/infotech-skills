@@ -64,7 +64,7 @@ export default async function SignInPage({
     : undefined;
 
   const user = await getCurrentUser();
-  if (user) redirect(returnTo ?? '/account');
+  if (user) redirect(returnTo ?? '/dashboard');
 
   /*
    * A link that did not work. Better Auth sends every failure here as

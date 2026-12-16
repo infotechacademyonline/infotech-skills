@@ -96,7 +96,7 @@ describe('SignUpForm', () => {
       name: 'Ada Lovelace',
       email: address,
       password: 'correct horse battery staple',
-      callbackURL: '/account',
+      callbackURL: '/dashboard',
     });
 
     const status = await screen.findByRole('status');

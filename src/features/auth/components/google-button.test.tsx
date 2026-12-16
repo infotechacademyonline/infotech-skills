@@ -94,7 +94,7 @@ describe('GoogleButton', () => {
     });
   });
 
-  it('defaults to the account page', async () => {
+  it('defaults to the dashboard', async () => {
     const user = userEvent.setup();
     signInSocial.mockReturnValue(heldOpen());
 
@@ -102,7 +102,7 @@ describe('GoogleButton', () => {
     await user.click(screen.getByRole('button'));
 
     expect(signInSocial).toHaveBeenCalledWith(
-      expect.objectContaining({ callbackURL: '/account' }),
+      expect.objectContaining({ callbackURL: '/dashboard' }),
     );
   });
 

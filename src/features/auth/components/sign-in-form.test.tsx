@@ -234,7 +234,7 @@ describe('SignInForm', () => {
      */
     expect(signInMagicLink).toHaveBeenCalledWith({
       email: 'ada@example.test',
-      callbackURL: '/account',
+      callbackURL: '/dashboard',
       errorCallbackURL: '/sign-in',
     });
 

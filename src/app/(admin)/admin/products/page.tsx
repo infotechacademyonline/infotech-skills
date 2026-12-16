@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { adminProducts } from '@/features/admin/server';
 import { requireStaff } from '@/features/admin/server/guard';
+import { PRODUCT_TYPE_LABELS } from '@/features/catalog/labels';
 import { format, money } from '@/lib/money';
 export const metadata: Metadata = { title: 'Products' };
 export const dynamic = 'force-dynamic';
@@ -81,6 +82,9 @@ export default async function ProductsPage() {
                       }
                     >
                       {product.status}
+                    </Badge>
+                    <Badge tone="neutral">
+                      {PRODUCT_TYPE_LABELS[product.type] ?? product.type}
                     </Badge>
                     <span className="text-fg text-sm font-semibold">
                       {price(

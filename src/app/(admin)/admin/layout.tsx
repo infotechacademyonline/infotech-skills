@@ -38,7 +38,7 @@ export const metadata: Metadata = {
 export const dynamic = 'force-dynamic';
 
 const LINKS = [
-  { href: '/admin', label: 'Overview', icon: LayoutDashboard },
+  { href: '/admin/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/admin/products', label: 'Products', icon: Package },
   { href: '/admin/orders', label: 'Orders', icon: ClipboardList },
   { href: '/admin/members', label: 'Members', icon: Users },

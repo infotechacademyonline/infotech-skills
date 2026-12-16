@@ -92,7 +92,7 @@ export function SignInForm({
   const errorId = useId();
 
   /** Where a successful sign-in lands. Validated server-side already. */
-  const callbackURL = returnTo ?? '/account';
+  const callbackURL = returnTo ?? '/dashboard';
 
   async function signInWithPassword(address: string) {
     const { error } = await authClient.signIn.email({
