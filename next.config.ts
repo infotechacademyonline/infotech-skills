@@ -89,11 +89,6 @@ const nextConfig: NextConfig = {
         permanent: false,
       },
       {
-        source: '/account',
-        destination: '/dashboard',
-        permanent: false,
-      },
-      {
         source: '/workbooks/:slug',
         destination: '/products/:slug',
         permanent: true,
