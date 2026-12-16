@@ -117,14 +117,14 @@ test.describe('signing in', () => {
   test('a protected page sends you to sign in, and remembers where you were going', async ({
     page,
   }) => {
-    await page.goto('/account');
+    await page.goto('/profile');
 
     /*
      * The returnTo in the URL is the whole point. Without it someone who
      * followed a link to their library lands on a generic account page
      * after signing in and has to find their way back.
      */
-    await expect(page).toHaveURL(/\/sign-in\?returnTo=%2Faccount$/);
+    await expect(page).toHaveURL(/\/sign-in\?returnTo=%2Fprofile$/);
     await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
   });
 
@@ -224,7 +224,7 @@ test.describe('signing in', () => {
      * Clear the session before replaying, and the reason is worth keeping.
      *
      * Written without this, the test failed: the second visit landed on
-     * /account. Both halves were behaving correctly and the TEST was
+     * /profile. Both halves were behaving correctly and the TEST was
      * wrong. The stale link does redirect to /sign-in?error=…, but the
      * browser still held a valid session, and the sign-in page sends a
      * signed-in visitor straight on — being signed in IS the resolution,

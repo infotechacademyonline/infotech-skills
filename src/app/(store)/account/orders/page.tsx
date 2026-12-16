@@ -56,7 +56,7 @@ const when = new Intl.DateTimeFormat('en-GB', {
 });
 
 export default async function OrdersPage() {
-  const user = await requireUser('/account/orders');
+  const user = await requireUser('/profile/orders');
   const history = await orders().listForUserWithItems(user.id, MAX_ORDERS);
 
   return (
@@ -196,8 +196,8 @@ export default async function OrdersPage() {
       )}
 
       <p className="text-fg-subtle mt-6 text-xs">
-        <Link href="/account" className="hover:text-fg underline">
-          Back to your account
+        <Link href="/profile" className="hover:text-fg underline">
+          Back to your profile
         </Link>
       </p>
     </main>

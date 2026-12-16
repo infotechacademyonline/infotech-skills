@@ -365,11 +365,11 @@ jobs:
           # The E2E suite below signs a real account in; this runs first and
           # in one second, so a container whose auth never booted fails here
           # with an obvious message rather than in a browser timeout.
-          location=$(curl -s -o /dev/null -w '%{redirect_url}' http://localhost:3000/account)
-          echo "/account -> $location"
+          location=$(curl -s -o /dev/null -w '%{redirect_url}' http://localhost:3000/profile)
+          echo "/profile -> $location"
           case "$location" in
             */sign-in*) ;;
-            *) echo "FAIL: /account did not redirect to sign-in"; exit 1 ;;
+            *) echo "FAIL: /profile did not redirect to sign-in"; exit 1 ;;
           esac
 
           echo "--- the auth endpoints are mounted"

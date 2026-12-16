@@ -89,6 +89,36 @@ const nextConfig: NextConfig = {
         permanent: false,
       },
       {
+        source: '/account/profile',
+        destination: '/profile',
+        permanent: false,
+      },
+      {
+        source: '/account/settings',
+        destination: '/profile/settings',
+        permanent: false,
+      },
+      {
+        source: '/account/library',
+        destination: '/profile/library',
+        permanent: false,
+      },
+      {
+        source: '/account/orders',
+        destination: '/profile/orders',
+        permanent: false,
+      },
+      {
+        source: '/account',
+        destination: '/profile',
+        permanent: false,
+      },
+      {
+        source: '/account/:path*',
+        destination: '/profile/:path*',
+        permanent: false,
+      },
+      {
         source: '/workbooks/:slug',
         destination: '/products/:slug',
         permanent: true,

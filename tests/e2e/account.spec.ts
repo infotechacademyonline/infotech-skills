@@ -73,15 +73,15 @@ test.describe('the library', () => {
   test('is behind the sign-in guard, and remembers where you were going', async ({
     page,
   }) => {
-    await page.goto('/account/library');
+    await page.goto('/profile/library');
 
-    await expect(page).toHaveURL(/\/sign-in\?returnTo=%2Faccount%2Flibrary$/);
+    await expect(page).toHaveURL(/\/sign-in\?returnTo=%2Fprofile%2Flibrary$/);
   });
 
   test('says plainly that it is empty for a new account', async ({ page }) => {
     await signIn(page, uniqueEmail('zz-lib-empty'));
 
-    await page.goto('/account/library');
+    await page.goto('/profile/library');
 
     await expect(
       page.getByRole('heading', { name: 'Your library' }),
@@ -106,7 +106,7 @@ test.describe('the library', () => {
 
     await page.getByRole('link', { name: /Your library/ }).click();
 
-    await expect(page).toHaveURL(/\/account\/library$/);
+    await expect(page).toHaveURL(/\/profile\/library$/);
   });
 });
 
@@ -149,7 +149,7 @@ test.describe('active sessions', () => {
       await signIn(secondPage, address);
 
       /* The first browser should now see two sessions. */
-      await firstPage.goto('/account');
+      await firstPage.goto('/profile');
       await expect(
         firstPage.getByRole('button', { name: /End all 1 other session/ }),
       ).toBeVisible();
@@ -166,12 +166,12 @@ test.describe('active sessions', () => {
        * longer open a protected page. If revocation only hid a row, this
        * would still load /account.
        */
-      await secondPage.goto('/account');
+      await secondPage.goto('/profile');
       await expect(secondPage).toHaveURL(/\/sign-in/);
 
       /* ...while the browser that did the ending is still signed in. */
-      await firstPage.goto('/account');
-      await expect(firstPage).toHaveURL(/\/account$/);
+      await firstPage.goto('/profile');
+      await expect(firstPage).toHaveURL(/\/profile$/);
     } finally {
       await first.close();
       await second.close();

@@ -1,7 +1,7 @@
 /**
  * account/page.tsx
- * The customer's dashboard: what they have, what they pay for, who is
- * signed in as them.
+ * The combined customer profile: identity, purchases, membership, and
+ * sessions in one place. The canonical route is /profile.
  * Called by: the header's account menu, and /sign-in on its way back.
  *
  * What changed, and why
@@ -60,7 +60,7 @@ import { statusCopy } from '@/features/orders/status-copy';
 import { formatCents } from '@/lib/money';
 
 export const metadata: Metadata = {
-  title: 'Your account',
+  title: 'Profile',
   robots: { index: false, follow: false },
 };
 
@@ -91,7 +91,7 @@ const shortDate = new Intl.DateTimeFormat('en-GB', {
 /** One number with a word under it. */
 
 export default async function AccountPage({
-  returnTo = '/account',
+  returnTo = '/profile',
 }: {
   returnTo?: string;
 } = {}) {
@@ -273,12 +273,12 @@ export default async function AccountPage({
               I built it the other way first and the E2E suite caught what
               that costs: a new customer, whose library is empty and who
               therefore has no preview rows to click either, had NO route
-              from this page to /account/library at all. The page they most
+              from this page to /profile/library at all. The page they most
               need to find their way to is the one they cannot reach, and
               only while they are new.
             */}
             <Link
-              href="/account/library"
+              href="/profile/library"
               className="text-fg hover:text-accent flex items-center gap-2"
             >
               <Library className="text-accent size-4" aria-hidden="true" />
@@ -287,7 +287,7 @@ export default async function AccountPage({
           </h2>
           {owned.length > PREVIEW_ROWS && (
             <Link
-              href="/account/library"
+              href="/profile/library"
               className="text-fg-muted hover:text-fg text-xs"
             >
               See all {owned.length}
@@ -309,7 +309,7 @@ export default async function AccountPage({
           <ul className="flex list-none flex-col gap-2 p-0">
             {owned.slice(0, PREVIEW_ROWS).map((item) => (
               <li key={item.id}>
-                <Link href="/account/library" className="group block">
+                <Link href="/profile/library" className="group block">
                   <Card
                     interactive
                     className="flex items-center justify-between gap-4 p-4"
@@ -344,7 +344,7 @@ export default async function AccountPage({
           {/* A link for the same reason the library heading is one. */}
           <h2 id="orders" className="text-sm font-semibold">
             <Link
-              href="/account/orders"
+              href="/profile/orders"
               className="text-fg hover:text-accent flex items-center gap-2"
             >
               <Receipt className="text-accent size-4" aria-hidden="true" />
@@ -353,7 +353,7 @@ export default async function AccountPage({
           </h2>
           {recentOrders.length > PREVIEW_ROWS && (
             <Link
-              href="/account/orders"
+              href="/profile/orders"
               className="text-fg-muted hover:text-fg text-xs"
             >
               See all
@@ -402,7 +402,7 @@ export default async function AccountPage({
                     </p>
                   </div>
                   <Link
-                    href="/account/orders"
+                    href="/profile/orders"
                     className={buttonClasses('outline', 'sm')}
                   >
                     Receipt

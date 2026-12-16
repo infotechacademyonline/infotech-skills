@@ -41,21 +41,21 @@ import { sessions } from './sessions';
  * outcome, and it needs no special case here.
  */
 export async function endSessionAction(formData: FormData): Promise<void> {
-  const user = await requireUser('/account');
+  const user = await requireUser('/profile');
 
   const sessionId = formData.get('sessionId');
   if (typeof sessionId !== 'string' || sessionId === '') return;
 
   await sessions().revoke(user.id, sessionId);
 
-  revalidatePath('/account');
+  revalidatePath('/profile');
 }
 
 /** End every session except this one. */
 export async function endOtherSessionsAction(): Promise<void> {
-  await requireUser('/account');
+  await requireUser('/profile');
 
   await sessions().revokeOthers();
 
-  revalidatePath('/account');
+  revalidatePath('/profile');
 }

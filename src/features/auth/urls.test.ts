@@ -20,7 +20,7 @@ describe('signInPath', () => {
   });
 
   it('carries a destination as a query parameter', () => {
-    expect(signInPath('/account')).toBe('/sign-in?returnTo=%2Faccount');
+    expect(signInPath('/profile')).toBe('/sign-in?returnTo=%2Fprofile');
   });
 
   it('encodes a destination that has a query string of its own', () => {
@@ -38,7 +38,7 @@ describe('signInPath', () => {
 
 describe('isSafeReturnPath', () => {
   it.each([
-    ['the account page', '/account'],
+    ['the profile page', '/profile'],
     ['a path with a query string', '/shop?track=cloud-devops'],
     ['a nested path', '/products/cloud-security-essentials'],
     ['the root', '/'],
@@ -81,7 +81,7 @@ describe('isSafeReturnPath', () => {
      * its own, and the first element of that array is attacker-chosen
      * anyway.
      */
-    expect(isSafeReturnPath(['/account', '//evil.example'])).toBe(false);
+    expect(isSafeReturnPath(['/profile', '//evil.example'])).toBe(false);
     expect(isSafeReturnPath(undefined)).toBe(false);
     expect(isSafeReturnPath(null)).toBe(false);
     expect(isSafeReturnPath(42)).toBe(false);

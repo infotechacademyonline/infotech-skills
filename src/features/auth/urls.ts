@@ -30,7 +30,7 @@ export function signInPath(returnTo?: string): string {
  * Only a path is ever accepted, never a full URL. The rules are narrow on
  * purpose, and the second one is the whole reason this function exists:
  *
- *   /account         yes
+ *   /profile         yes
  *   /shop?track=x    yes
  *   https://evil…    no — plainly a different site
  *   //evil.example   no — this is ALSO a different site. A URL beginning

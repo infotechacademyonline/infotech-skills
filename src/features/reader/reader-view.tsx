@@ -172,7 +172,7 @@ export function ReaderView({
           </button>
 
           <Link
-            href="/account/library"
+            href="/profile/library"
             className={buttonClasses('outline', 'sm')}
           >
             Library

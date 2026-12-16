@@ -3,7 +3,7 @@
  *
  * Named for what it means to a customer rather than for the table behind
  * it. "Entitlements" is our word; "library" is theirs, and it is already
- * the word on /account/library. A URL is part of the contract, so it
+ * the word on /profile/library. A URL is part of the contract, so it
  * should age with the product rather than with the schema.
  *
  * What this does NOT return is the point: no storage keys, no checksums,

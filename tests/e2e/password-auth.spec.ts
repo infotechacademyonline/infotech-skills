@@ -202,7 +202,7 @@ test.describe('signing up with a password', () => {
      * password of their choosing and hold the account until the owner
      * noticed.
      */
-    await page.goto('/account');
+    await page.goto('/profile');
     await expect(page).toHaveURL(/\/sign-in/);
 
     // And the password alone is not enough either.
@@ -248,7 +248,7 @@ test.describe('signing up with a password', () => {
      * Wait for the sign-out to land before navigating. Without this the
      * test passed alone and failed in the full run: `goto('/sign-in')`
      * raced the sign-out, arrived while the session was still valid, and
-     * was redirected to /account — where there is no "Email address"
+     * was redirected to /profile — where there is no "Email address"
      * field and the failure looks nothing like its cause.
      */
     await expect(page).toHaveURL(/\/sign-in/);
@@ -342,7 +342,7 @@ test.describe('resetting a password', () => {
     /*
      * To the sign-in page, not the account page — the reset revoked the
      * session it had just created along with all the others. An earlier
-     * version sent people to /account, where the five-minute cookie cache
+     * version sent people to /profile, where the five-minute cookie cache
      * rendered "You are signed in" from a session that no longer existed.
      */
     /*
@@ -359,7 +359,7 @@ test.describe('resetting a password', () => {
     );
 
     // The other browser is out, and finds out on its next request.
-    await otherPage.goto('/account');
+    await otherPage.goto('/profile');
     await expect(otherPage).toHaveURL(/\/sign-in/);
 
     // The old password no longer works anywhere.
@@ -447,7 +447,7 @@ test.describe('Google sign-in', () => {
      * merely tidy.
      */
     const response = await page.request.post('/api/auth/sign-in/social', {
-      data: { provider: 'google', callbackURL: '/account' },
+      data: { provider: 'google', callbackURL: '/profile' },
       failOnStatusCode: false,
     });
 

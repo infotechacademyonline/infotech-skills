@@ -7,7 +7,7 @@ import { requireUser } from '@/features/auth/server/session';
 export const metadata: Metadata = { title: 'Settings' };
 export const dynamic = 'force-dynamic';
 export default async function SettingsPage() {
-  const user = await requireUser('/account/settings');
+  const user = await requireUser('/profile/settings');
   return (
     <main className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 py-10 sm:px-6 sm:py-14">
       <div>
@@ -61,7 +61,7 @@ export default async function SettingsPage() {
             Review and end devices signed in to your account.
           </p>
           <Link
-            href="/dashboard"
+            href="/profile"
             className="text-accent mt-4 inline-flex text-sm font-semibold"
           >
             View sessions →

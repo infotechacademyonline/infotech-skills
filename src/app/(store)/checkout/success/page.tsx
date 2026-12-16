@@ -74,7 +74,7 @@ export default async function CheckoutSuccessPage({
    * after signing in would be pointless without the session id. The
    * library is where they actually want to end up.
    */
-  const user = await requireUser('/account/library');
+  const user = await requireUser('/profile/library');
 
   const raw = (await searchParams).session_id;
   const sessionId = typeof raw === 'string' ? raw : null;
@@ -145,7 +145,7 @@ export default async function CheckoutSuccessPage({
 
         <div className="flex flex-col gap-3 sm:flex-row">
           <Link
-            href="/account/library"
+            href="/profile/library"
             className={buttonClasses('primary', 'default', 'flex-1', 'pill')}
           >
             Go to my library

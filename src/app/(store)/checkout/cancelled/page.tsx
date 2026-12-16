@@ -60,7 +60,7 @@ export default function CheckoutCancelledPage() {
             Back to the shop
           </Link>
           <Link
-            href="/account/library"
+            href="/profile/library"
             className={buttonClasses('secondary', 'default', 'flex-1', 'pill')}
           >
             My library

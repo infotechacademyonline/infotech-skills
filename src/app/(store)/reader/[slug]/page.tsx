@@ -31,7 +31,7 @@ function Unavailable({ children }: { children: React.ReactNode }) {
   return (
     <main className="mx-auto w-full max-w-xl px-4 py-16 text-center sm:px-6">
       <p className="text-fg mb-6 text-base">{children}</p>
-      <Link href="/account/library" className={buttonClasses('outline', 'sm')}>
+      <Link href="/profile/library" className={buttonClasses('outline', 'sm')}>
         Back to your library
       </Link>
     </main>

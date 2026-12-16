@@ -3,9 +3,9 @@ import Link from 'next/link';
 
 const LINKS = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { href: '/account/settings', label: 'Settings', icon: Settings },
-  { href: '/account/library', label: 'Library', icon: Library },
-  { href: '/account/orders', label: 'Orders', icon: Receipt },
+  { href: '/profile/settings', label: 'Settings', icon: Settings },
+  { href: '/profile/library', label: 'Library', icon: Library },
+  { href: '/profile/orders', label: 'Orders', icon: Receipt },
 ];
 export function AccountNav() {
   return (

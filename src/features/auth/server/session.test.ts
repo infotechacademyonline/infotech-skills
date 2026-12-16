@@ -181,8 +181,8 @@ describe('requireUser', () => {
 
   it('remembers where the visitor was going', async () => {
     getSession.mockResolvedValue(null);
-    await expect(requireUser('/account')).rejects.toThrow(
-      'REDIRECT:/sign-in?returnTo=%2Faccount',
+    await expect(requireUser('/profile')).rejects.toThrow(
+      'REDIRECT:/sign-in?returnTo=%2Fprofile',
     );
   });
 });

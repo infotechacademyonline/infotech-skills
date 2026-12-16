@@ -100,7 +100,7 @@ test.describe('the magic-link rate limit', () => {
          */
         data: {
           email: `rate-limit-${attempt}-${Date.now()}@example.test`,
-          callbackURL: '/account',
+          callbackURL: '/profile',
         },
         failOnStatusCode: false,
       });

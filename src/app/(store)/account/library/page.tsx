@@ -79,7 +79,7 @@ const expiryFormatter = new Intl.DateTimeFormat('en-GB', {
 });
 
 export default async function LibraryPage() {
-  const user = await requireUser('/account/library');
+  const user = await requireUser('/profile/library');
   const owned = await entitlements().listForUser(user.id);
 
   /*
