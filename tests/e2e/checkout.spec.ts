@@ -57,7 +57,10 @@ test.describe('the buy panel', () => {
      * offer is a live-looking button that does nothing, which is the bug
      * the placeholder this replaced was written to avoid.
      */
-    const form = page.locator('form:has(input[name="productId"])');
+    // The product page also contains the review form, which has its own
+    // productId field. Target the checkout form explicitly so a second
+    // productId field cannot make a configured payment flow look absent.
+    const form = page.getByTestId('checkout-buy-form');
     const paymentsConfigured = (await form.count()) === 1;
 
     const buy = page.getByRole('button', { name: 'Buy now' });
