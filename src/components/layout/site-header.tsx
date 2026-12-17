@@ -81,11 +81,11 @@ export async function SiteHeader() {
           <ThemeToggle />
           <Link
             href="/cart"
-            className="text-fg-muted hover:bg-bg-sunken hover:text-fg flex items-center gap-1.5 rounded-md px-2.5 py-2 text-sm font-medium transition-colors"
+            className="text-fg-muted hover:bg-bg-sunken hover:text-fg inline-flex size-10 items-center justify-center rounded-full transition-colors"
             aria-label="Open cart"
+            title="Open cart"
           >
-            <ShoppingCart className="size-4" aria-hidden="true" />
-            <span className="hidden sm:inline">Cart</span>
+            <ShoppingCart className="size-5" aria-hidden="true" />
           </Link>
           {/*
             The only part of the header that knows who you are, and it asks

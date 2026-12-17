@@ -19,7 +19,6 @@ import {
   LayoutDashboard,
   Package,
   ScrollText,
-  Settings2,
   ShieldCheck,
   Users,
 } from 'lucide-react';
@@ -99,11 +98,6 @@ export default async function AdminLayout({
                 <BarChart3 className="size-4" /> Analytics
               </span>
             </li>
-            <li>
-              <span className="text-on-navy-subtle flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm">
-                <Settings2 className="size-4" /> Settings
-              </span>
-            </li>
           </ul>
         </nav>
 
@@ -135,9 +129,6 @@ export default async function AdminLayout({
       </aside>
 
       <div className="min-w-0 flex-1">
-        <div className="bg-warm-subtle text-warm border-b px-6 py-2 text-xs font-medium">
-          Staff area · changes are recorded against {staff.email}
-        </div>
         <main className="mx-auto w-full max-w-7xl flex-1 px-5 py-8 sm:px-8 lg:px-10">
           {children}
         </main>
