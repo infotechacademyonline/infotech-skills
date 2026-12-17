@@ -24,6 +24,8 @@ export interface StartUploadInput {
   productId: string;
   actorId: string;
   filename: string;
+  answerSheetFilename?: string | null;
+  answerSheetFileSizeBytes?: number | null;
   fileSizeBytes: number;
   versionLabel: string;
   changelog: string | null;
@@ -49,6 +51,8 @@ export function createUploadsRepository(db: Db) {
           productId: input.productId,
           actorId: input.actorId,
           filename: input.filename,
+          answerSheetFilename: input.answerSheetFilename ?? null,
+          answerSheetFileSizeBytes: input.answerSheetFileSizeBytes ?? null,
           fileSizeBytes: input.fileSizeBytes,
           versionLabel: input.versionLabel,
           changelog: input.changelog,
@@ -100,6 +104,7 @@ export function createUploadsRepository(db: Db) {
         .select({
           id: versionUploads.id,
           filename: versionUploads.filename,
+          answerSheetFilename: versionUploads.answerSheetFilename,
           versionLabel: versionUploads.versionLabel,
           status: versionUploads.status,
           pagesRendered: versionUploads.pagesRendered,

@@ -8,7 +8,7 @@ import 'server-only';
  * conversations are "I paid and I cannot get in" - so the lookup is
  * deliberately narrow in what it will do.
  */
-import { and, count, eq, inArray } from 'drizzle-orm';
+import { and, count, desc, eq, ilike, inArray, or } from 'drizzle-orm';
 import type { Db } from '@/db/client';
 import { users } from '@/db/schema';
 import type { UserRole } from '@/features/auth/roles';
@@ -24,12 +24,56 @@ export interface MemberSummary {
   entitlements: EntitlementRow[];
 }
 
+export interface UserListRow {
+  id: string;
+  email: string;
+  name: string;
+  role: string;
+  emailVerified: boolean;
+  createdAt: Date;
+}
+
 interface EntitlementsReader {
   listForUser(userId: string): Promise<EntitlementRow[]>;
 }
 
 export function createMembersRepository(db: Db) {
   return {
+    /**
+     * A bounded user directory for the staff panel.
+     *
+     * The search is intentionally server-side and capped. It keeps the
+     * page useful for a support conversation without turning the browser
+     * into an unbounded export of customer data.
+     */
+    async listUsers(
+      input: { query?: string; limit?: number } = {},
+    ): Promise<UserListRow[]> {
+      const query = input.query?.trim() ?? '';
+      const limit = Math.min(Math.max(input.limit ?? 50, 1), 100);
+      const where =
+        query === ''
+          ? undefined
+          : or(
+              ilike(users.email, `%${query}%`),
+              ilike(users.name, `%${query}%`),
+            );
+
+      return db
+        .select({
+          id: users.id,
+          email: users.email,
+          name: users.name,
+          role: users.role,
+          emailVerified: users.emailVerified,
+          createdAt: users.createdAt,
+        })
+        .from(users)
+        .where(where)
+        .orderBy(desc(users.createdAt))
+        .limit(limit);
+    },
+
     /**
      * One member, by their whole email address.
      *
@@ -153,6 +197,10 @@ export function createMembersService(deps: {
   entitlements: EntitlementsReader;
 }) {
   return {
+    listUsers(input?: { query?: string; limit?: number }) {
+      return deps.members.listUsers(input);
+    },
+
     /**
      * How many owners exist, passed straight through.
      *

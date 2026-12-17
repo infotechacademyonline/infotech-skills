@@ -92,6 +92,8 @@ export default async function SignInPage({
    * the reset silently failed and dumped you back at the start.
    */
   const justReset = params.reset === '1';
+  const freeClaim = params.claim === 'free';
+  const accountDeleted = params.deleted === '1';
 
   return (
     <AuthShell
@@ -111,6 +113,25 @@ export default async function SignInPage({
         >
           Your password has been changed. Signing in again is the last step — we
           ended every session on the old password, including this one.
+        </p>
+      )}
+
+      {freeClaim && (
+        <p
+          role="status"
+          className="border-accent/30 bg-accent-subtle text-fg mb-6 rounded-lg border px-4 py-3 text-sm"
+        >
+          Your free copy is reserved. Sign in with the same email to open it in
+          your library.
+        </p>
+      )}
+
+      {accountDeleted && (
+        <p
+          role="status"
+          className="border-success/30 bg-success/10 text-success mb-6 rounded-lg border px-4 py-3 text-sm"
+        >
+          Your account was deleted and personal details were redacted.
         </p>
       )}
 

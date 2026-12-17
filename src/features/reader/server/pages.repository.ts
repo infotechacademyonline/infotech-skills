@@ -7,10 +7,11 @@ import 'server-only';
  */
 import { and, asc, eq } from 'drizzle-orm';
 import type { Db } from '@/db/client';
-import { productVersionPages } from '@/db/schema';
+import { productVersionPages, type VersionDocumentRole } from '@/db/schema';
 
 export interface NewPage {
   versionId: string;
+  documentRole?: VersionDocumentRole;
   pageNumber: number;
   widthPt: number;
   heightPt: number;
@@ -48,7 +49,11 @@ export function createPagesRepository(db: Db) {
      * that is not there - which the bucket would answer with its own XML
      * error, in the member's browser, where it means nothing to them.
      */
-    async findPage(versionId: string, pageNumber: number) {
+    async findPage(
+      versionId: string,
+      pageNumber: number,
+      documentRole: VersionDocumentRole = 'workbook',
+    ) {
       const [row] = await db
         .select({
           pageNumber: productVersionPages.pageNumber,
@@ -59,6 +64,7 @@ export function createPagesRepository(db: Db) {
         .where(
           and(
             eq(productVersionPages.versionId, versionId),
+            eq(productVersionPages.documentRole, documentRole),
             eq(productVersionPages.pageNumber, pageNumber),
           ),
         )
@@ -67,7 +73,10 @@ export function createPagesRepository(db: Db) {
       return row ?? null;
     },
 
-    async listForVersion(versionId: string) {
+    async listForVersion(
+      versionId: string,
+      documentRole: VersionDocumentRole = 'workbook',
+    ) {
       return db
         .select({
           pageNumber: productVersionPages.pageNumber,
@@ -75,7 +84,12 @@ export function createPagesRepository(db: Db) {
           heightPt: productVersionPages.heightPt,
         })
         .from(productVersionPages)
-        .where(eq(productVersionPages.versionId, versionId))
+        .where(
+          and(
+            eq(productVersionPages.versionId, versionId),
+            eq(productVersionPages.documentRole, documentRole),
+          ),
+        )
         .orderBy(asc(productVersionPages.pageNumber));
     },
   };

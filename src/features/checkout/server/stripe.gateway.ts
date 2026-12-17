@@ -74,16 +74,22 @@ export function createStripeGateway(getClient: () => Stripe): PaymentGateway {
       const stripe = getClient();
 
       const refund = await stripe.refunds.create(
-        { payment_intent: request.paymentIntentId },
+        {
+          payment_intent: request.paymentIntentId,
+          ...(request.amountCents === undefined
+            ? {}
+            : { amount: request.amountCents }),
+        },
         {
           /*
-           * One refund per order, so the order id is the natural key.
-           * A double-clicked button, a retried Server Action or an
-           * impatient second click all reach Stripe as the same request,
-           * and Stripe replays the first answer rather than sending the
-           * money twice.
+           * The amount is part of the key so a later partial refund is not
+           * mistaken for the first one. A double-clicked button or retried
+           * Server Action still replays the same provider request.
            */
-          idempotencyKey: `refund:${request.orderId}`,
+          idempotencyKey:
+            request.amountCents === undefined
+              ? `refund:${request.orderId}`
+              : `refund:${request.orderId}:${request.amountCents}`,
         },
       );
 

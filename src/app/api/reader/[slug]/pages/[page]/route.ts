@@ -69,6 +69,10 @@ export async function GET(
   }
 
   const requested = new URL(request.url).searchParams.get('size') ?? 'reading';
+  const documentRole =
+    new URL(request.url).searchParams.get('document') === 'answer-sheet'
+      ? 'answer_sheet'
+      : 'workbook';
 
   if (!isReaderSize(requested)) {
     /* A typo should not silently cost four times the bytes. */
@@ -81,6 +85,7 @@ export async function GET(
     slug,
     pageNumber,
     size: requested,
+    documentRole,
     userId: user?.id ?? null,
   });
 

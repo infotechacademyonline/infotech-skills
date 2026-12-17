@@ -43,8 +43,8 @@ export default async function OrdersPage({
     <>
       <h1 className="text-fg mb-2 text-2xl font-bold tracking-tight">Orders</h1>
       <p className="text-fg-muted mb-6 text-sm">
-        Newest first. Refunding is limited to admins, and reverses the whole
-        payment — partial refunds are not built.
+        Newest first. Refunding is limited to admins. Leave the amount blank for
+        a full refund, or enter a smaller amount in cents for a partial refund.
       </p>
 
       <form method="get" className="mb-8 flex flex-wrap items-end gap-2">

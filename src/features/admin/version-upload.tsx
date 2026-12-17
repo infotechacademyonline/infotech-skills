@@ -1,19 +1,13 @@
 'use client';
 
 /**
- * version-upload.tsx
- * The upload form on a product page, and what it says while it works.
- * Called by: (admin)/admin/products/[slug]/page.tsx, for editors only.
+ * The admin release uploader.
  *
- * WHY THIS IS NOT A SERVER ACTION. A Server Action's request body is
- * capped at 1 MB and the cap is global, so raising it for a PDF would
- * raise it for every form in the application. This posts to a route
- * handler, which is why there is a fetch here rather than useActionState.
- *
- * WHY IT POLLS. Rendering takes about two seconds a page - a minute and a
- * half for a fifty-page workbook - and finishes long after the upload
- * request has returned. The job row is the only thing that knows how it
- * went, so the form asks.
+ * A release may contain a workbook PDF and an answer-sheet PDF. Both are
+ * sent in one request and are published atomically by the server. The XHR is
+ * intentional: fetch does not expose upload progress in the browser, while
+ * a large PDF otherwise leaves an editor staring at an apparently frozen
+ * button.
  */
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -22,13 +16,13 @@ import { Card } from '@/components/ui/card';
 interface Job {
   id: string;
   filename: string;
+  answerSheetFilename: string | null;
   versionLabel: string;
   status: 'queued' | 'running' | 'done' | 'failed';
   pagesRendered: number;
   error: string | null;
 }
 
-/** Slow enough not to hammer the server, quick enough to feel alive. */
 const POLL_MS = 3000;
 
 function describe(job: Job): string {
@@ -36,23 +30,59 @@ function describe(job: Job): string {
   if (job.status === 'running') {
     return job.pagesRendered > 0
       ? `Rendering — ${job.pagesRendered} pages done`
-      : 'Reading the file…';
+      : 'Reading the release…';
   }
   if (job.status === 'done') return 'Published.';
   return job.error ?? 'It failed.';
 }
 
-export function VersionUpload({ slug }: { slug: string }) {
+function sendUpload(
+  url: string,
+  body: FormData,
+  onProgress: (percent: number) => void,
+): Promise<{ ok: boolean; data: { error?: string } }> {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open('POST', url);
+    request.upload.onprogress = (event) => {
+      if (event.lengthComputable) {
+        onProgress(Math.round((event.loaded / event.total) * 100));
+      }
+    };
+    request.onerror = () => reject(new Error('network'));
+    request.onload = () => {
+      let data: { error?: string } = {};
+      try {
+        data = JSON.parse(request.responseText) as { error?: string };
+      } catch {
+        data = {};
+      }
+      resolve({ ok: request.status >= 200 && request.status < 300, data });
+    };
+    request.send(body);
+  });
+}
+
+export function VersionUpload({
+  slug,
+  requiresAnswerSheet,
+}: {
+  slug: string;
+  requiresAnswerSheet: boolean;
+}) {
   const router = useRouter();
   const [jobs, setJobs] = useState<Job[]>([]);
   const [sending, setSending] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
+  const [selectedAnswerSheet, setSelectedAnswerSheet] = useState<string | null>(
+    null,
+  );
   const formRef = useRef<HTMLFormElement>(null);
 
-  /* True while anything is still in flight, which is what drives polling. */
   const busy = jobs.some(
-    (j) => j.status === 'queued' || j.status === 'running',
+    (job) => job.status === 'queued' || job.status === 'running',
   );
 
   const refresh = useCallback(async () => {
@@ -63,7 +93,7 @@ export function VersionUpload({ slug }: { slug: string }) {
       setJobs(data.jobs);
       return data.jobs;
     } catch {
-      /* A failed poll is not worth a message; the next one will do. */
+      /* The next poll will retry. */
     }
   }, [slug]);
 
@@ -73,21 +103,14 @@ export function VersionUpload({ slug }: { slug: string }) {
 
   useEffect(() => {
     if (!busy) return;
-
     const timer = setInterval(() => {
       void refresh().then((next) => {
-        /*
-         * When the last job stops running, reload the page data so the
-         * new version appears in the list above without the editor
-         * having to work out that they should press reload.
-         */
         const stillBusy = next?.some(
-          (j) => j.status === 'queued' || j.status === 'running',
+          (job) => job.status === 'queued' || job.status === 'running',
         );
         if (next && !stillBusy) router.refresh();
       });
     }, POLL_MS);
-
     return () => clearInterval(timer);
   }, [busy, refresh, router]);
 
@@ -95,22 +118,24 @@ export function VersionUpload({ slug }: { slug: string }) {
     event.preventDefault();
     setError(null);
     setSending(true);
+    setUploadProgress(0);
 
     try {
-      const response = await fetch(`/api/admin/products/${slug}/versions`, {
-        method: 'POST',
-        body: new FormData(event.currentTarget),
-      });
+      const result = await sendUpload(
+        `/api/admin/products/${slug}/versions`,
+        new FormData(event.currentTarget),
+        setUploadProgress,
+      );
 
-      const data = (await response.json()) as { error?: string };
-
-      if (!response.ok) {
-        setError(data.error ?? 'That upload was refused.');
+      if (!result.ok) {
+        setError(result.data.error ?? 'That upload was refused.');
         return;
       }
 
       formRef.current?.reset();
       setSelectedFile(null);
+      setSelectedAnswerSheet(null);
+      setUploadProgress(100);
       await refresh();
     } catch {
       setError('The upload did not reach the server. Check your connection.');
@@ -124,44 +149,67 @@ export function VersionUpload({ slug }: { slug: string }) {
       <div className="mb-5 flex flex-col justify-between gap-2 sm:flex-row sm:items-start">
         <div>
           <p className="text-accent text-[11px] font-semibold tracking-[0.18em] uppercase">
-            Delivery file
+            Delivery files
           </p>
           <h3 className="text-fg mt-1 text-lg font-semibold">
             Upload a release
           </h3>
           <p className="text-fg-muted mt-1 max-w-2xl text-sm">
-            PDF or EPUB files are checked, stored, and rendered for buyers in
-            the background. You can leave this screen while it finishes.
+            Upload the workbook and, when included, its answer sheet together.
+            Both files are checked and published as one release.
           </p>
         </div>
         <span className="bg-accent-subtle text-accent rounded-full px-3 py-1 text-xs font-medium">
-          Max 200 MB
+          Max 200 MB each
         </span>
       </div>
 
-      <form ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-3">
-        <label className="border-border-default bg-bg-sunken text-fg hover:border-accent flex min-h-28 cursor-pointer items-center justify-center rounded-2xl border border-dashed p-4 text-center text-sm transition-colors">
-          <span>
-            <span className="text-fg block font-semibold">
-              {selectedFile ?? 'Choose a PDF or EPUB'}
+      <form ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-4">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="border-border-default bg-bg-sunken text-fg hover:border-accent flex min-h-28 cursor-pointer items-center justify-center rounded-2xl border border-dashed p-4 text-center text-sm transition-colors">
+            <span>
+              <span className="text-fg block font-semibold">
+                {selectedFile ?? 'Choose workbook PDF or EPUB'}
+              </span>
+              <span className="text-fg-muted mt-1 block text-xs">
+                Primary customer file
+              </span>
             </span>
-            <span className="text-fg-muted mt-1 block text-xs">
-              {selectedFile
-                ? 'Ready to upload and validate.'
-                : 'The file will be validated before it can go live.'}
+            <input
+              type="file"
+              name="file"
+              accept=".pdf,.epub"
+              required
+              className="sr-only"
+              onChange={(event) =>
+                setSelectedFile(event.target.files?.[0]?.name ?? null)
+              }
+            />
+          </label>
+
+          <label className="border-border-default bg-bg-sunken text-fg hover:border-accent flex min-h-28 cursor-pointer items-center justify-center rounded-2xl border border-dashed p-4 text-center text-sm transition-colors">
+            <span>
+              <span className="text-fg block font-semibold">
+                {selectedAnswerSheet ?? 'Choose answer-sheet PDF'}
+              </span>
+              <span className="text-fg-muted mt-1 block text-xs">
+                {requiresAnswerSheet
+                  ? 'Required for this product'
+                  : 'Optional companion file'}
+              </span>
             </span>
-          </span>
-          <input
-            type="file"
-            name="file"
-            accept=".pdf,.epub"
-            required
-            className="sr-only"
-            onChange={(event) =>
-              setSelectedFile(event.target.files?.[0]?.name ?? null)
-            }
-          />
-        </label>
+            <input
+              type="file"
+              name="answerSheet"
+              accept=".pdf"
+              required={requiresAnswerSheet}
+              className="sr-only"
+              onChange={(event) =>
+                setSelectedAnswerSheet(event.target.files?.[0]?.name ?? null)
+              }
+            />
+          </label>
+        </div>
 
         <div className="flex flex-wrap gap-3">
           <label className="text-fg-muted flex flex-col gap-1 text-xs">
@@ -186,14 +234,6 @@ export function VersionUpload({ slug }: { slug: string }) {
           </label>
         </div>
 
-        {/*
-          Defaulted ON, and said plainly.
-
-          A file uploaded and not made current is invisible to buyers -
-          the exact state that had nineteen products on sale delivering
-          nothing. The safe default is the one where the upload does what
-          the person obviously meant.
-        */}
         <label className="text-fg-muted flex items-center gap-2 text-xs">
           <input
             type="checkbox"
@@ -204,13 +244,35 @@ export function VersionUpload({ slug }: { slug: string }) {
           Make this the file buyers receive
         </label>
 
+        {sending && (
+          <div className="flex flex-col gap-2" aria-live="polite">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-fg-muted">Uploading release…</span>
+              <span className="text-fg font-semibold">{uploadProgress}%</span>
+            </div>
+            <div
+              className="bg-border-default h-2 overflow-hidden rounded-full"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={uploadProgress}
+              aria-label="Release upload progress"
+            >
+              <div
+                className="bg-accent h-full rounded-full transition-[width] duration-200"
+                style={{ width: `${uploadProgress}%` }}
+              />
+            </div>
+          </div>
+        )}
+
         <div>
           <button
             type="submit"
             disabled={sending || busy}
             className="bg-accent text-bg rounded px-3 py-1.5 text-sm font-medium disabled:opacity-50"
           >
-            {sending ? 'Uploading…' : 'Upload'}
+            {sending ? `Uploading… ${uploadProgress}%` : 'Upload release'}
           </button>
         </div>
       </form>
@@ -232,7 +294,8 @@ export function VersionUpload({ slug }: { slug: string }) {
                   : 'text-fg-muted text-xs'
               }
             >
-              <span className="font-medium">{job.filename}</span>{' '}
+              <span className="font-medium">{job.filename}</span>
+              {job.answerSheetFilename ? ` + ${job.answerSheetFilename}` : ''}{' '}
               {job.versionLabel} — {describe(job)}
             </li>
           ))}

@@ -101,6 +101,12 @@ export const products = pgTable(
     isFree: boolean('is_free').notNull().default(false),
     /** Whether a membership grants read_online access to this product. */
     membersIncluded: boolean('members_included').notNull().default(true),
+    /** Whether each published release must include a companion answer sheet. */
+    includesAnswerSheet: boolean('includes_answer_sheet')
+      .notNull()
+      .default(false),
+    /** Private storage key for the product's public thumbnail, when uploaded. */
+    thumbnailKey: text('thumbnail_key'),
     sortOrder: integer('sort_order').notNull().default(0),
 
     /**

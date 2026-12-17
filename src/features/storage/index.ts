@@ -9,6 +9,7 @@
  */
 export {
   accountReference,
+  answerSheetKey,
   isSafeStorageKey,
   MARKED_PREFIX,
   markedPageKey,
@@ -17,6 +18,7 @@ export {
   STAMPED_PREFIX,
   safeDownloadFilename,
   stampedCopyKey,
+  thumbnailKey,
   WORKBOOK_PREFIX,
   workbookKey,
 } from './keys';

@@ -16,6 +16,7 @@
  */
 
 import { cn } from 'cn';
+import { ShoppingCart } from 'lucide-react';
 import Link from 'next/link';
 import { Logo } from '@/components/brand/logo';
 import { MobileNav } from '@/components/layout/mobile-nav';
@@ -78,6 +79,14 @@ export async function SiteHeader() {
 
         <div className="ml-auto flex items-center gap-2">
           <ThemeToggle />
+          <Link
+            href="/cart"
+            className="text-fg-muted hover:bg-bg-sunken hover:text-fg flex items-center gap-1.5 rounded-md px-2.5 py-2 text-sm font-medium transition-colors"
+            aria-label="Open cart"
+          >
+            <ShoppingCart className="size-4" aria-hidden="true" />
+            <span className="hidden sm:inline">Cart</span>
+          </Link>
           {/*
             The only part of the header that knows who you are, and it asks
             the browser rather than the server on purpose — see the comment

@@ -21,6 +21,7 @@ import {
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { buttonClasses } from '@/components/ui/button';
+import type { ReaderDocumentRole } from './server/reader.service';
 
 export interface ReaderPage {
   pageNumber: number;
@@ -31,20 +32,27 @@ export interface ReaderPage {
 /** How many pages ahead to warm. The blueprint asks for two. */
 const PREFETCH_AHEAD = 2;
 
-function pageUrl(slug: string, pageNumber: number, zoomed: boolean): string {
+function pageUrl(
+  slug: string,
+  pageNumber: number,
+  zoomed: boolean,
+  documentRole: ReaderDocumentRole,
+): string {
   return `/api/reader/${encodeURIComponent(slug)}/pages/${pageNumber}?size=${
     zoomed ? 'zoom' : 'reading'
-  }`;
+  }&document=${documentRole === 'answer_sheet' ? 'answer-sheet' : 'workbook'}`;
 }
 
 export function ReaderView({
   slug,
   title,
   pages,
+  documentRole = 'workbook',
 }: {
   slug: string;
   title: string;
   pages: ReaderPage[];
+  documentRole?: ReaderDocumentRole;
 }) {
   const [current, setCurrent] = useState(1);
   const [zoomed, setZoomed] = useState(false);
@@ -128,14 +136,14 @@ export function ReaderView({
       const next = current + ahead;
       if (next > last) break;
 
-      const url = pageUrl(slug, next, zoomed);
+      const url = pageUrl(slug, next, zoomed, documentRole);
       if (warmed.current.has(url)) continue;
 
       warmed.current.add(url);
       const image = new Image();
       image.src = url;
     }
-  }, [current, last, slug, zoomed]);
+  }, [current, documentRole, last, slug, zoomed]);
 
   if (!page) return null;
 
@@ -172,10 +180,10 @@ export function ReaderView({
           </button>
 
           <Link
-            href="/profile/library"
+            href={`/reader/${slug}${documentRole === 'answer_sheet' ? '?document=workbook' : '?document=answer-sheet'}`}
             className={buttonClasses('outline', 'sm')}
           >
-            Library
+            {documentRole === 'answer_sheet' ? 'Workbook' : 'Answer sheet'}
           </Link>
         </div>
       </div>
@@ -202,7 +210,7 @@ export function ReaderView({
             expires in 60s must not be optimised or cached per-member */}
         <img
           key={`${current}-${zoomed}`}
-          src={pageUrl(slug, current, zoomed)}
+          src={pageUrl(slug, current, zoomed, documentRole)}
           alt={`Page ${current} of ${title}`}
           onLoad={() => setLoaded(true)}
           className="h-full w-full object-contain"

@@ -4,7 +4,8 @@
  * refund-form.tsx
  * The only button in the panel that moves money.
  *
- * It asks for two things before it will do anything: a reason, and a
+ * It asks for three things before it will do anything: a reason, an optional
+ * partial amount, and a
  * deliberate confirmation. Neither is ceremony. The reason is the first
  * question anybody asks months later, usually of somebody who was not
  * there, and the confirmation exists because this sits in a list where
@@ -68,6 +69,19 @@ export function RefundForm({
           required
           minLength={4}
           placeholder="Duplicate purchase, asked by email"
+          className="border-border bg-surface text-fg w-full rounded-md border px-2 py-1.5 text-sm"
+        />
+      </label>
+
+      <label className="mt-2 block text-xs">
+        <span className="text-fg mb-1 block font-medium">
+          Partial amount in cents (optional)
+        </span>
+        <input
+          name="amountCents"
+          inputMode="numeric"
+          pattern="[0-9]*"
+          placeholder="Leave empty for full refund"
           className="border-border bg-surface text-fg w-full rounded-md border px-2 py-1.5 text-sm"
         />
       </label>

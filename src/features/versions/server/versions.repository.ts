@@ -29,6 +29,11 @@ export interface VersionRow {
   fileSizeBytes: number | null;
   pageCount: number | null;
   checksumSha256: string | null;
+  answerSheetStorageKey?: string | null;
+  answerSheetFilename?: string | null;
+  answerSheetFileSizeBytes?: number | null;
+  answerSheetPageCount?: number | null;
+  answerSheetChecksumSha256?: string | null;
   changelog: string | null;
   isCurrent: boolean;
   publishedAt: Date | null;
@@ -41,6 +46,11 @@ export interface NewVersion {
   storageKey: string;
   fileSizeBytes: number;
   checksumSha256: string;
+  answerSheetStorageKey?: string | null;
+  answerSheetFilename?: string | null;
+  answerSheetFileSizeBytes?: number | null;
+  answerSheetPageCount?: number | null;
+  answerSheetChecksumSha256?: string | null;
   pageCount?: number | null;
   changelog?: string | null;
   makeCurrent: boolean;
@@ -60,6 +70,11 @@ export function createVersionsRepository(db: Db) {
     fileSizeBytes: productVersions.fileSizeBytes,
     pageCount: productVersions.pageCount,
     checksumSha256: productVersions.checksumSha256,
+    answerSheetStorageKey: productVersions.answerSheetStorageKey,
+    answerSheetFilename: productVersions.answerSheetFilename,
+    answerSheetFileSizeBytes: productVersions.answerSheetFileSizeBytes,
+    answerSheetPageCount: productVersions.answerSheetPageCount,
+    answerSheetChecksumSha256: productVersions.answerSheetChecksumSha256,
     changelog: productVersions.changelog,
     isCurrent: productVersions.isCurrent,
     publishedAt: productVersions.publishedAt,
@@ -115,6 +130,11 @@ export function createVersionsRepository(db: Db) {
             storageKey: input.storageKey,
             fileSizeBytes: input.fileSizeBytes,
             checksumSha256: input.checksumSha256,
+            answerSheetStorageKey: input.answerSheetStorageKey ?? null,
+            answerSheetFilename: input.answerSheetFilename ?? null,
+            answerSheetFileSizeBytes: input.answerSheetFileSizeBytes ?? null,
+            answerSheetPageCount: input.answerSheetPageCount ?? null,
+            answerSheetChecksumSha256: input.answerSheetChecksumSha256 ?? null,
             pageCount: input.pageCount ?? null,
             changelog: input.changelog ?? null,
             isCurrent: input.makeCurrent,

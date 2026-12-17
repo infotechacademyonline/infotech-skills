@@ -133,6 +133,43 @@ export function workbookKey(input: {
   return key;
 }
 
+/** The companion PDF for a release, kept beside the workbook master. */
+export function answerSheetKey(input: {
+  productId: string;
+  versionId: string;
+  extension?: string;
+}): string {
+  const extension = (input.extension ?? 'pdf')
+    .replace(/^\.+/, '')
+    .toLowerCase();
+  if (extension !== 'pdf') {
+    throw new Error('Answer sheets must be stored as PDF files.');
+  }
+
+  const key = `${WORKBOOK_PREFIX}/${input.productId}/${input.versionId}/answer-sheet.pdf`;
+  if (!isSafeStorageKey(key)) {
+    throw new Error('Refusing to build an answer-sheet storage key.');
+  }
+  return key;
+}
+
+/** Product-level public thumbnail master. */
+export function thumbnailKey(input: {
+  productId: string;
+  extension: string;
+}): string {
+  const extension = input.extension.replace(/^\.+/, '').toLowerCase();
+  if (!['jpg', 'jpeg', 'png', 'webp'].includes(extension)) {
+    throw new Error('Thumbnails must be JPG, PNG, or WebP images.');
+  }
+
+  const key = `thumbnails/${input.productId}.${extension}`;
+  if (!isSafeStorageKey(key)) {
+    throw new Error('Refusing to build a thumbnail storage key.');
+  }
+  return key;
+}
+
 /**
  * A filename safe to put in a `Content-Disposition` header.
  *
@@ -180,6 +217,7 @@ export function pageImageKey(input: {
   versionId: string;
   pageNumber: number;
   size: string;
+  documentRole?: 'workbook' | 'answer_sheet';
 }): string {
   if (!Number.isInteger(input.pageNumber) || input.pageNumber < 1) {
     throw new Error(
@@ -192,9 +230,11 @@ export function pageImageKey(input: {
     throw new Error(`"${input.size}" is not a page image size.`);
   }
 
+  const roleSegment =
+    input.documentRole === 'answer_sheet' ? '/answer-sheet' : '';
   const key =
     `${PAGES_PREFIX}/${input.productId}/versions/${input.versionId}` +
-    `/pages/${input.pageNumber}-${input.size}.webp`;
+    `${roleSegment}/pages/${input.pageNumber}-${input.size}.webp`;
 
   if (!isSafeStorageKey(key)) {
     throw new Error('Built an unusable page image key.');
@@ -221,6 +261,7 @@ export function markedPageKey(input: {
   versionId: string;
   pageNumber: number;
   size: string;
+  documentRole?: 'workbook' | 'answer_sheet';
 }): string {
   /* Validate exactly as the clean key does, then re-root it. */
   const tail = pageImageKey({
@@ -228,6 +269,7 @@ export function markedPageKey(input: {
     versionId: input.versionId,
     pageNumber: input.pageNumber,
     size: input.size,
+    ...(input.documentRole ? { documentRole: input.documentRole } : {}),
   }).split('/versions/')[1];
 
   const key = `${MARKED_PREFIX}/${input.userId}/${tail}`;
@@ -243,6 +285,7 @@ export function stampedCopyKey(input: {
   userId: string;
   versionId: string;
   extension: string;
+  documentRole?: 'workbook' | 'answer_sheet';
 }): string {
   const extension = input.extension.replace(/^\.+/, '').toLowerCase();
 
@@ -252,7 +295,8 @@ export function stampedCopyKey(input: {
     );
   }
 
-  const key = `${STAMPED_PREFIX}/${input.userId}/${input.versionId}.${extension}`;
+  const suffix = input.documentRole === 'answer_sheet' ? '-answer-sheet' : '';
+  const key = `${STAMPED_PREFIX}/${input.userId}/${input.versionId}${suffix}.${extension}`;
 
   if (!isSafeStorageKey(key)) {
     throw new Error('A stamped-copy key built from these ids is not safe.');

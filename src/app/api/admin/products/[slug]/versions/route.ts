@@ -62,15 +62,31 @@ export async function POST(
   }
 
   const file = form.get('file');
+  const answerSheet = form.get('answerSheet');
 
   if (!(file instanceof File) || file.size === 0) {
     return bad(400, 'Choose a file to upload.');
+  }
+
+  if (
+    answerSheet !== null &&
+    (!(answerSheet instanceof File) || answerSheet.size === 0)
+  ) {
+    return bad(400, 'The answer-sheet file is empty or unreadable.');
   }
 
   if (file.size > MAX_BYTES) {
     return bad(
       413,
       `That file is ${(file.size / 1024 / 1024).toFixed(0)} MB. The limit is ` +
+        `${MAX_BYTES / 1024 / 1024} MB.`,
+    );
+  }
+
+  if (answerSheet instanceof File && answerSheet.size > MAX_BYTES) {
+    return bad(
+      413,
+      `The answer sheet is ${(answerSheet.size / 1024 / 1024).toFixed(0)} MB. The limit is ` +
         `${MAX_BYTES / 1024 / 1024} MB.`,
     );
   }
@@ -92,6 +108,10 @@ export async function POST(
     return bad(404, `No workbook with the slug ${slug}.`);
   }
 
+  if (product.includesAnswerSheet && !(answerSheet instanceof File)) {
+    return bad(400, 'This product requires an answer-sheet PDF.');
+  }
+
   const uploads = createUploadsRepository(db);
 
   /*
@@ -110,11 +130,17 @@ export async function POST(
   }
 
   const body = new Uint8Array(await file.arrayBuffer());
+  const answerSheetBody =
+    answerSheet instanceof File
+      ? new Uint8Array(await answerSheet.arrayBuffer())
+      : null;
 
   const jobId = await uploads.start({
     productId: product.id,
     actorId: staff.id,
     filename: file.name,
+    answerSheetFilename: answerSheet instanceof File ? answerSheet.name : null,
+    answerSheetFileSizeBytes: answerSheetBody?.length ?? null,
     fileSizeBytes: body.length,
     versionLabel,
     changelog: changelogRaw === '' ? null : changelogRaw,
@@ -141,6 +167,10 @@ export async function POST(
     makeCurrent,
     body,
     filename: file.name,
+    answerSheet:
+      answerSheetBody && answerSheet instanceof File
+        ? { body: answerSheetBody, filename: answerSheet.name }
+        : null,
     actor: { id: staff.id, email: staff.email, role: staff.role },
   }).catch((error: unknown) => {
     console.error('upload job crashed outside its own handler', error);

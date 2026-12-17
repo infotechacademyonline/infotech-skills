@@ -15,6 +15,7 @@ export function ProductEditor({
     subtitle: string | null;
     level: string;
     isFree: boolean;
+    includesAnswerSheet: boolean;
     amountCents: number | null;
   };
 }) {
@@ -139,6 +140,22 @@ export function ProductEditor({
             <span className="text-fg block font-medium">Free product</span>
             <span className="text-fg-muted text-xs">
               Collect interest without charging.
+            </span>
+          </span>
+        </label>
+        <label className="border-border-default bg-bg flex items-center gap-3 rounded-xl border p-3 text-sm sm:col-span-2">
+          <input
+            name="includesAnswerSheet"
+            type="checkbox"
+            defaultChecked={product?.includesAnswerSheet}
+            className="size-4"
+          />
+          <span>
+            <span className="text-fg block font-medium">
+              This product includes an answer sheet
+            </span>
+            <span className="text-fg-muted text-xs">
+              Every new release must include a companion answer-sheet PDF.
             </span>
           </span>
         </label>

@@ -34,9 +34,13 @@ import {
   ProductCover,
   TrackChip,
 } from '@/features/catalog';
+import { WishlistButton } from '@/features/catalog/components/wishlist-button';
 import { catalog } from '@/features/catalog/server';
+import { AddToCartButton } from '@/features/checkout/components/add-to-cart-button';
 import { BuyButton } from '@/features/checkout/components/buy-button';
 import { paymentsAreConfigured } from '@/features/checkout/server';
+import { ReviewPanel } from '@/features/reviews/components/review-panel';
+import { reviews } from '@/features/reviews/server';
 import { photoForTrack, photoUrl } from '@/lib/photography';
 
 type Params = { params: Promise<{ slug: string }> };
@@ -128,6 +132,7 @@ export default async function ProductPage({ params }: Params) {
 
   const primaryTrack = product.tracks[0];
   const trackPhoto = primaryTrack ? photoForTrack(primaryTrack.slug) : null;
+  const publishedReviews = await reviews().listPublished(product.id);
 
   return (
     <main>
@@ -251,12 +256,22 @@ export default async function ProductPage({ params }: Params) {
           */}
           <div className="shadow-accent relative mx-auto w-full max-w-[18rem] overflow-hidden rounded-xl ring-1 ring-white/15">
             <div className="aspect-[3/4] w-full">
-              <ProductCover
-                slug={product.slug}
-                title={product.title}
-                type={product.type}
-                colourToken={primaryTrack?.colourToken}
-              />
+              {product.thumbnailUrl ? (
+                <Image
+                  src={product.thumbnailUrl}
+                  alt={`Thumbnail for ${product.title}`}
+                  fill
+                  sizes="(min-width: 1024px) 18rem, 75vw"
+                  className="object-cover"
+                />
+              ) : (
+                <ProductCover
+                  slug={product.slug}
+                  title={product.title}
+                  type={product.type}
+                  colourToken={primaryTrack?.colourToken}
+                />
+              )}
             </div>
           </div>
         </div>
@@ -310,11 +325,29 @@ export default async function ProductPage({ params }: Params) {
               ask - would mean a Client Component importing the module that
               reads the secret key, which `server-only` rightly refuses.
             */}
-            <BuyButton
-              productId={product.id}
-              isFree={product.isFree}
-              paymentsEnabled={paymentsAreConfigured()}
-            />
+            <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <BuyButton
+                  productId={product.id}
+                  productSlug={product.slug}
+                  isFree={product.isFree}
+                  paymentsEnabled={paymentsAreConfigured()}
+                />
+              </div>
+              {!product.isFree && <WishlistButton productId={product.id} />}
+            </div>
+
+            {!product.isFree && (
+              <AddToCartButton
+                item={{
+                  productId: product.id,
+                  slug: product.slug,
+                  title: product.title,
+                  priceLabel: product.priceLabel,
+                  amountCents: product.price?.amountCents ?? null,
+                }}
+              />
+            )}
 
             <ul className="border-border-default text-fg-muted flex list-none flex-col gap-3 border-t p-0 pt-5 text-sm">
               {INCLUDED.map(({ icon: Icon, text }) => (
@@ -331,6 +364,17 @@ export default async function ProductPage({ params }: Params) {
             </ul>
           </Card>
         </aside>
+      </div>
+
+      <div className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6">
+        <ReviewPanel
+          productId={product.id}
+          slug={product.slug}
+          reviews={publishedReviews.map((review) => ({
+            ...review,
+            createdAt: review.createdAt.toISOString(),
+          }))}
+        />
       </div>
     </main>
   );

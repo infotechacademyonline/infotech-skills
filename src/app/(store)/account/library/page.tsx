@@ -159,20 +159,26 @@ export default async function LibraryPage() {
                   <div className="flex shrink-0 items-center gap-2">
                     {item.access === 'download' &&
                       (downloadsReady ? (
-                        <a
-                          href={`/api/download/${item.productSlug}`}
-                          className={buttonClasses('primary', 'sm')}
-                          /*
-                           * Every row's link says "Download", so the visible
-                           * text alone is ambiguous to anyone listing the
-                           * page's links with a screen reader. The label
-                           * names the workbook; the text stays short.
-                           */
-                          aria-label={`Download ${item.productTitle}`}
-                        >
-                          <Download className="size-4" aria-hidden="true" />
-                          Download
-                        </a>
+                        <div className="flex flex-wrap gap-2">
+                          <a
+                            href={`/api/download/${item.productSlug}`}
+                            className={buttonClasses('primary', 'sm')}
+                            aria-label={`Download ${item.productTitle}`}
+                          >
+                            <Download className="size-4" aria-hidden="true" />
+                            Workbook
+                          </a>
+                          {item.includesAnswerSheet && (
+                            <a
+                              href={`/api/download/${item.productSlug}?asset=answer-sheet`}
+                              className={buttonClasses('outline', 'sm')}
+                              aria-label={`Download the answer sheet for ${item.productTitle}`}
+                            >
+                              <Download className="size-4" aria-hidden="true" />
+                              Answer sheet
+                            </a>
+                          )}
+                        </div>
                       ) : (
                         <span className="text-fg-subtle text-xs">
                           Downloads unavailable

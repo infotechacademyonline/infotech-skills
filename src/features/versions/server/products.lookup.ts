@@ -24,7 +24,11 @@ export function createProductsForVersions(db: Db) {
   return {
     async findIdBySlug(slug: string) {
       const [row] = await db
-        .select({ id: products.id, title: products.title })
+        .select({
+          id: products.id,
+          title: products.title,
+          includesAnswerSheet: products.includesAnswerSheet,
+        })
         .from(products)
         .where(eq(products.slug, slug))
         .limit(1);

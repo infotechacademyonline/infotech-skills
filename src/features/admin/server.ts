@@ -23,7 +23,7 @@ import {
 } from './server/orders';
 import { createAdminProductsRepository } from './server/products';
 
-export type { MemberSummary } from './server/members';
+export type { MemberSummary, UserListRow } from './server/members';
 export type { OrderListRow } from './server/orders';
 export type { AdminStats, TopProduct } from './server/stats';
 
@@ -47,6 +47,16 @@ export function members(db: Db = getDb()) {
     members: createMembersRepository(db),
     entitlements: createEntitlementsService(createEntitlementsRepository(db)),
   });
+}
+
+/**
+ * User directory and support controls, wired to the shared pool.
+ *
+ * `members()` remains as a private compatibility alias for older server
+ * actions and tests; the admin surface is deliberately called `users`.
+ */
+export function users(db: Db = getDb()) {
+  return members(db);
 }
 
 /**

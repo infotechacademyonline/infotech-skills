@@ -16,6 +16,8 @@ export interface ProductListRow {
   title: string;
   status: string;
   isFree: boolean;
+  includesAnswerSheet: boolean;
+  thumbnailKey: string | null;
   amountCents: number | null;
   currency: string | null;
   versionCount: number;
@@ -28,6 +30,7 @@ export interface ProductVersionRow {
   isCurrent: boolean;
   pageCount: number | null;
   fileSizeBytes: number | null;
+  answerSheetFilename: string | null;
   changelog: string | null;
   publishedAt: Date | null;
   createdAt: Date;
@@ -68,6 +71,8 @@ export function createAdminProductsRepository(db: Db) {
           title: products.title,
           status: products.status,
           isFree: products.isFree,
+          includesAnswerSheet: products.includesAnswerSheet,
+          thumbnailKey: products.thumbnailKey,
           amountCents: activePrice.amountCents,
           currency: activePrice.currency,
           versionCount: count(productVersions.id),
@@ -89,6 +94,8 @@ export function createAdminProductsRepository(db: Db) {
           products.title,
           products.status,
           products.isFree,
+          products.includesAnswerSheet,
+          products.thumbnailKey,
           products.sortOrder,
           activePrice.amountCents,
           activePrice.currency,
@@ -112,6 +119,8 @@ export function createAdminProductsRepository(db: Db) {
           level: products.level,
           status: products.status,
           isFree: products.isFree,
+          includesAnswerSheet: products.includesAnswerSheet,
+          thumbnailKey: products.thumbnailKey,
           amountCents: activePrice.amountCents,
           currency: activePrice.currency,
         })
@@ -129,6 +138,7 @@ export function createAdminProductsRepository(db: Db) {
           isCurrent: productVersions.isCurrent,
           pageCount: productVersions.pageCount,
           fileSizeBytes: productVersions.fileSizeBytes,
+          answerSheetFilename: productVersions.answerSheetFilename,
           changelog: productVersions.changelog,
           publishedAt: productVersions.publishedAt,
           createdAt: productVersions.createdAt,
@@ -158,6 +168,7 @@ export function createAdminProductsRepository(db: Db) {
           | 'intermediate'
           | 'all_levels';
         isFree: boolean;
+        includesAnswerSheet: boolean;
         amountCents: number | null;
       },
     ): Promise<void> {
@@ -171,6 +182,7 @@ export function createAdminProductsRepository(db: Db) {
             subtitle: values.subtitle,
             level: values.level,
             isFree: values.isFree,
+            includesAnswerSheet: values.includesAnswerSheet,
           })
           .where(eq(products.id, productId));
         if (values.isFree || values.amountCents === null) {
@@ -205,6 +217,7 @@ export function createAdminProductsRepository(db: Db) {
         | 'intermediate'
         | 'all_levels';
       isFree: boolean;
+      includesAnswerSheet: boolean;
       amountCents: number | null;
     }): Promise<{ id: string; slug: string }> {
       return db.transaction(async (tx) => {
@@ -217,6 +230,7 @@ export function createAdminProductsRepository(db: Db) {
             subtitle: values.subtitle,
             level: values.level,
             isFree: values.isFree,
+            includesAnswerSheet: values.includesAnswerSheet,
             status: 'draft',
           })
           .returning({ id: products.id, slug: products.slug });
@@ -237,6 +251,13 @@ export function createAdminProductsRepository(db: Db) {
       await db
         .update(products)
         .set({ status: status as 'draft' | 'published' | 'archived' })
+        .where(eq(products.id, productId));
+    },
+
+    async setThumbnailKey(productId: string, key: string): Promise<void> {
+      await db
+        .update(products)
+        .set({ thumbnailKey: key })
         .where(eq(products.id, productId));
     },
 

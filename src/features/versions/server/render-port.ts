@@ -64,10 +64,12 @@ export function createPagesPort(
       productId: string;
       versionId: string;
       body: Uint8Array;
+      documentRole?: 'workbook' | 'answer_sheet';
     }) => buildPages({ storage, render: countingRender }, input),
 
     save: async (input: {
       versionId: string;
+      documentRole?: 'workbook' | 'answer_sheet';
       pages: {
         pageNumber: number;
         widthPt: number;
@@ -76,7 +78,11 @@ export function createPagesPort(
       }[];
     }) => {
       await pageRows.createAll(
-        input.pages.map((page) => ({ versionId: input.versionId, ...page })),
+        input.pages.map((page) => ({
+          versionId: input.versionId,
+          documentRole: input.documentRole ?? 'workbook',
+          ...page,
+        })),
       );
     },
   };

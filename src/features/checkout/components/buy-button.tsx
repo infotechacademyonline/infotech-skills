@@ -35,11 +35,13 @@ import { useActionState } from 'react';
 import { buttonClasses } from '@/components/ui/button';
 import type { CheckoutFormState } from '../index';
 import { startCheckoutAction } from '../server/checkout.actions';
+import { claimFreeProductAction } from '../server/free.actions';
 
 const EMPTY: CheckoutFormState = {};
 
 export interface BuyButtonProps {
   productId: string;
+  productSlug: string;
   /** No active one-time price: free, or not for sale on its own. */
   isFree: boolean;
   /** Whether this server can take a card at all. */
@@ -48,6 +50,7 @@ export interface BuyButtonProps {
 
 export function BuyButton({
   productId,
+  productSlug,
   isFree,
   paymentsEnabled,
 }: BuyButtonProps) {
@@ -55,21 +58,43 @@ export function BuyButton({
     startCheckoutAction,
     EMPTY,
   );
+  const [freeState, freeFormAction, isClaimingFree] = useActionState(
+    claimFreeProductAction,
+    EMPTY,
+  );
 
   if (isFree) {
     return (
-      <div className="flex flex-col gap-2">
+      <form action={freeFormAction} className="flex flex-col gap-2">
+        <input type="hidden" name="slug" value={productSlug} />
+        <label className="text-fg text-sm">
+          Email for your free copy
+          <input
+            type="email"
+            name="email"
+            required
+            autoComplete="email"
+            placeholder="you@example.com"
+            className="border-border-default bg-bg text-fg mt-1 w-full rounded-xl border px-3 py-2.5 text-sm"
+          />
+        </label>
         <button
-          type="button"
+          type="submit"
           className={buttonClasses('primary', 'lg', 'w-full', 'pill')}
-          disabled
+          disabled={isClaimingFree}
         >
-          Get it free
+          {isClaimingFree ? 'Preparing your free copy…' : 'Get it free'}
         </button>
-        <p className="text-fg-subtle text-center text-xs">
-          Free downloads open with the online reader.
-        </p>
-      </div>
+        {freeState.error ? (
+          <p role="alert" className="text-danger text-center text-xs">
+            {freeState.error}
+          </p>
+        ) : (
+          <p className="text-fg-subtle text-center text-xs">
+            We will use this email to connect the free copy to your library.
+          </p>
+        )}
+      </form>
     );
   }
 

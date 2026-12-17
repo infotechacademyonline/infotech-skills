@@ -61,7 +61,7 @@ function plain(status: number, body: string): Response {
 }
 
 export async function GET(
-  _request: Request,
+  request: Request,
   /*
    * Written out rather than `RouteContext<'/api/download/[slug]'>`. That
    * helper resolves against types Next GENERATES during `next dev`,
@@ -83,6 +83,9 @@ export async function GET(
   }
 
   const { slug } = await context.params;
+  const requestedAsset = new URL(request.url).searchParams.get('asset');
+  const documentRole =
+    requestedAsset === 'answer-sheet' ? 'answer_sheet' : 'workbook';
 
   /*
    * `getCurrentUser`, not `requireUser`. requireUser redirects to the
@@ -100,6 +103,7 @@ export async function GET(
    */
   const decision = await downloads().requestFor({
     slug,
+    documentRole,
     user: user ? { id: user.id, name: user.name, email: user.email } : null,
   });
 

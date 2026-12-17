@@ -70,6 +70,14 @@ export const productVersions = pgTable(
      * difference between "we checked" and "we assume".
      */
     checksumSha256: text('checksum_sha256'),
+    /** Companion answer sheet, kept with the same release as the workbook. */
+    answerSheetStorageKey: text('answer_sheet_storage_key'),
+    answerSheetFilename: text('answer_sheet_filename'),
+    answerSheetFileSizeBytes: bigint('answer_sheet_file_size_bytes', {
+      mode: 'number',
+    }),
+    answerSheetPageCount: integer('answer_sheet_page_count'),
+    answerSheetChecksumSha256: text('answer_sheet_checksum_sha256'),
     changelog: text('changelog'),
     isCurrent: boolean('is_current').notNull().default(false),
     publishedAt: timestamp('published_at', { withTimezone: true }),
@@ -101,6 +109,14 @@ export const productVersions = pgTable(
     ),
   ],
 );
+
+/** Private documents that can be rendered from a product version. */
+export const versionDocumentRole = pgEnum('version_document_role', [
+  'workbook',
+  'answer_sheet',
+]);
+export type VersionDocumentRole =
+  (typeof versionDocumentRole.enumValues)[number];
 
 export const mediaKind = pgEnum('media_kind', [
   'cover',
@@ -168,6 +184,10 @@ export const productVersionPages = pgTable(
        */
       onDelete: 'cascade',
     }),
+    /** Workbook pages keep the legacy null value; answer sheets use their role. */
+    documentRole: versionDocumentRole('document_role')
+      .notNull()
+      .default('workbook'),
     /** 1-based, as a reader counts and as the reader's URL will say. */
     pageNumber: integer('page_number').notNull(),
     /**
@@ -192,8 +212,9 @@ export const productVersionPages = pgTable(
      * builder silently doubles every page and the reader starts showing
      * page 7 twice.
      */
-    uniqueIndex('product_version_pages_version_page_key').on(
+    uniqueIndex('product_version_pages_version_role_page_key').on(
       t.versionId,
+      t.documentRole,
       t.pageNumber,
     ),
 

@@ -105,6 +105,8 @@ export interface VersionForDownload {
   id: string;
   storageKey: string;
   versionLabel: string;
+  answerSheetStorageKey?: string | null;
+  answerSheetFilename?: string | null;
 }
 
 /** Who is downloading, as the stamp needs them. */
@@ -247,24 +249,35 @@ export function createDownloadsService(deps: DownloadDeps) {
   async function deliverableKey(
     user: DownloaderForDownload,
     version: VersionForDownload,
+    documentRole: 'workbook' | 'answer_sheet',
   ): Promise<string> {
-    const extension = version.storageKey.split('.').pop() ?? '';
+    const sourceKey =
+      documentRole === 'answer_sheet'
+        ? version.answerSheetStorageKey
+        : version.storageKey;
+
+    if (!sourceKey) {
+      throw new Error('The requested document is not published.');
+    }
+
+    const extension = sourceKey.split('.').pop() ?? '';
 
     if (extension.toLowerCase() !== 'pdf') {
-      return version.storageKey;
+      return sourceKey;
     }
 
     const key = stampedCopyKey({
       userId: user.id,
       versionId: version.id,
       extension,
+      documentRole,
     });
 
     if (await storage.exists(key)) {
       return key;
     }
 
-    const master = await storage.get(version.storageKey);
+    const master = await storage.get(sourceKey);
 
     const stamped = await stamping.stamp(master, {
       licensedTo: user.name,
@@ -294,12 +307,14 @@ export function createDownloadsService(deps: DownloadDeps) {
     async requestFor(input: {
       slug: string;
       user: DownloaderForDownload | null;
+      documentRole?: 'workbook' | 'answer_sheet';
     }): Promise<DownloadDecision> {
       if (!input.user) {
         return { status: 'unauthenticated' };
       }
 
       const user = input.user;
+      const documentRole = input.documentRole ?? 'workbook';
 
       const product = await products.findBySlug(input.slug);
 
@@ -364,7 +379,11 @@ export function createDownloadsService(deps: DownloadDeps) {
        * that was not counted. A stamping failure means no event and no
        * link, which is the honest outcome.
        */
-      const key = await deliverableKey(user, version);
+      if (documentRole === 'answer_sheet' && !version.answerSheetStorageKey) {
+        return { status: 'unpublished', productId: product.id };
+      }
+
+      const key = await deliverableKey(user, version, documentRole);
 
       await events.record({
         userId: user.id,
@@ -373,12 +392,19 @@ export function createDownloadsService(deps: DownloadDeps) {
       });
 
       const filename = safeDownloadFilename(
-        `${product.title} ${version.versionLabel}`,
+        documentRole === 'answer_sheet' && version.answerSheetFilename
+          ? version.answerSheetFilename.replace(/\.[^.]+$/, '')
+          : `${product.title} ${version.versionLabel}`,
         /*
          * From the key, not from the product. The key's extension is what
          * the bytes in the bucket actually are; a title can say anything.
          */
-        version.storageKey.split('.').pop() ?? '',
+        (documentRole === 'answer_sheet'
+          ? version.answerSheetStorageKey
+          : version.storageKey
+        )
+          ?.split('.')
+          .pop() ?? '',
       );
 
       const url = await storage.signedDownloadUrl({

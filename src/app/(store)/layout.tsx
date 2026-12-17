@@ -24,6 +24,7 @@
 import type { ReactNode } from 'react';
 import { SiteFooter } from '@/components/layout/site-footer';
 import { SiteHeader } from '@/components/layout/site-header';
+import { CookieConsent } from '@/features/legal/cookie-consent';
 
 export default function StoreLayout({ children }: { children: ReactNode }) {
   return (
@@ -43,6 +44,7 @@ export default function StoreLayout({ children }: { children: ReactNode }) {
         {children}
       </div>
       <SiteFooter />
+      <CookieConsent />
     </div>
   );
 }

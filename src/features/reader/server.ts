@@ -47,6 +47,7 @@ export function reader() {
 export type {
   OpeningDecision,
   PageDecision,
+  ReaderDocumentRole,
   ReaderSize,
 } from './server/reader.service';
 export {

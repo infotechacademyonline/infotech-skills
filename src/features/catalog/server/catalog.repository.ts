@@ -162,6 +162,8 @@ export function createCatalogRepository(db: Db) {
           type: products.type,
           isFree: products.isFree,
           membersIncluded: products.membersIncluded,
+          includesAnswerSheet: products.includesAnswerSheet,
+          thumbnailKey: products.thumbnailKey,
           sortOrder: products.sortOrder,
           createdAt: products.createdAt,
           amountCents: prices.amountCents,

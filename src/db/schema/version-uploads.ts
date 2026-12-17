@@ -78,6 +78,10 @@ export const versionUploads = pgTable(
     /** What the file was called when it arrived. Shown while it renders. */
     filename: text('filename').notNull(),
 
+    /** Optional second PDF uploaded with a workbook release. */
+    answerSheetFilename: text('answer_sheet_filename'),
+    answerSheetFileSizeBytes: integer('answer_sheet_file_size_bytes'),
+
     fileSizeBytes: integer('file_size_bytes').notNull(),
 
     versionLabel: text('version_label').notNull(),

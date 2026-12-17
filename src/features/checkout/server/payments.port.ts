@@ -80,20 +80,17 @@ export interface CheckoutSession {
 /**
  * Asking for money back.
  *
- * There is no amount here, because this refunds the whole payment and
- * nothing less. A partial refund needs an answer to a question this
- * design cannot give: what the idempotency key should be. `refund:order`
- * is exactly right for one full refund and exactly wrong for two partial
- * ones - Stripe would replay the first and report success while moving
- * no money the second time. Partial refunds can be added when somebody
- * needs them, with a key of their own; guessing now is how you quietly
- * refund the wrong amount.
+ * The amount is optional: omitting it refunds the remaining balance, while
+ * a smaller whole-cent amount supports a partial refund. The gateway folds
+ * the amount into its idempotency key so repeated requests remain safe.
  */
 export interface RefundRequest {
   /** Ours, used as the idempotency key. */
   orderId: string;
   /** Stripe's id for the payment being reversed. */
   paymentIntentId: string;
+  /** Optional whole-cent amount. Omit for a full refund. */
+  amountCents?: number;
 }
 
 export interface RefundResult {

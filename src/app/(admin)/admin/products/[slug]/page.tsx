@@ -11,6 +11,7 @@ import { ProductEditor } from '@/features/admin/product-editor';
 import { canEditCatalog } from '@/features/admin/roles';
 import { adminProducts } from '@/features/admin/server';
 import { requireStaff } from '@/features/admin/server/guard';
+import { ThumbnailUpload } from '@/features/admin/thumbnail-upload';
 import { VersionUpload } from '@/features/admin/version-upload';
 import { PRODUCT_TYPE_LABELS } from '@/features/catalog/labels';
 
@@ -64,6 +65,7 @@ export default async function ProductDetailPage({
             subtitle: product.subtitle,
             level: product.level,
             isFree: product.isFree,
+            includesAnswerSheet: product.includesAnswerSheet,
             amountCents: product.amountCents,
           }}
         />
@@ -88,13 +90,24 @@ export default async function ProductDetailPage({
           </p>
         </Card>
       )}
+      {mayEdit && (
+        <ThumbnailUpload
+          slug={product.slug}
+          hasThumbnail={Boolean(product.thumbnailKey)}
+        />
+      )}
       <h2 className="text-fg mt-8 mb-2 text-sm font-semibold">Versions</h2>
       {/*
         Editors only, and the check is a courtesy rather than the
         defence - the endpoint behind this form calls requireEditor
         itself, because a route handler is a URL anybody can post to.
       */}
-      {mayEdit && <VersionUpload slug={product.slug} />}
+      {mayEdit && (
+        <VersionUpload
+          slug={product.slug}
+          requiresAnswerSheet={product.includesAnswerSheet}
+        />
+      )}
       {product.versions.length === 0 ? (
         <Card className="p-5">
           <p className="text-fg-muted text-xs">
@@ -120,6 +133,9 @@ export default async function ProductDetailPage({
                     {version.pageCount ?? '?'} pages ·{' '}
                     {size(version.fileSizeBytes)} · added{' '}
                     {when.format(version.createdAt)}
+                    {version.answerSheetFilename
+                      ? ` · answer sheet: ${version.answerSheetFilename}`
+                      : ''}
                     {version.changelog ? ` · ${version.changelog}` : ''}
                   </p>
                 </div>

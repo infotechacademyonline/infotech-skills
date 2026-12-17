@@ -38,6 +38,8 @@ export interface ShopProduct {
   type: string;
   isFree: boolean;
   membersIncluded: boolean;
+  includesAnswerSheet?: boolean;
+  thumbnailUrl?: string | null;
   /** Null for a free product: it has no price row, which is not a price of zero. */
   price: Money | null;
   /** Ready to render, so no two components format money differently. */
@@ -85,6 +87,8 @@ export function createCatalogService(repo: CatalogRepository) {
       type: string;
       isFree: boolean;
       membersIncluded: boolean;
+      includesAnswerSheet: boolean;
+      thumbnailKey: string | null;
       amountCents: number | null;
     },
     tracksByProduct: Map<string, TrackSummary[]>,
@@ -99,6 +103,10 @@ export function createCatalogService(repo: CatalogRepository) {
       type: row.type,
       isFree: row.isFree,
       membersIncluded: row.membersIncluded,
+      includesAnswerSheet: row.includesAnswerSheet,
+      thumbnailUrl: row.thumbnailKey
+        ? `/api/products/${encodeURIComponent(row.slug)}/thumbnail`
+        : null,
       price,
       priceLabel: price === null ? 'Free' : format(price),
       /* Empty rather than undefined: a product with no track is odd but not
@@ -221,6 +229,10 @@ export function createCatalogService(repo: CatalogRepository) {
         type: product.type,
         isFree: product.isFree,
         membersIncluded: product.membersIncluded,
+        includesAnswerSheet: product.includesAnswerSheet,
+        thumbnailUrl: product.thumbnailKey
+          ? `/api/products/${encodeURIComponent(product.slug)}/thumbnail`
+          : null,
         seoTitle: product.seoTitle ?? product.title,
         seoDescription: product.seoDescription ?? product.subtitle,
         tracks,

@@ -2,6 +2,7 @@ import { Bell, KeyRound, Mail, ShieldCheck } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Card } from '@/components/ui/card';
+import { AccountDataControls } from '@/features/auth/components/account-data-controls';
 import { AccountNav } from '@/features/auth/components/account-nav';
 import { requireUser } from '@/features/auth/server/session';
 export const metadata: Metadata = { title: 'Settings' };
@@ -72,6 +73,7 @@ export default async function SettingsPage() {
           </Link>
         </Card>
       </div>
+      <AccountDataControls />
     </main>
   );
 }

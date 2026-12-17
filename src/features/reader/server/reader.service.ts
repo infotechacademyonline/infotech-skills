@@ -39,6 +39,7 @@ export const PAGE_URL_SECONDS = 60;
  *  silent fallback: a typo should not quietly cost four times the bytes. */
 export const READER_SIZES = ['reading', 'zoom'] as const;
 export type ReaderSize = (typeof READER_SIZES)[number];
+export type ReaderDocumentRole = 'workbook' | 'answer_sheet';
 
 export function isReaderSize(value: unknown): value is ReaderSize {
   return (
@@ -77,7 +78,10 @@ export interface ReaderDeps {
     findBySlug(slug: string): Promise<{ id: string; title: string } | null>;
   };
   versions: {
-    findCurrent(productId: string): Promise<{ id: string } | null>;
+    findCurrent(productId: string): Promise<{
+      id: string;
+      answerSheetStorageKey?: string | null;
+    } | null>;
   };
   entitlements: {
     hasAccess(
@@ -89,10 +93,12 @@ export interface ReaderDeps {
   pages: {
     listForVersion(
       versionId: string,
+      documentRole?: ReaderDocumentRole,
     ): Promise<{ pageNumber: number; widthPt: number; heightPt: number }[]>;
     findPage(
       versionId: string,
       pageNumber: number,
+      documentRole?: ReaderDocumentRole,
     ): Promise<{
       pageNumber: number;
       widthPt: number;
@@ -120,7 +126,11 @@ export function createReaderService(deps: ReaderDeps) {
    * which is how a reader ends up listing the pages of a workbook it
    * then refuses to show.
    */
-  async function admit(input: { slug: string; userId: string | null }) {
+  async function admit(input: {
+    slug: string;
+    userId: string | null;
+    documentRole: ReaderDocumentRole;
+  }) {
     if (!input.userId) {
       return { refusal: { status: 'unauthenticated' } as const };
     }
@@ -154,6 +164,15 @@ export function createReaderService(deps: ReaderDeps) {
       };
     }
 
+    if (
+      input.documentRole === 'answer_sheet' &&
+      !version.answerSheetStorageKey
+    ) {
+      return {
+        refusal: { status: 'unpublished', productId: product.id } as const,
+      };
+    }
+
     /* The id is returned, not re-read from the input, so that callers
        get it already narrowed to a string. */
     return { product, version, userId: input.userId };
@@ -164,15 +183,17 @@ export function createReaderService(deps: ReaderDeps) {
     async openingFor(input: {
       slug: string;
       userId: string | null;
+      documentRole?: ReaderDocumentRole;
     }): Promise<OpeningDecision> {
-      const admitted = await admit(input);
+      const documentRole = input.documentRole ?? 'workbook';
+      const admitted = await admit({ ...input, documentRole });
 
       if ('refusal' in admitted) return admitted.refusal;
 
       return {
         status: 'ready',
         title: admitted.product.title,
-        pages: await pages.listForVersion(admitted.version.id),
+        pages: await pages.listForVersion(admitted.version.id, documentRole),
       };
     },
 
@@ -181,8 +202,10 @@ export function createReaderService(deps: ReaderDeps) {
       pageNumber: number;
       size: ReaderSize;
       userId: string | null;
+      documentRole?: ReaderDocumentRole;
     }): Promise<PageDecision> {
-      const admitted = await admit(input);
+      const documentRole = input.documentRole ?? 'workbook';
+      const admitted = await admit({ ...input, documentRole });
 
       if ('refusal' in admitted) return admitted.refusal;
 
@@ -194,7 +217,11 @@ export function createReaderService(deps: ReaderDeps) {
        * link to a missing object - which the bucket answers with its own
        * XML, in the member's browser, where it means nothing to them.
        */
-      const page = await pages.findPage(version.id, input.pageNumber);
+      const page = await pages.findPage(
+        version.id,
+        input.pageNumber,
+        documentRole,
+      );
 
       if (!page) {
         return { status: 'no-such-page' };
@@ -215,6 +242,7 @@ export function createReaderService(deps: ReaderDeps) {
         versionId: version.id,
         pageNumber: page.pageNumber,
         size: input.size,
+        documentRole,
       });
 
       const markedKey = markedPageKey({
@@ -222,6 +250,7 @@ export function createReaderService(deps: ReaderDeps) {
         versionId: version.id,
         pageNumber: page.pageNumber,
         size: input.size,
+        documentRole,
       });
 
       if (!(await storage.exists(markedKey))) {

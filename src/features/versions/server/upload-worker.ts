@@ -45,6 +45,7 @@ export interface RunUploadInput {
   makeCurrent: boolean;
   body: Uint8Array;
   filename: string;
+  answerSheet?: { body: Uint8Array; filename: string } | null;
   actor: UploadActor;
 }
 
@@ -79,6 +80,9 @@ export async function runUploadJob(
       versionLabel: input.versionLabel,
       body: input.body,
       filename: input.filename,
+      ...(input.answerSheet === undefined
+        ? {}
+        : { answerSheet: input.answerSheet }),
       pageCount: null,
       changelog: input.changelog,
       makeCurrent: input.makeCurrent,

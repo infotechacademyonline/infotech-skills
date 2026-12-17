@@ -8,14 +8,9 @@
  * `on-navy` tokens rather than --isk-fg, which flips to dark ink in light
  * mode and would vanish.
  *
- * Deliberately sparse on legal links. Blueprint section 19 requires real
- * terms, a privacy policy, a refund policy and a physical address before
- * launch, and none of them exist yet. Linking to a Terms page that
- * returns 404 is worse than not linking, and inventing the text of a
- * refund policy would be inventing a promise the business has to keep.
- *
- * TODO(abdulmatin, before launch): terms, privacy, refund policy, contact
- * address, VAT/registration details.
+ * Legal links are intentionally visible from every public page. The linked
+ * copy is marked as a draft until the business approves the final terms,
+ * contacts, tax details, and jurisdiction-specific language.
  */
 import Link from 'next/link';
 import { Logo } from '@/components/brand/logo';
@@ -67,6 +62,42 @@ export async function SiteFooter() {
             className="text-on-navy-muted hover:text-on-navy text-sm underline-offset-4 transition-colors hover:underline"
           >
             Free &amp; lowest price
+          </Link>
+          <Link
+            href="/pricing"
+            className="text-on-navy-muted hover:text-on-navy text-sm underline-offset-4 transition-colors hover:underline"
+          >
+            Pricing
+          </Link>
+          <Link
+            href="/terms"
+            className="text-on-navy-muted hover:text-on-navy text-sm underline-offset-4 transition-colors hover:underline"
+          >
+            Terms
+          </Link>
+          <Link
+            href="/privacy"
+            className="text-on-navy-muted hover:text-on-navy text-sm underline-offset-4 transition-colors hover:underline"
+          >
+            Privacy
+          </Link>
+          <Link
+            href="/refunds"
+            className="text-on-navy-muted hover:text-on-navy text-sm underline-offset-4 transition-colors hover:underline"
+          >
+            Refunds
+          </Link>
+          <Link
+            href="/cookies"
+            className="text-on-navy-muted hover:text-on-navy text-sm underline-offset-4 transition-colors hover:underline"
+          >
+            Cookies
+          </Link>
+          <Link
+            href="/accessibility"
+            className="text-on-navy-muted hover:text-on-navy text-sm underline-offset-4 transition-colors hover:underline"
+          >
+            Accessibility
           </Link>
         </nav>
       </div>

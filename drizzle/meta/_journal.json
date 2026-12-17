@@ -71,6 +71,20 @@
       "when": 1797286256638,
       "tag": "0009_version_uploads",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797350000000,
+      "tag": "0010_multi_asset_releases",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797505320742,
+      "tag": "0011_customer_feedback",
+      "breakpoints": true
     }
   ]
 }

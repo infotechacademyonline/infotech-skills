@@ -20,6 +20,7 @@ export interface EntitlementRow {
   productId: string;
   productSlug: string;
   productTitle: string;
+  includesAnswerSheet?: boolean;
   access: string;
   source: string;
   endsAt: Date | null;
@@ -97,6 +98,7 @@ export function createEntitlementsRepository(db: Db) {
           productId: entitlements.productId,
           productSlug: products.slug,
           productTitle: products.title,
+          includesAnswerSheet: products.includesAnswerSheet,
           access: entitlements.access,
           source: entitlements.source,
           endsAt: entitlements.endsAt,

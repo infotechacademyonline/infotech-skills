@@ -396,8 +396,8 @@ export default async function AdminOverviewPage() {
         */}
         <p className="text-fg-muted mt-2 text-xs">
           Change a role from{' '}
-          <Link href="/admin/members" className="text-accent underline">
-            Members
+          <Link href="/admin/users" className="text-accent underline">
+            Users
           </Link>
           . Only an owner can make another owner, nobody can change their own
           role, and the last owner cannot be demoted — that one has no way back
@@ -417,10 +417,10 @@ export default async function AdminOverviewPage() {
 
         <ul className="grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2">
           <ToolLink
-            href="/admin/members"
+            href="/admin/users"
             icon={<Users className="size-4" aria-hidden="true" />}
-            title="Members"
-            blurb="Look someone up, see what they own, grant or revoke it."
+            title="Users"
+            blurb="Search accounts, review access, grant or revoke products."
           />
           <ToolLink
             href="/admin/audit"
@@ -433,11 +433,9 @@ export default async function AdminOverviewPage() {
         <Card className="mt-3 p-5">
           <p className="text-fg text-sm font-semibold">Not here yet</p>
           <p className="text-fg-muted mt-1 text-xs">
-            Writing product copy, setting prices and uploading a new workbook
-            file are still done from a terminal. Publishing a file is{' '}
-            <code>pnpm workbook:publish</code>
-            {'; '}the rest is SQL. Each one lands here as it is built, and each
-            writes to the audit log.
+            Bundles, coupons, customer broadcasts, and deeper analytics are the
+            next admin tools to add. Product editing, pricing, thumbnails, and
+            PDF releases are already available from Products.
           </p>
         </Card>
       </section>

@@ -20,6 +20,7 @@
  */
 
 import { cn } from 'cn';
+import Image from 'next/image';
 import Link from 'next/link';
 import { Badge } from '@/components/ui/badge';
 import { LEVEL_LABELS, PRODUCT_TYPE_LABELS } from '../labels';
@@ -42,13 +43,23 @@ export function ProductCard({ product }: { product: ShopProduct }) {
       {/* 3:4 cover. aspect-* reserves the space before anything paints,
           so the grid never jumps as cards settle (CLS budget: under 0.1). */}
       <div className="bg-navy-900 relative aspect-[3/4] w-full overflow-hidden">
-        <ProductCover
-          slug={product.slug}
-          title={product.title}
-          colourToken={primaryTrack?.colourToken}
-          type={product.type}
-          className="transition-transform duration-500 group-hover:scale-105"
-        />
+        {product.thumbnailUrl ? (
+          <Image
+            src={product.thumbnailUrl}
+            alt={`Thumbnail for ${product.title}`}
+            fill
+            sizes="(min-width: 1280px) 25vw, (min-width: 640px) 50vw, 100vw"
+            className="object-cover transition-transform duration-500 group-hover:scale-105"
+          />
+        ) : (
+          <ProductCover
+            slug={product.slug}
+            title={product.title}
+            colourToken={primaryTrack?.colourToken}
+            type={product.type}
+            className="transition-transform duration-500 group-hover:scale-105"
+          />
+        )}
         <Badge tone="neutral" className="absolute top-3 left-3 shadow-sm">
           {PRODUCT_TYPE_LABELS[product.type] ?? product.type}
         </Badge>

@@ -41,7 +41,8 @@ const LINKS = [
   { href: '/admin/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/admin/products', label: 'Products', icon: Package },
   { href: '/admin/orders', label: 'Orders', icon: ClipboardList },
-  { href: '/admin/members', label: 'Members', icon: Users },
+  { href: '/admin/users', label: 'Users', icon: Users },
+  { href: '/admin/reviews', label: 'Reviews', icon: ClipboardList },
   { href: '/admin/audit', label: 'Audit log', icon: ScrollText },
 ];
 

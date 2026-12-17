@@ -26,7 +26,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { buttonClasses } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { requireUser } from '@/features/auth/server/session';
+import { getCurrentUser } from '@/features/auth/server/session';
 import { orders } from '@/features/orders/server';
 import { format, money } from '@/lib/money';
 
@@ -74,13 +74,15 @@ export default async function CheckoutSuccessPage({
    * after signing in would be pointless without the session id. The
    * library is where they actually want to end up.
    */
-  const user = await requireUser('/profile/library');
+  const user = await getCurrentUser();
 
   const raw = (await searchParams).session_id;
   const sessionId = typeof raw === 'string' ? raw : null;
 
   const order = sessionId
-    ? await orders().getOwnedBySession(sessionId, user.id)
+    ? user
+      ? await orders().getOwnedBySession(sessionId, user.id)
+      : await orders().getBySession(sessionId)
     : null;
 
   return (
@@ -102,13 +104,17 @@ export default async function CheckoutSuccessPage({
           <>
             <h1 className="text-2xl font-semibold">
               {order.status === 'paid'
-                ? 'Thank you — your order is complete'
+                ? user
+                  ? 'Thank you — your order is complete'
+                  : 'Payment received — your library is ready to claim'
                 : 'Thank you — we are confirming your payment'}
             </h1>
 
             <p className="text-fg-muted text-sm">
               {order.status === 'paid'
-                ? 'Your purchase is in your library now.'
+                ? user
+                  ? 'Your purchase is in your library now.'
+                  : 'Sign in with the same email address you used at checkout to open your library and download your products.'
                 : /*
                    * True, and deliberately not "you have paid". We know a
                    * browser came back from the payment page; we do not know
@@ -145,10 +151,12 @@ export default async function CheckoutSuccessPage({
 
         <div className="flex flex-col gap-3 sm:flex-row">
           <Link
-            href="/profile/library"
+            href={
+              user ? '/profile/library' : '/sign-in?returnTo=/profile/library'
+            }
             className={buttonClasses('primary', 'default', 'flex-1', 'pill')}
           >
-            Go to my library
+            {user ? 'Go to my library' : 'Sign in to open library'}
           </Link>
           <Link
             href="/shop"

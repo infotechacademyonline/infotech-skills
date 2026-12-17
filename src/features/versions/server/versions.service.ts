@@ -26,6 +26,7 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import type { BuiltPage } from '@/features/reader/pages.builder';
 import {
+  answerSheetKey,
   isSafeStorageKey,
   safeDownloadFilename,
   workbookKey,
@@ -56,7 +57,11 @@ export interface VersionsRepositoryForService {
 
 /** What publishing needs to know about a product, and no more. */
 export interface ProductsForVersions {
-  findIdBySlug(slug: string): Promise<{ id: string; title: string } | null>;
+  findIdBySlug(slug: string): Promise<{
+    id: string;
+    title: string;
+    includesAnswerSheet?: boolean;
+  } | null>;
 }
 
 /**
@@ -74,8 +79,13 @@ export interface PagesForVersions {
     productId: string;
     versionId: string;
     body: Uint8Array;
+    documentRole?: 'workbook' | 'answer_sheet';
   }): Promise<BuiltPage[]>;
-  save(input: { versionId: string; pages: BuiltPage[] }): Promise<void>;
+  save(input: {
+    versionId: string;
+    documentRole?: 'workbook' | 'answer_sheet';
+    pages: BuiltPage[];
+  }): Promise<void>;
 }
 
 export interface PublishInput {
@@ -91,6 +101,7 @@ export interface PublishInput {
   changelog?: string | null;
   /** Promote it to the version downloads will serve. */
   makeCurrent?: boolean;
+  answerSheet?: { body: Uint8Array; filename: string } | null;
 }
 
 export interface PublishResult extends VersionRow {
@@ -157,6 +168,32 @@ export function createVersionsService(deps: {
         );
       }
 
+      if (product.includesAnswerSheet && !input.answerSheet) {
+        throw new VersionError(
+          'ISK-VER-400',
+          'This product requires an answer sheet for every release.',
+        );
+      }
+
+      if (input.answerSheet) {
+        if (input.answerSheet.body.length === 0) {
+          throw new VersionError('ISK-VER-400', 'The answer sheet is empty.');
+        }
+        const answerKind = publishableContentType(input.answerSheet.filename);
+        if (answerKind?.extension !== 'pdf') {
+          throw new VersionError(
+            'ISK-VER-415',
+            'Answer sheets must be uploaded as PDF files.',
+          );
+        }
+        if (!looksLikeContentType(input.answerSheet.body, 'pdf')) {
+          throw new VersionError(
+            'ISK-VER-422',
+            'The answer sheet is not a readable PDF.',
+          );
+        }
+      }
+
       /*
        * The id comes from the database's own uuidv7(), not from
        * crypto.randomUUID(). Mixing v4 and v7 ids in one column would mean
@@ -199,6 +236,41 @@ export function createVersionsService(deps: {
         );
       }
 
+      let answerSheetStorageKey: string | null = null;
+      let answerSheetChecksumSha256: string | null = null;
+      let answerSheetBuilt: BuiltPage[] = [];
+
+      if (input.answerSheet) {
+        const answerKey = answerSheetKey({
+          productId: product.id,
+          versionId: id,
+        });
+        answerSheetStorageKey = answerKey;
+        answerSheetChecksumSha256 = createHash('sha256')
+          .update(input.answerSheet.body)
+          .digest('hex');
+
+        await storage.put({
+          key: answerKey,
+          body: input.answerSheet.body,
+          contentType: 'application/pdf',
+        });
+
+        if (!(await storage.exists(answerKey))) {
+          throw new VersionError(
+            'ISK-VER-502',
+            'The answer sheet upload reported success and the object is not there.',
+          );
+        }
+
+        answerSheetBuilt = await pages.build({
+          productId: product.id,
+          versionId: id,
+          documentRole: 'answer_sheet',
+          body: input.answerSheet.body,
+        });
+      }
+
       /*
        * Pages, for everything except a PDF - which is to say, for nothing
        * else yet. An epub has no pages to render and pdf.js cannot open
@@ -216,6 +288,7 @@ export function createVersionsService(deps: {
           ? await pages.build({
               productId: product.id,
               versionId: id,
+              documentRole: 'workbook',
               body: input.body,
             })
           : [];
@@ -227,6 +300,12 @@ export function createVersionsService(deps: {
         storageKey,
         fileSizeBytes: input.body.length,
         checksumSha256,
+        answerSheetStorageKey,
+        answerSheetFilename: input.answerSheet?.filename ?? null,
+        answerSheetFileSizeBytes: input.answerSheet?.body.length ?? null,
+        answerSheetPageCount:
+          answerSheetBuilt.length > 0 ? answerSheetBuilt.length : null,
+        answerSheetChecksumSha256,
         /*
          * What was rendered beats what the caller claimed. A page count
          * typed by hand is a guess; this one is the number of pictures
@@ -239,7 +318,19 @@ export function createVersionsService(deps: {
       });
 
       if (built.length > 0) {
-        await pages.save({ versionId: id, pages: built });
+        await pages.save({
+          versionId: id,
+          documentRole: 'workbook',
+          pages: built,
+        });
+      }
+
+      if (answerSheetBuilt.length > 0) {
+        await pages.save({
+          versionId: id,
+          documentRole: 'answer_sheet',
+          pages: answerSheetBuilt,
+        });
       }
 
       return {

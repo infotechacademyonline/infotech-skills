@@ -33,6 +33,7 @@ export interface BuildPagesInput {
   productId: string;
   versionId: string;
   body: Uint8Array;
+  documentRole?: 'workbook' | 'answer_sheet';
 }
 
 export interface PagesBuilderDeps {
@@ -73,6 +74,7 @@ export async function buildPages(
           versionId: input.versionId,
           pageNumber: page.pageNumber,
           size: image.size,
+          ...(input.documentRole ? { documentRole: input.documentRole } : {}),
         }),
         body: image.bytes,
         contentType: 'image/webp',

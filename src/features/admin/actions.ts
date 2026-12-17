@@ -148,6 +148,7 @@ export async function grantEntitlementAction(
     },
   });
 
+  revalidatePath('/admin/users');
   revalidatePath('/admin/members');
 
   return {
@@ -222,6 +223,7 @@ export async function revokeEntitlementAction(
     },
   });
 
+  revalidatePath('/admin/users');
   revalidatePath('/admin/members');
 
   return { done: `${access} access to ${product.title} revoked.` };
@@ -257,6 +259,7 @@ export async function refundOrderAction(
 
   const orderId = text(formData.get('orderId'));
   const reason = text(formData.get('reason'));
+  const amountInput = text(formData.get('amountCents'));
 
   if (orderId === '') {
     return { error: 'No order was named.' };
@@ -303,9 +306,27 @@ export async function refundOrderAction(
     return { error: 'Stripe is not configured on this deployment.' };
   }
 
+  let amountCents: number | undefined;
+  if (amountInput !== '') {
+    if (!/^\d+$/.test(amountInput)) {
+      return { error: 'Refund amount must be a whole number of cents.' };
+    }
+    amountCents = Number(amountInput);
+    if (!Number.isSafeInteger(amountCents) || amountCents <= 0) {
+      return { error: 'Refund amount must be greater than zero.' };
+    }
+    if (amountCents >= order.totalCents) {
+      return {
+        error:
+          'Use the full refund option for the entire order, or enter a smaller amount.',
+      };
+    }
+  }
+
   const refund = await createStripeGateway(getStripe).refund({
     orderId: order.id,
     paymentIntentId: order.stripePaymentIntentId,
+    ...(amountCents === undefined ? {} : { amountCents }),
   });
 
   /*
@@ -349,7 +370,7 @@ export async function refundOrderAction(
     action: 'order.refunded',
     subject: { type: 'order', id: order.id },
     summary:
-      `Refunded ${formatMoney(refund.amountCents, order.currency)} to ` +
+      `${amountCents === undefined ? 'Refunded' : 'Partially refunded'} ${formatMoney(refund.amountCents, order.currency)} to ` +
       `${order.email}: ${reason}`,
     details: {
       reason,
@@ -365,7 +386,7 @@ export async function refundOrderAction(
 
   return {
     done:
-      `Refund of ${formatMoney(refund.amountCents, order.currency)} sent to ` +
+      `${amountCents === undefined ? 'Refund' : 'Partial refund'} of ${formatMoney(refund.amountCents, order.currency)} sent to ` +
       `Stripe (${refund.status}). The order and their access update when ` +
       `Stripe confirms it, usually within seconds.`,
   };
@@ -662,6 +683,7 @@ export async function saveProductAction(
         | 'all_levels')
     : null;
   const isFree = formData.get('isFree') === 'on';
+  const includesAnswerSheet = formData.get('includesAnswerSheet') === 'on';
   const rawAmount = text(formData.get('amount'));
   const amountCents =
     isFree || rawAmount === '' ? null : Math.round(Number(rawAmount) * 100);
@@ -685,6 +707,7 @@ export async function saveProductAction(
         subtitle,
         level,
         isFree,
+        includesAnswerSheet,
         amountCents,
       });
       revalidatePath('/admin/products');
@@ -698,6 +721,7 @@ export async function saveProductAction(
       subtitle,
       level,
       isFree,
+      includesAnswerSheet,
       amountCents,
     });
     revalidatePath('/admin/products');

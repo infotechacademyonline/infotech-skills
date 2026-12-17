@@ -15,9 +15,10 @@
  *     does not exist;
  *   - nothing here is cacheable.
  *
- * Deliberately no entitled case. Granting one needs database access this
- * suite does not have, and the integration test already fetches the real
- * file. Splitting it that way keeps each test honest about what it proves.
+ * The entitled case below is opt-in for CI/production: it uses a real
+ * pre-provisioned customer and product rather than manufacturing access in
+ * the browser test. Set E2E_ENTITLED_EMAIL and E2E_ENTITLED_PRODUCT_SLUG in
+ * the deployment test environment to make that journey run.
  */
 import { expect, type Page, test } from '@playwright/test';
 
@@ -84,6 +85,31 @@ async function aRealSlug(request: Page['request']): Promise<string> {
 }
 
 test.describe('the download route', () => {
+  test('serves a real entitled customer download', async ({ page }) => {
+    const email = process.env.E2E_ENTITLED_EMAIL;
+    const slug = process.env.E2E_ENTITLED_PRODUCT_SLUG;
+    test.skip(
+      !email || !slug,
+      'Set E2E_ENTITLED_EMAIL and E2E_ENTITLED_PRODUCT_SLUG for the entitled-download check.',
+    );
+
+    await signIn(page, email as string);
+    const response = await page.request.get(`/api/download/${slug as string}`, {
+      maxRedirects: 0,
+    });
+
+    expect(response.status()).toBe(302);
+    const location = response.headers().location;
+    expect(location).toMatch(/^https?:\/\//);
+
+    const file = await page.request.get(location as string);
+    expect(file.status()).toBe(200);
+    expect(file.headers()['content-type']).toMatch(
+      /application\/(pdf|octet-stream)/,
+    );
+    expect((await file.body()).byteLength).toBeGreaterThan(100);
+  });
+
   test('refuses a visitor who is not signed in', async ({ request }) => {
     const slug = await aRealSlug(request);
 
