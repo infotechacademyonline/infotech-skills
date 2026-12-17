@@ -1,472 +1,679 @@
 /**
  * (admin)/admin/page.tsx
- * The staff dashboard: how the shop is doing, what needs a human, and
- * where to go next.
+ * The staff dashboard: how the shop did, what needs a human, and what
+ * just happened.
  *
- * This replaced a page that was two links and no data. The shape follows
- * what ecommerce admin panels have converged on - a row of headline
- * figures, then what needs attention, then ranked tables - but with one
- * deliberate inversion: "needs attention" sits ABOVE the best sellers.
+ * Built to the supplied design, and the order of the page is the
+ * design's argument: money at the top because it is what gets asked
+ * about, then the two things that are actively broken, then the record
+ * of what the shop and the team have been doing.
  *
- * The reason is that a dashboard's job is not to be read, it is to be
- * glanced at. Revenue is interesting; a product that is on sale with no
- * file behind it is someone being charged for something they cannot have.
- * The urgent thing goes where the eye lands first, and the pleasant thing
- * goes below it.
+ * EVERY FIGURE HERE IS READ FROM THE DATABASE. The design is populated
+ * with a plausible shop - nine customers, an order numbered ISK-10486 -
+ * and the temptation with a design like this is to hard-code the parts
+ * that have no query behind them yet. A dashboard that is right about
+ * four numbers and confidently wrong about a fifth is worse than one
+ * that shows four, because nobody can tell which is which by looking.
  *
- * Every figure here is gross and rolling-30-days. See server/stats.ts for
- * why both of those are deliberate.
+ * The window (7D/30D/90D/All) drives the revenue card, its chart, the
+ * paid/failed pills and the new-customer count. It deliberately does NOT
+ * drive "Needs your attention" or the catalogue: a workbook on sale with
+ * no file behind it is broken today whichever window is selected, and
+ * hiding it behind 7D would be a way to lose it.
  */
-import {
-  AlertTriangle,
-  ArrowRight,
-  Package,
-  Plus,
-  ScrollText,
-  ShieldCheck,
-  TrendingUp,
-  Users,
-} from 'lucide-react';
+
+import { ArrowRight, ArrowUpRight, Plus } from 'lucide-react';
+import type { Metadata } from 'next';
 import Link from 'next/link';
+import { Avatar, AvatarStack, displayNameOf } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
-import { Donut, Sparkline, TrendArea } from '@/components/ui/chart';
-import { Stat } from '@/components/ui/stat';
-import { attentionItems, compare } from '@/features/admin/dashboard-math';
+import { BarSeries } from '@/components/ui/chart';
+import { SegmentedBar, SplitBar, segmentTone } from '@/components/ui/meter';
+import { getDb } from '@/db';
+import { attentionItems } from '@/features/admin/dashboard-math';
 import { adminStats } from '@/features/admin/server';
+import {
+  readActivity,
+  readCatalogueMix,
+  readNewCustomers,
+  readRecentOrders,
+  readWindowCounts,
+} from '@/features/admin/server/dashboard';
 import { requireStaff } from '@/features/admin/server/guard';
 import { formatCents } from '@/lib/money';
 
+export const metadata: Metadata = { title: 'Dashboard' };
 export const dynamic = 'force-dynamic';
 
-const WINDOW_LABEL = 'the 30 days before';
-const WINDOW_DAYS = 30;
+/* ------------------------------------------------------------------ */
+/* the window                                                          */
+/* ------------------------------------------------------------------ */
 
-/** "2026-06-15" to "15 Jun", for an axis that has to stay narrow. */
-function shortDate(iso: string): string {
-  const parsed = new Date(`${iso}T00:00:00.000Z`);
+/**
+ * The four ranges on the toggle.
+ *
+ * "All" is capped at a year rather than being genuinely unbounded. A
+ * chart of every day since the shop opened would be unreadable long
+ * before it was slow, and the cap is the honest version of what the
+ * button can usefully show.
+ */
+const RANGES = {
+  '7d': { label: '7D', days: 7, words: 'the last 7 days' },
+  '30d': { label: '30D', days: 30, words: 'the last 30 days' },
+  '90d': { label: '90D', days: 90, words: 'the last 90 days' },
+  all: { label: 'All', days: 365, words: 'the last year' },
+} as const;
 
-  return Number.isNaN(parsed.getTime())
-    ? iso
-    : new Intl.DateTimeFormat('en-GB', {
-        day: 'numeric',
-        month: 'short',
-        timeZone: 'UTC',
-      }).format(parsed);
+type RangeKey = keyof typeof RANGES;
+
+function rangeFrom(value: string | string[] | undefined): RangeKey {
+  const key = Array.isArray(value) ? value[0] : value;
+
+  return key && key in RANGES ? (key as RangeKey) : '30d';
 }
 
-export default async function AdminOverviewPage() {
+/* ------------------------------------------------------------------ */
+/* formatting                                                          */
+/* ------------------------------------------------------------------ */
+
+/*
+ * One timezone for the whole page, not the server's.
+ *
+ * "Good evening" and "Thursday, 17 December" are both answers to "what
+ * time is it where this shop is". Left to the container's clock they
+ * would answer "what time is it in whichever region AWS put us in",
+ * which is how a dashboard ends up wishing somebody good evening over
+ * breakfast.
+ */
+const ZONE = 'Africa/Lagos';
+
+const longDate = new Intl.DateTimeFormat('en-GB', {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  timeZone: ZONE,
+});
+
+const shortDay = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  timeZone: ZONE,
+});
+
+const clock = new Intl.DateTimeFormat('en-GB', {
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+  timeZone: ZONE,
+});
+
+function greeting(now: Date): string {
+  const hour = Number(
+    new Intl.DateTimeFormat('en-GB', {
+      hour: 'numeric',
+      hour12: false,
+      timeZone: ZONE,
+    }).format(now),
+  );
+
+  if (hour < 12) return 'Good morning';
+  if (hour < 17) return 'Good afternoon';
+
+  return 'Good evening';
+}
+
+/** "2h ago", "3d ago". Short, because it sits in a narrow column. */
+function ago(then: Date, now: Date): string {
+  const seconds = Math.max(
+    0,
+    Math.round((now.getTime() - then.getTime()) / 1000),
+  );
+
+  if (seconds < 60) return 'just now';
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
+  if (seconds < 86_400) return `${Math.floor(seconds / 3600)}h ago`;
+  if (seconds < 7 * 86_400) return `${Math.floor(seconds / 86_400)}d ago`;
+
+  return shortDay.format(then);
+}
+
+function dayLabel(iso: string): string {
+  const parsed = new Date(`${iso}T12:00:00.000Z`);
+
+  return Number.isNaN(parsed.getTime()) ? iso : shortDay.format(parsed);
+}
+
+/** The colour an order's status wears, matching the storefront's. */
+function statusTone(
+  status: string,
+): 'success' | 'warning' | 'danger' | 'neutral' {
+  if (status === 'paid') return 'success';
+  if (status === 'failed' || status === 'refunded') return 'danger';
+  if (status === 'partially_refunded') return 'warning';
+
+  return 'neutral';
+}
+
+function statusWords(status: string, totalCents: number): string {
+  /* A paid order for nothing is a free claim, and reads better as one. */
+  if (status === 'paid' && totalCents === 0) return 'Free';
+  if (status === 'partially_refunded') return 'Part refund';
+
+  return status.charAt(0).toUpperCase() + status.slice(1);
+}
+
+/* ------------------------------------------------------------------ */
+/* page                                                                */
+/* ------------------------------------------------------------------ */
+
+export default async function AdminOverviewPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   /* Checked here, not only in the layout. See features/admin/server/guard. */
   const staff = await requireStaff();
 
-  /*
-   * Fired together. The figures and the shapes are independent queries,
-   * so awaiting them in turn would add the two latencies up for nothing.
-   */
-  const [stats, series] = await Promise.all([
-    adminStats().read(),
-    adminStats().series(undefined, WINDOW_DAYS),
-  ]);
+  const params = await searchParams;
+  const rangeKey = rangeFrom(params.range);
+  const range = RANGES[rangeKey];
 
-  const needsAttention = attentionItems(stats.attention);
-
-  const dailyRevenue = series.map((point) => point.cents);
-  const dailyOrders = series.map((point) => point.orders);
+  const now = new Date();
+  const since = new Date(now.getTime() - range.days * 24 * 60 * 60 * 1000);
+  const db = getDb();
 
   /*
-   * Four labels across thirty days: the first, last, and two in between.
-   * Every date would be unreadable, and a chart whose axis cannot be
-   * read is decoration.
+   * One round of seven queries rather than seven rounds of one. None
+   * depends on another, so awaiting them in turn would add up seven
+   * latencies for a page nobody is reading yet.
    */
-  const ticks = [0, 10, 20, series.length - 1]
-    .map((index) => series[index]?.day)
-    .filter((day): day is string => Boolean(day))
-    .map((day) => shortDate(day));
+  const [stats, series, counts, customers, mix, recent, activity] =
+    await Promise.all([
+      adminStats(db).read(),
+      adminStats(db).series(now, range.days),
+      readWindowCounts(db, since),
+      readNewCustomers(db, since, 3),
+      readCatalogueMix(db),
+      readRecentOrders(db, 5),
+      readActivity(db, 4),
+    ]);
 
-  /* Whether anything at all happened in the window. */
-  const hasSales = dailyRevenue.some((cents) => cents > 0);
+  /*
+   * Revenue summed from the SAME series the chart draws, rather than
+   * taken from stats. stats answers for a fixed thirty days; with 7D
+   * selected the headline would disagree with the bars beneath it, and
+   * the chart would be the one telling the truth.
+   */
+  const revenueCents = series.reduce((sum, point) => sum + point.cents, 0);
+  const bars = series.map((point) => ({ day: point.day, value: point.cents }));
+
+  const attention = attentionItems(stats.attention);
+  const firstName = staff.name?.split(' ')[0] ?? 'there';
+  const middle = series[Math.floor(series.length / 2)]?.day;
+  const currency = stats.currency;
+
+  const trackSegments = mix.tracks.map((track) => ({
+    key: track.slug,
+    label: track.name,
+    value: track.count,
+  }));
 
   return (
     <>
-      <div className="bg-gradient-brand mb-8 flex flex-col justify-between gap-5 rounded-2xl p-6 sm:flex-row sm:items-end sm:p-8">
+      {/* ---------------------------------------------------------- */}
+      {/* greeting and range                                          */}
+      {/* ---------------------------------------------------------- */}
+      <div className="mb-6 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <p className="text-on-navy-muted text-xs font-semibold tracking-[0.18em] uppercase">
-            Store overview
+          <p className="text-accent text-sm font-semibold">
+            {longDate.format(now)}
           </p>
-          <h1 className="text-on-navy mt-2 text-3xl font-bold tracking-tight">
-            Last 30 days
+          <h1 className="font-display text-fg mt-1 text-4xl font-bold tracking-tight sm:text-5xl">
+            {greeting(now)}, {firstName}
           </h1>
-          <p className="text-on-navy-muted mt-2 text-sm">
-            Signed in as {staff.email}, with the {staff.role} role.
+          <p className="text-fg-muted mt-2 text-sm">
+            Here is how the store did in {range.words}.
           </p>
         </div>
-        <Link
-          href="/admin/products/new"
-          className="bg-accent text-fg-on-accent inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold"
-        >
-          <Plus className="size-4" /> Add product
-        </Link>
+
+        <div className="flex flex-wrap items-center gap-3">
+          {/*
+            Links, not buttons. The range belongs in the URL so a member
+            of staff can send "look at 90D" to a colleague and have them
+            see the same page, and so the back button means something.
+          */}
+          {/* <nav>, not a group of form controls: these are links between
+              views of the same page, which is what navigation is. */}
+          <nav
+            className="border-border-default bg-bg-raised flex rounded-xl border p-1"
+            aria-label="Date range"
+          >
+            {(Object.keys(RANGES) as RangeKey[]).map((key) => {
+              const active = key === rangeKey;
+
+              return (
+                <Link
+                  key={key}
+                  href={`/admin/dashboard?range=${key}`}
+                  aria-current={active ? 'true' : undefined}
+                  className={
+                    active
+                      ? 'bg-navy-900 text-on-navy rounded-lg px-3.5 py-1.5 text-sm font-semibold'
+                      : 'text-fg-muted hover:text-fg rounded-lg px-3.5 py-1.5 text-sm transition-colors'
+                  }
+                >
+                  {RANGES[key].label}
+                </Link>
+              );
+            })}
+          </nav>
+
+          <Link
+            href="/admin/products"
+            className="bg-accent text-fg-on-accent hover:bg-accent-hover inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors"
+          >
+            <Plus className="size-4" aria-hidden="true" />
+            Add product
+          </Link>
+        </div>
       </div>
 
-      {/* The headline four. */}
-      <section aria-labelledby="figures" className="mb-8">
-        <h2 id="figures" className="sr-only">
-          Headline figures
+      {/* ---------------------------------------------------------- */}
+      {/* revenue, new customers, on sale                             */}
+      {/* ---------------------------------------------------------- */}
+      <section aria-labelledby="money" className="mb-4">
+        <h2 id="money" className="sr-only">
+          Money and growth
         </h2>
 
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Stat
-            label="Revenue"
-            value={formatCents(stats.revenue.current, stats.currency)}
-            hint="Before refunds"
-            trend={{
-              ...compare(stats.revenue.current, stats.revenue.previous),
-              label: WINDOW_LABEL,
-            }}
-            chart={
-              <Sparkline
-                values={dailyRevenue}
-                label={`Daily takings over the last ${WINDOW_DAYS} days`}
-              />
-            }
-          />
-          <Stat
-            label="Paid orders"
-            value={String(stats.paidOrders.current)}
-            trend={{
-              ...compare(stats.paidOrders.current, stats.paidOrders.previous),
-              label: WINDOW_LABEL,
-            }}
-            chart={
-              <Sparkline
-                values={dailyOrders}
-                tone="success"
-                label={`Orders a day over the last ${WINDOW_DAYS} days`}
-              />
-            }
-          />
-          <Stat
-            label="New customers"
-            value={String(stats.newCustomers.current)}
-            trend={{
-              ...compare(
-                stats.newCustomers.current,
-                stats.newCustomers.previous,
-              ),
-              label: WINDOW_LABEL,
-            }}
-          />
-          <Stat
-            label="On sale"
-            value={String(stats.catalogue.published)}
-            hint={
-              stats.catalogue.draft > 0
-                ? `${stats.catalogue.draft} still in draft`
-                : 'Nothing waiting in draft'
-            }
-          />
-        </div>
-      </section>
-
-      {/* Needs attention - deliberately above the pleasant numbers. */}
-      <section aria-labelledby="attention" className="mb-8">
-        <h2
-          id="attention"
-          className="text-fg mb-3 flex items-center gap-2 text-sm font-semibold"
-        >
-          <AlertTriangle className="text-accent size-4" aria-hidden="true" />
-          Needs a human
-        </h2>
-
-        {needsAttention.length === 0 ? (
-          <Card className="p-5">
-            <p className="text-fg-muted text-sm">
-              Nothing is stuck. No failed payments, no abandoned checkouts, and
-              everything on sale has a file behind it.
-            </p>
-          </Card>
-        ) : (
-          <ul className="flex list-none flex-col gap-2 p-0">
-            {needsAttention.map((item) => (
-              <li key={item.key}>
-                <Link href={item.href} className="group block">
-                  <Card className="hover:border-accent flex items-center gap-4 p-4 transition-colors">
-                    <Badge tone={item.tone === 'warn' ? 'warning' : 'neutral'}>
-                      {item.count}
-                    </Badge>
-                    <p className="text-fg flex-1 text-sm">{item.label}</p>
-                    <ArrowRight
-                      className="text-fg-subtle group-hover:text-accent size-4"
-                      aria-hidden="true"
-                    />
-                  </Card>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      {/*
-        The shape of the month, and what the catalogue looks like.
-
-        Deliberately BELOW "needs a human" and above "selling best". The
-        page's rule is that the urgent thing goes where the eye lands
-        first; a revenue chart is the pleasant kind of information, however
-        large it is drawn.
-      */}
-      <section aria-labelledby="shape" className="mb-8">
-        <h2 id="shape" className="sr-only">
-          How the month looked
-        </h2>
-
-        <div className="grid gap-3 lg:grid-cols-[2fr_1fr]">
-          <Card className="p-5">
-            <div className="mb-4 flex items-baseline justify-between gap-3">
+        <div className="grid gap-4 lg:grid-cols-[1.9fr_1fr]">
+          <div className="bg-navy-900 text-on-navy rounded-3xl p-6 sm:p-7">
+            <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h3 className="text-fg text-sm font-semibold">Takings</h3>
-                <p className="text-fg-subtle text-xs">
-                  Day by day, last {WINDOW_DAYS} days
+                <p className="text-on-navy-muted text-sm">Revenue</p>
+                <p className="mt-1 flex flex-wrap items-baseline gap-2">
+                  <span className="font-display text-4xl font-bold tracking-tight sm:text-5xl">
+                    {formatCents(revenueCents, currency)}
+                  </span>
+                  <span className="text-on-navy-subtle text-sm">
+                    before refunds
+                  </span>
                 </p>
               </div>
-              <p className="text-fg text-xl font-bold tracking-tight">
-                {formatCents(stats.revenue.current, stats.currency)}
-              </p>
+
+              <div className="flex flex-wrap gap-2">
+                <span className="bg-on-navy/10 flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-medium">
+                  <span
+                    className="bg-success size-1.5 rounded-full"
+                    aria-hidden="true"
+                  />
+                  {counts.paidOrders} paid{' '}
+                  {counts.paidOrders === 1 ? 'order' : 'orders'}
+                </span>
+                <span className="bg-on-navy/10 flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-medium">
+                  <span
+                    className="bg-danger size-1.5 rounded-full"
+                    aria-hidden="true"
+                  />
+                  {counts.failedOrders} failed
+                </span>
+              </div>
             </div>
 
-            {hasSales ? (
-              <TrendArea
-                values={dailyRevenue}
-                ticks={ticks}
-                label={`Takings for each of the last ${WINDOW_DAYS} days, in ${stats.currency}`}
-              />
-            ) : (
-              /*
-               * An empty state rather than a flat line along the middle.
-               * A chart of thirty zeroes looks like a broken chart, and
-               * somebody would spend an afternoon debugging it.
-               */
-              <p className="text-fg-muted py-12 text-center text-sm">
-                Nothing has sold in the last {WINDOW_DAYS} days, so there is no
-                shape to draw yet.
-              </p>
-            )}
-          </Card>
-
-          <Card className="flex flex-col p-5">
-            <h3 className="text-fg text-sm font-semibold">Catalogue</h3>
-            <p className="text-fg-subtle mb-2 text-xs">
-              What is on sale, and what is not
-            </p>
-
-            <div className="mx-auto w-40 py-2">
-              <Donut
-                label={`${stats.catalogue.published} published and ${stats.catalogue.draft} draft products`}
-                centreValue={String(
-                  stats.catalogue.published + stats.catalogue.draft,
-                )}
-                centreLabel="products"
-                slices={[
-                  {
-                    label: 'Published',
-                    value: stats.catalogue.published,
-                    tone: 'accent',
-                  },
-                  {
-                    label: 'Draft',
-                    value: stats.catalogue.draft,
-                    tone: 'muted',
-                  },
+            <div className="mt-6">
+              <BarSeries
+                points={bars}
+                label={`Revenue for each day of ${range.words}, in ${currency}`}
+                ticks={[
+                  dayLabel(series[0]?.day ?? ''),
+                  middle ? dayLabel(middle) : '',
+                  `Today · ${formatCents(series.at(-1)?.cents ?? 0, currency)}`,
                 ]}
               />
             </div>
+          </div>
 
-            <dl className="mt-auto flex list-none flex-col gap-1.5 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <dt className="text-fg-muted flex items-center gap-2">
-                  <span className="bg-accent size-2 rounded-full" />
-                  On sale
-                </dt>
-                <dd className="text-fg font-semibold">
-                  {stats.catalogue.published}
-                </dd>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
+            {/* New customers. */}
+            <Card className="flex flex-col p-6">
+              <div className="flex items-start justify-between gap-3">
+                <p className="text-fg text-sm font-medium">New customers</p>
+                <Link
+                  href="/admin/users"
+                  className="border-border-default text-fg-muted hover:border-accent hover:text-accent grid size-8 place-items-center rounded-lg border transition-colors"
+                  aria-label="Open the users list"
+                >
+                  <ArrowUpRight className="size-4" aria-hidden="true" />
+                </Link>
               </div>
-              <div className="flex items-center justify-between gap-2">
-                <dt className="text-fg-muted flex items-center gap-2">
-                  <span className="bg-border-strong size-2 rounded-full" />
-                  Draft
-                </dt>
-                <dd className="text-fg font-semibold">
-                  {stats.catalogue.draft}
-                </dd>
+
+              <p className="font-display text-fg mt-2 text-4xl font-bold tracking-tight">
+                {customers.count}
+              </p>
+
+              <div className="mt-auto flex items-center gap-3 pt-4">
+                {customers.faces.length > 0 ? (
+                  <AvatarStack
+                    people={customers.faces}
+                    total={customers.count}
+                    label={`${customers.count} new customers`}
+                  />
+                ) : null}
+                <p className="text-fg-muted text-xs">
+                  {customers.count === 0
+                    ? 'Nobody signed up in this period'
+                    : 'Accounts created this period'}
+                </p>
               </div>
-              {stats.attention.publishedWithoutFile > 0 ? (
-                <div className="flex items-center justify-between gap-2">
-                  <dt className="text-warning flex items-center gap-2">
-                    <span className="bg-warning size-2 rounded-full" />
-                    On sale with no file
-                  </dt>
-                  <dd className="text-warning font-semibold">
-                    {stats.attention.publishedWithoutFile}
-                  </dd>
+            </Card>
+
+            {/* On sale. */}
+            <Card className="flex flex-col p-6">
+              <div className="flex items-start justify-between gap-3">
+                <p className="text-fg text-sm font-medium">On sale</p>
+                <p className="text-fg-subtle text-xs">
+                  {stats.catalogue.draft} in draft
+                </p>
+              </div>
+
+              <p className="font-display text-fg mt-2 text-4xl font-bold tracking-tight">
+                {stats.catalogue.published}
+              </p>
+
+              <div className="mt-auto pt-4">
+                <SplitBar
+                  done={mix.withFile}
+                  total={stats.catalogue.published}
+                  label={`${mix.withFile} of ${stats.catalogue.published} published products have a file`}
+                />
+
+                <div className="mt-2 flex items-center justify-between gap-2">
+                  <p className="text-fg-muted text-xs">
+                    {mix.withFile} of {stats.catalogue.published} have a file
+                  </p>
+
+                  {stats.attention.publishedWithoutFile > 0 ? (
+                    <Link
+                      href="/admin/products"
+                      className="text-accent text-xs font-semibold"
+                    >
+                      Fix {stats.attention.publishedWithoutFile} →
+                    </Link>
+                  ) : null}
                 </div>
+              </div>
+            </Card>
+          </div>
+        </div>
+      </section>
+
+      {/* ---------------------------------------------------------- */}
+      {/* attention and catalogue mix                                 */}
+      {/* ---------------------------------------------------------- */}
+      <section
+        id="attention"
+        aria-labelledby="attention-heading"
+        className="mb-4 scroll-mt-6"
+      >
+        <div className="grid gap-4 lg:grid-cols-[1.9fr_1fr]">
+          <Card className="p-6">
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <h2
+                id="attention-heading"
+                className="text-fg text-base font-semibold"
+              >
+                Needs your attention
+              </h2>
+              {attention.length > 0 ? (
+                <Badge tone="danger">{attention.length} open</Badge>
               ) : null}
-            </dl>
+            </div>
+
+            {attention.length === 0 ? (
+              <p className="text-fg-muted py-6 text-center text-sm">
+                Nothing is stuck. No failed payments, no abandoned checkouts,
+                and everything on sale has a file behind it.
+              </p>
+            ) : (
+              <ul className="flex list-none flex-col gap-3 p-0">
+                {attention.map((item) => {
+                  const warn = item.tone === 'warn';
+
+                  return (
+                    <li
+                      key={item.key}
+                      className={
+                        warn
+                          ? 'border-danger/20 bg-danger/5 flex flex-wrap items-center gap-4 rounded-2xl border p-4'
+                          : 'border-warning/20 bg-warning/5 flex flex-wrap items-center gap-4 rounded-2xl border p-4'
+                      }
+                    >
+                      <div className="min-w-[14rem] flex-1">
+                        <p className="text-fg text-sm font-semibold">
+                          {item.count} {item.label.toLowerCase()}
+                        </p>
+                        <p className="text-fg-muted mt-1 text-xs">
+                          {item.detail}
+                        </p>
+                      </div>
+
+                      <Link
+                        href={item.href}
+                        className={
+                          warn
+                            ? 'bg-navy-900 text-on-navy shrink-0 rounded-xl px-4 py-2.5 text-sm font-semibold'
+                            : 'border-border-default bg-bg-raised text-fg hover:border-accent shrink-0 rounded-xl border px-4 py-2.5 text-sm font-semibold transition-colors'
+                        }
+                      >
+                        {item.action}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Card>
+
+          <Card className="flex flex-col p-6">
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <h2 className="text-fg text-base font-semibold">Catalogue mix</h2>
+              <p className="text-fg-subtle text-xs">
+                {mix.total} {mix.total === 1 ? 'workbook' : 'workbooks'}
+              </p>
+            </div>
+
+            {trackSegments.length === 0 ? (
+              <p className="text-fg-muted text-sm">
+                Nothing is published yet, so there is no mix to show.
+              </p>
+            ) : (
+              <>
+                <SegmentedBar
+                  segments={trackSegments}
+                  label={trackSegments
+                    .map((segment) => `${segment.label}: ${segment.value}`)
+                    .join(', ')}
+                />
+
+                <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2">
+                  {trackSegments.map((segment, index) => (
+                    <div
+                      key={segment.key}
+                      className="flex items-center justify-between gap-2"
+                    >
+                      <dt className="text-fg-muted flex min-w-0 items-center gap-2 text-xs">
+                        <span
+                          className={`${segmentTone(index)} size-2 shrink-0 rounded-full`}
+                          aria-hidden="true"
+                        />
+                        <span className="truncate">{segment.label}</span>
+                      </dt>
+                      <dd className="text-fg text-xs font-semibold">
+                        {segment.value}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </>
+            )}
+
+            <div className="border-border-default mt-auto flex items-center justify-between gap-2 border-t pt-4">
+              <p className="text-fg-subtle text-xs">
+                {mix.paid} paid
+                {mix.free > 0
+                  ? ` · ${mix.free} free${mix.freeTitle ? ` (${mix.freeTitle})` : ''}`
+                  : ''}
+              </p>
+              <Link
+                href="/admin/products"
+                className="text-accent text-xs font-semibold"
+              >
+                Catalogue →
+              </Link>
+            </div>
           </Card>
         </div>
       </section>
 
-      {/* Best sellers. */}
-      <section aria-labelledby="top" className="mb-8">
-        <h2
-          id="top"
-          className="text-fg mb-3 flex items-center gap-2 text-sm font-semibold"
-        >
-          <TrendingUp className="text-accent size-4" aria-hidden="true" />
-          Selling best
-        </h2>
-
-        {stats.topProducts.length === 0 ? (
-          <Card className="p-5">
-            <p className="text-fg-muted text-sm">
-              Nothing has sold in the last 30 days.
-            </p>
-          </Card>
-        ) : (
-          <Card className="divide-border-default divide-y p-0">
-            {stats.topProducts.map((p) => (
-              <div
-                key={p.slug}
-                className="flex items-center justify-between gap-4 p-4"
-              >
-                <div className="min-w-0">
-                  <p className="text-fg truncate text-sm font-medium">
-                    {p.title}
-                  </p>
-                  <p className="text-fg-muted mt-0.5 text-xs">
-                    {p.units} {p.units === 1 ? 'copy' : 'copies'}
-                  </p>
-                </div>
-                <p className="text-fg shrink-0 text-sm font-medium">
-                  {formatCents(p.revenueCents, stats.currency)}
-                </p>
-              </div>
-            ))}
-          </Card>
-        )}
-      </section>
-
-      {/* Who holds the keys. */}
-      <section aria-labelledby="staff" className="mb-8">
-        <h2
-          id="staff"
-          className="text-fg mb-3 flex items-center gap-2 text-sm font-semibold"
-        >
-          <ShieldCheck className="text-accent size-4" aria-hidden="true" />
-          Who can get in here
-        </h2>
-
-        <Card className="divide-border-default divide-y p-0">
-          {stats.staff.map((member) => (
-            <div
-              key={member.email}
-              className="flex items-center justify-between gap-4 p-4"
+      {/* ---------------------------------------------------------- */}
+      {/* recent orders and activity                                  */}
+      {/* ---------------------------------------------------------- */}
+      <section
+        aria-labelledby="recent"
+        className="grid gap-4 lg:grid-cols-[1.9fr_1fr]"
+      >
+        <Card className="p-0">
+          <div className="flex items-center justify-between gap-3 p-6 pb-4">
+            <h2 id="recent" className="text-fg text-base font-semibold">
+              Recent orders
+            </h2>
+            <Link
+              href="/admin/orders"
+              className="text-accent text-sm font-semibold"
             >
-              <div className="min-w-0">
-                <p className="text-fg truncate text-sm">
-                  {member.name ?? member.email}
-                </p>
-                {member.name ? (
-                  <p className="text-fg-muted mt-0.5 truncate text-xs">
-                    {member.email}
-                  </p>
-                ) : null}
-              </div>
-              <Badge tone={member.role === 'owner' ? 'warning' : 'neutral'}>
-                {member.role}
-              </Badge>
+              View all →
+            </Link>
+          </div>
+
+          {recent.length === 0 ? (
+            <p className="text-fg-muted px-6 pb-6 text-sm">
+              No orders yet. The first one will appear here.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[34rem] border-collapse text-sm">
+                <thead>
+                  <tr className="border-border-default text-fg-subtle border-y text-left text-xs">
+                    <th scope="col" className="px-6 py-2.5 font-medium">
+                      Customer
+                    </th>
+                    <th scope="col" className="px-3 py-2.5 font-medium">
+                      Order
+                    </th>
+                    <th scope="col" className="px-3 py-2.5 font-medium">
+                      Status
+                    </th>
+                    <th
+                      scope="col"
+                      className="px-3 py-2.5 text-right font-medium"
+                    >
+                      Total
+                    </th>
+                    <th
+                      scope="col"
+                      className="px-6 py-2.5 text-right font-medium"
+                    >
+                      When
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {recent.map((order) => (
+                    <tr
+                      key={order.id}
+                      className="border-border-default border-b last:border-0"
+                    >
+                      <td className="px-6 py-3">
+                        <div className="flex items-center gap-3">
+                          <Avatar
+                            name={order.customerName}
+                            email={order.email}
+                            size="sm"
+                          />
+                          <div className="min-w-0">
+                            <p className="text-fg truncate font-medium">
+                              {displayNameOf(order.customerName, order.email)}
+                            </p>
+                            <p className="text-fg-subtle truncate text-xs">
+                              {order.productTitle ??
+                                `${order.itemCount} products`}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="text-fg-muted px-3 py-3 font-mono text-xs whitespace-nowrap">
+                        ISK-{order.number}
+                      </td>
+                      <td className="px-3 py-3">
+                        <Badge tone={statusTone(order.status)}>
+                          {statusWords(order.status, order.totalCents)}
+                        </Badge>
+                      </td>
+                      <td className="text-fg px-3 py-3 text-right font-semibold whitespace-nowrap">
+                        {formatCents(order.totalCents, order.currency)}
+                      </td>
+                      <td className="text-fg-subtle px-6 py-3 text-right text-xs whitespace-nowrap">
+                        {ago(order.createdAt, now)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-          ))}
+          )}
         </Card>
 
-        {/*
-          The rules are stated here rather than discovered on refusal. A
-          person about to hand out access should know the shape of what
-          they can do before they try it.
-        */}
-        <p className="text-fg-muted mt-2 text-xs">
-          Change a role from{' '}
-          <Link href="/admin/users" className="text-accent underline">
-            Users
-          </Link>
-          . Only an owner can make another owner, nobody can change their own
-          role, and the last owner cannot be demoted — that one has no way back
-          without a terminal.
-        </p>
-      </section>
+        <Card className="p-6">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <h2 className="text-fg text-base font-semibold">Activity</h2>
+            <Link
+              href="/admin/audit"
+              className="text-accent text-sm font-semibold"
+            >
+              Audit log →
+            </Link>
+          </div>
 
-      {/* Where to go. */}
-      <section aria-labelledby="tools">
-        <h2
-          id="tools"
-          className="text-fg mb-3 flex items-center gap-2 text-sm font-semibold"
-        >
-          <Package className="text-accent size-4" aria-hidden="true" />
-          Tools
-        </h2>
-
-        <ul className="grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2">
-          <ToolLink
-            href="/admin/users"
-            icon={<Users className="size-4" aria-hidden="true" />}
-            title="Users"
-            blurb="Search accounts, review access, grant or revoke products."
-          />
-          <ToolLink
-            href="/admin/audit"
-            icon={<ScrollText className="size-4" aria-hidden="true" />}
-            title="Audit log"
-            blurb="Everything staff have done, oldest entries kept for good."
-          />
-        </ul>
-
-        <Card className="mt-3 p-5">
-          <p className="text-fg text-sm font-semibold">Not here yet</p>
-          <p className="text-fg-muted mt-1 text-xs">
-            Bundles, coupons, customer broadcasts, and deeper analytics are the
-            next admin tools to add. Product editing, pricing, thumbnails, and
-            PDF releases are already available from Products.
-          </p>
+          {activity.length === 0 ? (
+            <p className="text-fg-muted text-sm">
+              Nothing has been recorded yet.
+            </p>
+          ) : (
+            <ul className="flex list-none flex-col gap-4 p-0">
+              {activity.map((entry) => (
+                <li key={entry.id} className="flex gap-3">
+                  <span
+                    className="bg-bg-sunken text-fg-muted mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg"
+                    aria-hidden="true"
+                  >
+                    <ArrowRight className="size-3.5" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-fg text-sm leading-snug">
+                      {entry.summary}
+                    </p>
+                    <p className="text-fg-subtle mt-0.5 text-xs">
+                      {clock.format(entry.createdAt)} ·{' '}
+                      {displayNameOf(entry.actorName, entry.actorEmail)}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
         </Card>
       </section>
     </>
-  );
-}
-
-function ToolLink({
-  href,
-  icon,
-  title,
-  blurb,
-}: {
-  href: string;
-  icon: React.ReactNode;
-  title: string;
-  blurb: string;
-}) {
-  return (
-    <li>
-      <Link href={href} className="block">
-        <Card className="hover:border-accent flex items-start gap-3 p-5 transition-colors">
-          <span className="bg-accent-subtle text-accent grid size-9 shrink-0 place-items-center rounded-md">
-            {icon}
-          </span>
-          <div>
-            <p className="text-fg text-sm font-semibold">{title}</p>
-            <p className="text-fg-muted mt-1 text-xs">{blurb}</p>
-          </div>
-        </Card>
-      </Link>
-    </li>
   );
 }

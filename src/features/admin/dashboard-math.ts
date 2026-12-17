@@ -73,6 +73,18 @@ export interface AttentionItem {
    * 4, and the page only renders two colours anyway.
    */
   tone: 'warn' | 'info';
+
+  /**
+   * One sentence on what goes wrong if nobody acts, and what to do.
+   *
+   * The count and label alone say what is true; they do not say why it
+   * matters. "16 on sale with nothing to download" reads as untidy until
+   * somebody spells out that a buyer can pay and receive nothing.
+   */
+  detail: string;
+
+  /** What the button says. A verb, so the next step is never in doubt. */
+  action: string;
 }
 
 export interface AttentionInput {
@@ -104,6 +116,9 @@ export function attentionItems(input: AttentionInput): AttentionItem[] {
       count: input.publishedWithoutFile,
       href: '/admin/products',
       tone: 'warn',
+      detail:
+        'Buyers could pay and get no file. Upload a PDF or unpublish them.',
+      action: 'Upload files',
     },
     {
       key: 'failed-payments',
@@ -111,6 +126,8 @@ export function attentionItems(input: AttentionInput): AttentionItem[] {
       count: input.failedPayments,
       href: '/admin/orders',
       tone: 'warn',
+      detail: 'No one was charged. Check the reason and follow up if it helps.',
+      action: 'Review',
     },
     {
       key: 'refunds',
@@ -118,6 +135,8 @@ export function attentionItems(input: AttentionInput): AttentionItem[] {
       count: input.refunds,
       href: '/admin/orders',
       tone: 'info',
+      detail: 'Access was removed with the money. Nothing more is needed.',
+      action: 'See them',
     },
     {
       key: 'stale-pending',
@@ -125,6 +144,8 @@ export function attentionItems(input: AttentionInput): AttentionItem[] {
       count: input.stalePending,
       href: '/admin/orders',
       tone: 'info',
+      detail: 'Someone reached checkout and stopped. No money was taken.',
+      action: 'See them',
     },
   ];
 

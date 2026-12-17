@@ -394,3 +394,92 @@ export function Donut({
     </div>
   );
 }
+
+/* ------------------------------------------------------------------ */
+/* BarSeries                                                          */
+/* ------------------------------------------------------------------ */
+
+export interface BarPoint {
+  /** The day this bar stands for, e.g. 2026-06-15. Its key. */
+  day: string;
+  value: number;
+}
+
+export interface BarSeriesProps {
+  points: BarPoint[];
+  label: string;
+  /** Three captions under the bars: start, middle, and today. */
+  ticks?: [string, string, string];
+  className?: string;
+}
+
+/**
+ * One bar a day, on the dark revenue card.
+ *
+ * A QUIET DAY STILL DRAWS A DASH. This is the detail the design gets
+ * right and most bar charts get wrong: if zero days render as nothing,
+ * a month with one sale shows a single bar floating in white space, and
+ * the reader cannot tell a quiet shop from a broken query. The dashes
+ * say "thirty days were measured and twenty-nine of them were empty",
+ * which is a different and far more useful sentence.
+ *
+ * Divs rather than SVG, because every bar is a plain rectangle. An SVG
+ * would buy nothing here and cost a viewBox that has to be kept in step
+ * with the container.
+ */
+export function BarSeries({ points, label, ticks, className }: BarSeriesProps) {
+  if (points.length === 0) return null;
+
+  /* Guard the all-zero month: dividing by it would give every bar NaN. */
+  const max = Math.max(...points.map((point) => point.value), 1);
+
+  return (
+    <figure className={cn('flex flex-col gap-3', className)}>
+      <div
+        className="flex h-32 items-end justify-between gap-[3px]"
+        role="img"
+        aria-label={label}
+      >
+        {points.map((point) => {
+          const value = point.value;
+          const empty = value === 0;
+
+          return (
+            <div
+              key={point.day}
+              className={cn(
+                /*
+                 * Capped. `flex-1` alone is right for thirty bars and
+                 * absurd for seven: each one swells to ninety pixels and
+                 * `rounded-full` turns it into an ellipse, so a week's
+                 * takings render as a row of eggs. The cap keeps a bar
+                 * looking like a bar at every range, and `justify-between`
+                 * spreads the few that remain instead of bunching them.
+                 */
+                'max-w-[22px] flex-1 rounded-full',
+                empty ? 'bg-on-navy/20' : 'bg-cobalt-300',
+              )}
+              /* The dash is a fixed 3px; a real bar scales. */
+              style={
+                empty
+                  ? { height: '3px' }
+                  : { height: `${Math.max(6, (value / max) * 100)}%` }
+              }
+            />
+          );
+        })}
+      </div>
+
+      {ticks ? (
+        <div
+          className="text-on-navy-subtle flex justify-between text-xs"
+          aria-hidden="true"
+        >
+          <span>{ticks[0]}</span>
+          <span>{ticks[1]}</span>
+          <span className="text-on-navy-muted">{ticks[2]}</span>
+        </div>
+      ) : null}
+    </figure>
+  );
+}

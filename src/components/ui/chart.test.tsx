@@ -12,7 +12,7 @@
  */
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { Donut, Sparkline, TrendArea } from './chart';
+import { BarSeries, Donut, Sparkline, TrendArea } from './chart';
 
 /** Every coordinate the SVG actually contains. */
 function pathOf(container: HTMLElement): string {
@@ -193,5 +193,69 @@ describe('Donut', () => {
 
     expect(screen.getByText('19')).toBeTruthy();
     expect(screen.getByText('products')).toBeTruthy();
+  });
+});
+
+describe('BarSeries', () => {
+  const day = (n: number) => `2026-06-${String(n).padStart(2, '0')}`;
+
+  it('still draws a dash for a day with no sales', () => {
+    /*
+     * The whole reason this chart exists in preference to a line. If
+     * zero days rendered as nothing, a month with one sale would show a
+     * single bar in empty space, and a quiet shop would be
+     * indistinguishable from a broken query.
+     */
+    const { container } = render(
+      <BarSeries
+        label="takings"
+        points={[
+          { day: day(1), value: 0 },
+          { day: day(2), value: 500 },
+          { day: day(3), value: 0 },
+        ]}
+      />,
+    );
+
+    const heights = [...container.querySelectorAll('[role="img"] > div')].map(
+      (node) => (node as HTMLElement).style.height,
+    );
+
+    expect(heights[0]).toBe('3px');
+    expect(heights[1]).toBe('100%');
+    expect(heights[2]).toBe('3px');
+  });
+
+  it('does not divide by zero on a month with no sales at all', () => {
+    const { container } = render(
+      <BarSeries
+        label="quiet"
+        points={[
+          { day: day(1), value: 0 },
+          { day: day(2), value: 0 },
+        ]}
+      />,
+    );
+
+    expect(container.innerHTML).not.toMatch(/NaN/);
+  });
+
+  it('draws nothing when there is no series', () => {
+    const { container } = render(<BarSeries label="none" points={[]} />);
+
+    expect(container.firstChild).toBeNull();
+  });
+
+  it('shows the three captions it is given', () => {
+    render(
+      <BarSeries
+        label="ticked"
+        points={[{ day: day(1), value: 1 }]}
+        ticks={['18 Nov', '2 Dec', 'Today · $19.00']}
+      />,
+    );
+
+    expect(screen.getByText('18 Nov')).toBeTruthy();
+    expect(screen.getByText('Today · $19.00')).toBeTruthy();
   });
 });

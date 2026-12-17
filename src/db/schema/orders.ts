@@ -80,6 +80,32 @@ export const orders = pgTable(
     id: primaryId(),
 
     /**
+     * The reference a human says out loud: shown as ISK-10486.
+     *
+     * The uuid above is the key; this is for people. A customer emailing
+     * "my order didn't arrive" cannot read a uuid off a receipt, and a
+     * member of staff cannot search for one they half-remember. Support
+     * conversations need a short token that survives being retyped.
+     *
+     * An IDENTITY column, so Postgres allocates it. Deriving one from the
+     * uuid was the cheaper option and the wrong one: it would invent a
+     * reference that appears nowhere else - not in Stripe, not in the
+     * emails already sent - and two orders could collide with no sequence
+     * to stop them. Numbers come from a sequence, so they are unique by
+     * construction and they count.
+     *
+     * Starting at 10001 rather than 1, because ISK-3 reads like a test
+     * record and invites the question of where orders 1 and 2 went.
+     *
+     * Gaps are expected and harmless. A sequence advances even when the
+     * transaction that took the number rolls back, so a failed checkout
+     * burns one. The number identifies an order; it does not count them.
+     */
+    orderNumber: integer('order_number')
+      .notNull()
+      .generatedByDefaultAsIdentity({ startWith: 10001 }),
+
+    /**
      * Who bought it. NULLABLE, and both halves of that are deliberate.
      *
      * `set null` rather than `cascade`: an order is a financial record and
@@ -156,6 +182,8 @@ export const orders = pgTable(
   },
   (t) => [
     /* "My orders", on the account page. */
+    /* Support looks orders up by the reference a customer quotes. */
+    uniqueIndex('orders_order_number_key').on(t.orderNumber),
     index('orders_user_id_idx').on(t.userId),
 
     /*
