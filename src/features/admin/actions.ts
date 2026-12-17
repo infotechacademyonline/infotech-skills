@@ -738,3 +738,175 @@ export async function saveProductAction(
     };
   }
 }
+
+/**
+ * Save the three commerce fields the catalogue's side panel edits:
+ * price, download limit, and whether members read it included.
+ *
+ * Narrow on purpose. The panel shows three fields, so it writes three
+ * fields; a save that also carried the title and slug would let a stale
+ * tab overwrite an edit somebody else made a minute ago to a field this
+ * screen never displayed.
+ */
+export async function updateProductCommerceAction(
+  _previous: AdminFormState,
+  formData: FormData,
+): Promise<AdminFormState> {
+  const staff = await requireEditor();
+
+  const slug = text(formData.get('slug'));
+  const priceRaw = text(formData.get('price')).replace(/[$,\s]/g, '');
+  const limitRaw = text(formData.get('downloadLimit')).trim();
+  const membersIncluded = formData.get('membersIncluded') === 'on';
+
+  if (slug === '') {
+    return {
+      error: 'That change was missing something; reload and try again.',
+    };
+  }
+
+  const db = getDb();
+  const repository = createAdminProductsRepository(db);
+  const product = await repository.detail(slug);
+
+  if (!product) return { error: `No workbook with the slug ${slug}.` };
+
+  /*
+   * A free product has no price row, so an empty box means free rather
+   * than zero. Parsed in cents from the start: 29.1 * 100 is 2909.99…
+   * in binary floating point, and Math.round after the multiply is the
+   * difference between charging $29.10 and charging $29.09.
+   */
+  let amountCents: number | null = null;
+
+  if (priceRaw !== '') {
+    const parsed = Number(priceRaw);
+
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      return { error: 'That price is not a number.' };
+    }
+
+    amountCents = Math.round(parsed * 100);
+
+    if (amountCents > 100_000_00) {
+      return { error: 'That price looks like a typo. Check it and retry.' };
+    }
+  }
+
+  let downloadLimit: number | null = null;
+
+  if (limitRaw !== '') {
+    const parsed = Number(limitRaw);
+
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 1000) {
+      return { error: 'The download limit must be a whole number, 1 to 1000.' };
+    }
+
+    downloadLimit = parsed;
+  }
+
+  await repository.updateCommerce(product.id, {
+    amountCents,
+    downloadLimit,
+    membersIncluded,
+  });
+
+  await audit(db).record({
+    actor: { id: staff.id, email: staff.email, role: staff.role },
+    action: 'product.updated',
+    subject: { type: 'product', id: product.id },
+    summary: `Updated price and delivery terms for ${product.title}`,
+    details: {
+      productSlug: product.slug,
+      amountCents: { from: product.amountCents, to: amountCents },
+      downloadLimit: { from: product.downloadLimit, to: downloadLimit },
+      membersIncluded: { from: product.membersIncluded, to: membersIncluded },
+    },
+  });
+
+  revalidatePath('/admin/products');
+  revalidatePath('/shop');
+  revalidatePath(`/products/${product.slug}`);
+
+  return { done: `Saved ${product.title}.` };
+}
+
+/**
+ * Take several workbooks off sale at once.
+ *
+ * The catalogue's selection bar exists for one real situation: a batch
+ * went on sale with no files attached, and somebody needs them all down
+ * now rather than eighteen times in a row.
+ *
+ * One transaction per product, not one for the lot. A single failure in
+ * the middle would otherwise roll back the ones that already worked and
+ * leave the person with no idea which state anything is in; this way the
+ * ones that succeeded stay down and the report names the rest.
+ */
+export async function bulkUnpublishAction(
+  _previous: AdminFormState,
+  formData: FormData,
+): Promise<AdminFormState> {
+  const staff = await requireEditor();
+
+  const slugs = formData
+    .getAll('slug')
+    .map((value) => text(value))
+    .filter((value) => value !== '');
+
+  if (slugs.length === 0) {
+    return { error: 'Nothing was selected.' };
+  }
+
+  if (slugs.length > 100) {
+    return { error: 'That is too many at once. Select 100 or fewer.' };
+  }
+
+  const db = getDb();
+  const repository = createAdminProductsRepository(db);
+
+  let changed = 0;
+  const skipped: string[] = [];
+
+  for (const slug of slugs) {
+    const product = await repository.detail(slug);
+
+    if (!product) {
+      skipped.push(slug);
+      continue;
+    }
+
+    if (product.status !== 'published') {
+      /* Already down. Recording it would put a change in the audit log
+         that did not happen. */
+      continue;
+    }
+
+    await repository.setStatus(product.id, 'draft');
+    changed += 1;
+
+    await audit(db).record({
+      actor: { id: staff.id, email: staff.email, role: staff.role },
+      action: 'product.updated',
+      subject: { type: 'product', id: product.id },
+      summary: `Took ${product.title} off sale`,
+      details: { productSlug: product.slug, from: 'published', to: 'draft' },
+    });
+
+    revalidatePath(`/products/${product.slug}`);
+  }
+
+  revalidatePath('/admin/products');
+  revalidatePath('/shop');
+
+  if (changed === 0) {
+    return { error: 'None of those were on sale, so nothing changed.' };
+  }
+
+  const tail =
+    skipped.length > 0 ? ` ${skipped.length} could not be found.` : '';
+
+  return {
+    done: `Took ${changed} workbook${changed === 1 ? '' : 's'} off sale.${tail}`,
+  };
+}

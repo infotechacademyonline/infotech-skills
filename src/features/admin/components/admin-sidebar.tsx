@@ -143,9 +143,12 @@ export function AdminSidebar({
           </span>
         </div>
 
-        <nav className="mt-6 flex-1 overflow-y-auto" aria-label="Admin">
+        <nav
+          className="mt-5 flex-1 scrollbar-none overflow-y-auto"
+          aria-label="Admin"
+        >
           {GROUPS.map((group) => (
-            <div key={group.heading} className="mb-6">
+            <div key={group.heading} className="mb-5">
               <p className="text-on-navy-subtle px-3 text-[10px] font-semibold tracking-[0.2em] uppercase">
                 {group.heading}
               </p>
@@ -162,7 +165,7 @@ export function AdminSidebar({
                         href={entry.href}
                         aria-current={active ? 'page' : undefined}
                         className={cn(
-                          'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors',
+                          'flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition-colors',
                           active
                             ? 'bg-bg text-fg font-semibold shadow-sm'
                             : 'text-on-navy-muted hover:bg-on-navy/10 hover:text-on-navy',
@@ -205,7 +208,7 @@ export function AdminSidebar({
 
               return (
                 <li key={item.label}>
-                  <span className="text-on-navy-subtle flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm">
+                  <span className="text-on-navy-subtle flex items-center gap-3 rounded-xl px-3 py-2 text-sm">
                     <Icon className="size-4 shrink-0" aria-hidden="true" />
                     <span className="flex-1">{item.label}</span>
                     <span className="bg-on-navy/10 rounded-full px-2 py-0.5 text-[10px]">

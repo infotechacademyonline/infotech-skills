@@ -7,7 +7,7 @@ import 'server-only';
  */
 import { and, count, desc, eq, sql } from 'drizzle-orm';
 import type { Db } from '@/db/client';
-import { prices, products, productVersions } from '@/db/schema';
+import { prices, products, productVersions, tracks } from '@/db/schema';
 
 export interface ProductListRow {
   id: string;
@@ -15,13 +15,30 @@ export interface ProductListRow {
   type: 'pdf' | 'bundle' | 'video_course' | 'file_pack';
   title: string;
   status: string;
+  level: string;
   isFree: boolean;
+  membersIncluded: boolean;
+  downloadLimit: number | null;
   includesAnswerSheet: boolean;
   thumbnailKey: string | null;
   amountCents: number | null;
   currency: string | null;
   versionCount: number;
   hasCurrentVersion: boolean;
+  /** The first track it sits in, for the line under the title. */
+  trackName: string | null;
+}
+
+/** The four figures across the top of the catalogue page. */
+export interface CatalogueSummary {
+  onSale: number;
+  readyToDeliver: number;
+  missingFile: number;
+  draft: number;
+  total: number;
+  minCents: number | null;
+  maxCents: number | null;
+  tracks: { slug: string; name: string }[];
 }
 
 export interface ProductVersionRow {
@@ -70,12 +87,28 @@ export function createAdminProductsRepository(db: Db) {
           type: products.type,
           title: products.title,
           status: products.status,
+          level: products.level,
           isFree: products.isFree,
+          membersIncluded: products.membersIncluded,
+          downloadLimit: products.downloadLimit,
           includesAnswerSheet: products.includesAnswerSheet,
           thumbnailKey: products.thumbnailKey,
           amountCents: activePrice.amountCents,
           currency: activePrice.currency,
           versionCount: count(productVersions.id),
+          /*
+           * A correlated subquery, not a join. A product can sit in
+           * several tracks, and joining them would multiply the row
+           * once per track - the same trap the price join above
+           * avoids. LIMIT 1 keeps it to the one shown under the title.
+           */
+          trackName: sql<string | null>`(
+            select t.name from product_tracks pt
+            join tracks t on t.id = pt.track_id
+            where pt.product_id = ${products.id}
+            order by t.sort_order, t.name
+            limit 1
+          )`,
           /*
            * Whether ANY version is current, worked out in SQL. A
            * product that is published with no current version is the
@@ -93,7 +126,10 @@ export function createAdminProductsRepository(db: Db) {
           products.type,
           products.title,
           products.status,
+          products.level,
           products.isFree,
+          products.membersIncluded,
+          products.downloadLimit,
           products.includesAnswerSheet,
           products.thumbnailKey,
           products.sortOrder,
@@ -108,6 +144,133 @@ export function createAdminProductsRepository(db: Db) {
       }));
     },
 
+    /**
+     * The four figures across the top of the catalogue page.
+     *
+     * Counted in SQL in one round trip rather than by reading the list
+     * and counting in JavaScript. Those two can disagree the moment the
+     * list is paged - and a header reading "16 missing a file" above a
+     * page showing six of them is exactly the sort of quiet lie that
+     * makes people stop trusting the whole screen.
+     */
+    async summary(): Promise<CatalogueSummary> {
+      /*
+       * Written out in full rather than built from the query builder,
+       * and the reason is worth knowing.
+       *
+       * Embedding a column in a Drizzle `sql` template renders it
+       * UNQUALIFIED - plain "id" - whenever the surrounding query has
+       * no joins. Inside a correlated subquery that is a silent
+       * disaster: `where v.product_id = "id"` resolves "id" against the
+       * subquery's own table first, so it compares product_versions.id
+       * with itself, matches nothing, raises no error, and reports that
+       * the shop has nothing ready to deliver. The header said 0 while
+       * the rows below it said 1.
+       *
+       * Spelled out here, every identifier qualified, so the SQL means
+       * what it reads as.
+       */
+      const counted = await db.execute(sql`
+        select
+          count(*)::int as total,
+          count(*) filter (where p.status = 'published')::int as on_sale,
+          count(*) filter (where p.status = 'draft')::int as draft,
+          count(*) filter (
+            where p.status = 'published'
+              and exists (
+                select 1 from product_versions v
+                where v.product_id = p.id and v.is_current
+              )
+          )::int as ready_to_deliver,
+          count(*) filter (
+            where p.status = 'published'
+              and not exists (
+                select 1 from product_versions v
+                where v.product_id = p.id and v.is_current
+              )
+          )::int as missing_file
+        from products p
+        where p.deleted_at is null
+      `);
+
+      const counts = (counted as unknown as Record<string, number>[])[0];
+
+      const ranged = await db.execute(sql`
+        select min(pr.amount_cents)::int as min_cents,
+               max(pr.amount_cents)::int as max_cents
+        from prices pr
+        join products p on p.id = pr.product_id
+        where pr.active
+          and p.status = 'published'
+          and p.deleted_at is null
+      `);
+
+      const range = (ranged as unknown as Record<string, number | null>[])[0];
+
+      const trackRows = await db
+        .select({ slug: tracks.slug, name: tracks.name })
+        .from(tracks)
+        .orderBy(tracks.sortOrder, tracks.name);
+
+      return {
+        total: counts?.total ?? 0,
+        onSale: counts?.on_sale ?? 0,
+        draft: counts?.draft ?? 0,
+        readyToDeliver: counts?.ready_to_deliver ?? 0,
+        missingFile: counts?.missing_file ?? 0,
+        minCents: range?.min_cents ?? null,
+        maxCents: range?.max_cents ?? null,
+        tracks: trackRows,
+      };
+    },
+
+    /**
+     * The three fields the catalogue's side panel edits.
+     *
+     * Deliberately NOT updateDetails. That one rewrites the title, slug
+     * and type as well, so calling it from a panel that shows none of
+     * them would quietly overwrite whatever another tab had just saved
+     * with whatever this tab happened to be holding.
+     */
+    async updateCommerce(
+      productId: string,
+      values: {
+        amountCents: number | null;
+        downloadLimit: number | null;
+        membersIncluded: boolean;
+      },
+    ): Promise<void> {
+      await db.transaction(async (tx) => {
+        await tx
+          .update(products)
+          .set({
+            downloadLimit: values.downloadLimit,
+            membersIncluded: values.membersIncluded,
+          })
+          .where(eq(products.id, productId));
+
+        /*
+         * Prices are append-only: the old row is deactivated, never
+         * edited. A receipt from last month has to keep meaning what it
+         * said, and an UPDATE would rewrite history under it.
+         */
+        await tx
+          .update(prices)
+          .set({ active: false })
+          .where(eq(prices.productId, productId));
+
+        if (values.amountCents !== null) {
+          await tx.insert(prices).values({
+            productId,
+            amountCents: values.amountCents,
+            currency: 'USD',
+            interval: 'one_time',
+            active: true,
+          });
+        }
+      });
+    },
+
     async detail(slug: string): Promise<ProductDetail | null> {
       const [product] = await db
         .select({
@@ -119,8 +282,17 @@ export function createAdminProductsRepository(db: Db) {
           level: products.level,
           status: products.status,
           isFree: products.isFree,
+          membersIncluded: products.membersIncluded,
+          downloadLimit: products.downloadLimit,
           includesAnswerSheet: products.includesAnswerSheet,
           thumbnailKey: products.thumbnailKey,
+          trackName: sql<string | null>`(
+            select t.name from product_tracks pt
+            join tracks t on t.id = pt.track_id
+            where pt.product_id = ${products.id}
+            order by t.sort_order, t.name
+            limit 1
+          )`,
           amountCents: activePrice.amountCents,
           currency: activePrice.currency,
         })

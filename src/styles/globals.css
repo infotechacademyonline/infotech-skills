@@ -312,6 +312,26 @@
 }
 
 @layer utilities {
+  /*
+   * A scroll region with no visible bar.
+   *
+   * Only for a short, fixed list that nearly always fits - the admin
+   * rail - where a bar is pure noise 99% of the time. The element still
+   * SCROLLS: wheel, trackpad, touch and keyboard all work, so nothing
+   * becomes unreachable on a short screen. Never put this on a region
+   * whose length is driven by data, where the bar is the only clue that
+   * there is more below.
+   */
+  .scrollbar-none {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .scrollbar-none::-webkit-scrollbar {
+    width: 0;
+    height: 0;
+  }
+
   .sr-only-isk {
     position: absolute;
     width: 1px;

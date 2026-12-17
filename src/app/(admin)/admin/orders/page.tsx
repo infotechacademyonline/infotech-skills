@@ -1,134 +1,354 @@
 /**
  * (admin)/admin/orders/page.tsx
- * Recent orders, and the one place money can be sent back.
+ * Every order, and the one somebody has opened.
  *
- * The list is readable by any staff member; the refund form is only
- * rendered for `admin`, and the action behind it checks again. Hiding a
- * button is a courtesy to the person using the panel, never a control.
+ * The page staff reach for when a customer says "I paid and got
+ * nothing", so the two things it must make obvious are what the payment
+ * did and whether access is live.
  */
+
+import { Receipt } from 'lucide-react';
 import type { Metadata } from 'next';
-import { Card } from '@/components/ui/card';
-import { RefundForm } from '@/features/admin/refund-form';
+import Link from 'next/link';
+import { Avatar, displayNameOf } from '@/components/ui/avatar';
+import { getDb } from '@/db';
+import { OrderPanel } from '@/features/admin/components/order-panel';
+import {
+  EmptyState,
+  FilterTabs,
+  PageHead,
+  Pager,
+  PageStat,
+  StatRow,
+} from '@/features/admin/components/page-chrome';
 import { canRefund } from '@/features/admin/roles';
-import { adminOrders } from '@/features/admin/server';
 import { requireStaff } from '@/features/admin/server/guard';
-import { formatCents } from '@/lib/money';
+import {
+  type OrderView,
+  readOrderDetail,
+  readOrderSummary,
+  readOrders,
+  readOrderViewCounts,
+} from '@/features/admin/server/order-board';
 
 export const metadata: Metadata = { title: 'Orders' };
 export const dynamic = 'force-dynamic';
 
-const when = new Intl.DateTimeFormat('en-GB', {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-  timeZone: 'UTC',
-});
+const PER_PAGE = 12;
+const WINDOW_DAYS = 30;
+const ZONE = 'Africa/Lagos';
+
+const VIEWS: Record<OrderView, string> = {
+  all: 'All',
+  paid: 'Paid',
+  failed: 'Failed',
+  free: 'Free',
+  refunded: 'Refunded',
+};
+
+function isView(value: unknown): value is OrderView {
+  return typeof value === 'string' && value in VIEWS;
+}
+
+const TONE: Record<string, string> = {
+  paid: 'bg-success/15 text-success',
+  pending: 'bg-warning/15 text-warning',
+  failed: 'bg-danger/15 text-danger',
+  refunded: 'bg-danger/15 text-danger',
+  partially_refunded: 'bg-warning/15 text-warning',
+};
+
+const WORDS: Record<string, string> = {
+  paid: 'Paid',
+  pending: 'Pending',
+  failed: 'Failed',
+  refunded: 'Refunded',
+  partially_refunded: 'Part refund',
+};
+
+function money(cents: number, currency: string): string {
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: (currency || 'USD').toUpperCase(),
+  }).format(cents / 100);
+}
+
+function when(date: Date): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: ZONE,
+  }).format(date);
+}
 
 export default async function OrdersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ email?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const staff = await requireStaff();
-  const { email } = await searchParams;
-  const wanted = email?.trim() ?? '';
 
-  const { orders, more } = await adminOrders().list({
-    limit: 50,
-    ...(wanted === '' ? {} : { email: wanted }),
-  });
+  const params = await searchParams;
+  const view: OrderView = isView(params.view) ? params.view : 'all';
+  const query = typeof params.q === 'string' ? params.q : '';
+  const page = Math.max(1, Number(params.page) || 1);
+  const openNumber = Number(params.order) || null;
 
-  const mayRefund = canRefund(staff.role);
+  const db = getDb();
+  const since = new Date(Date.now() - WINDOW_DAYS * 86_400_000);
+
+  const [summary, counts, listed, open] = await Promise.all([
+    readOrderSummary(db, since),
+    readOrderViewCounts(db),
+    readOrders(db, {
+      view,
+      query,
+      limit: PER_PAGE,
+      offset: (page - 1) * PER_PAGE,
+    }),
+    openNumber ? readOrderDetail(db, openNumber) : Promise.resolve(null),
+  ]);
+
+  function href(changes: Record<string, string | number | null>): string {
+    const merged: Record<string, string | number | null> = {
+      view: view === 'all' ? null : view,
+      q: query || null,
+      order: openNumber,
+      page: page > 1 ? page : null,
+      ...changes,
+    };
+
+    const next = new URLSearchParams();
+    for (const [key, value] of Object.entries(merged)) {
+      if (value === null || value === '' || value === undefined) continue;
+      if (key === 'page' && Number(value) <= 1) continue;
+      next.set(key, String(value));
+    }
+
+    const search = next.toString();
+    return search ? `/admin/orders?${search}` : '/admin/orders';
+  }
 
   return (
     <>
-      <h1 className="text-fg mb-2 text-2xl font-bold tracking-tight">Orders</h1>
-      <p className="text-fg-muted mb-6 text-sm">
-        Newest first. Refunding is limited to admins. Leave the amount blank for
-        a full refund, or enter a smaller amount in cents for a partial refund.
-      </p>
+      <PageHead
+        eyebrow="Commerce"
+        title="Orders"
+        blurb="Stripe holds the money. This list decides who gets access."
+        actions={
+          <Link
+            href="/api/admin/orders/export"
+            prefetch={false}
+            className="border-border-default text-fg hover:border-accent hover:text-accent inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-medium transition-colors"
+          >
+            Export CSV
+          </Link>
+        }
+      />
 
-      <form method="get" className="mb-8 flex flex-wrap items-end gap-2">
-        <label className="flex-1 text-sm">
-          <span className="text-fg mb-1 block font-medium">
-            Filter by email (optional)
-          </span>
-          <input
-            type="email"
-            name="email"
-            defaultValue={wanted}
-            placeholder="customer@example.com"
-            className="border-border bg-surface text-fg w-full rounded-md border px-3 py-2 text-sm"
+      <StatRow>
+        <PageStat
+          label={`Gross sales · ${WINDOW_DAYS} days`}
+          value={money(summary.grossCents, 'USD')}
+          tone="dark"
+        />
+        <PageStat label="Paid" value={summary.paid} />
+        <PageStat
+          label="Failed payments"
+          value={summary.failed}
+          tone={summary.failed > 0 ? 'warning' : 'plain'}
+        />
+        <PageStat
+          label="Refunded"
+          value={money(summary.refundedCents, 'USD')}
+        />
+      </StatRow>
+
+      <div className="grid items-start gap-5 xl:grid-cols-[1.9fr_1fr]">
+        <section className="border-border-default bg-bg-raised overflow-hidden rounded-2xl border shadow-sm">
+          <div className="flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between">
+            <FilterTabs
+              label="Filter orders"
+              active={view}
+              tabs={(Object.keys(VIEWS) as OrderView[]).map((key) => ({
+                key,
+                label: VIEWS[key],
+                count: counts[key],
+                href: href({ view: key, page: 1 }),
+              }))}
+            />
+
+            {/* A GET form, so the search lands in the URL and the result
+                is a link somebody can send to a colleague. */}
+            <search className="shrink-0">
+              <form action="/admin/orders">
+                {view === 'all' ? null : (
+                  <input type="hidden" name="view" value={view} />
+                )}
+                <input
+                  type="search"
+                  name="q"
+                  defaultValue={query}
+                  placeholder="Order ID or email"
+                  aria-label="Search orders by reference or email"
+                  className="border-border-default bg-bg focus:border-accent w-full rounded-xl border px-3 py-2 text-sm outline-none lg:w-56"
+                />
+              </form>
+            </search>
+          </div>
+
+          {listed.rows.length === 0 ? (
+            <div className="p-4 pt-0">
+              <EmptyState
+                icon={<Receipt className="size-5" />}
+                title={
+                  query ? `Nothing matches “${query}”` : 'No orders here yet'
+                }
+                blurb={
+                  query
+                    ? 'Try the full order reference, or the buyer’s email address.'
+                    : 'When somebody buys a workbook, the order appears here.'
+                }
+              />
+            </div>
+          ) : (
+            <>
+              <table className="w-full border-collapse text-sm">
+                <caption className="sr-only">Orders, newest first</caption>
+                <thead>
+                  <tr className="border-border-default border-b">
+                    <th
+                      scope="col"
+                      className="text-fg-muted px-5 py-3 text-left font-medium"
+                    >
+                      Customer
+                    </th>
+                    <th
+                      scope="col"
+                      className="text-fg-muted px-3 py-3 text-left font-medium"
+                    >
+                      Order
+                    </th>
+                    <th
+                      scope="col"
+                      className="text-fg-muted px-3 py-3 text-left font-medium"
+                    >
+                      Status
+                    </th>
+                    <th
+                      scope="col"
+                      className="text-fg-muted px-5 py-3 text-right font-medium"
+                    >
+                      Total
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {listed.rows.map((row) => (
+                    <tr
+                      key={row.id}
+                      className={`border-border-default border-b last:border-0 ${
+                        row.number === openNumber ? 'bg-accent-subtle' : ''
+                      }`}
+                    >
+                      <td className="px-5 py-3">
+                        <Link
+                          href={href({ order: row.number })}
+                          className="flex items-center gap-3"
+                        >
+                          <Avatar
+                            name={row.customerName}
+                            email={row.email}
+                            size="sm"
+                          />
+                          <span className="min-w-0">
+                            <span className="text-fg block truncate font-semibold">
+                              {displayNameOf(row.customerName, row.email)}
+                            </span>
+                            <span className="text-fg-muted block truncate text-xs">
+                              {row.productTitle ?? `${row.itemCount} items`}
+                            </span>
+                          </span>
+                        </Link>
+                      </td>
+
+                      <td className="px-3 py-3">
+                        <span className="text-fg-muted block font-mono text-xs whitespace-nowrap">
+                          ISK-{row.number}
+                        </span>
+                        <span className="text-fg-subtle block text-xs whitespace-nowrap">
+                          {when(row.createdAt)}
+                        </span>
+                      </td>
+
+                      <td className="px-3 py-3">
+                        <span
+                          className={`inline-block rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap ${
+                            TONE[row.status] ?? 'bg-bg-sunken text-fg-muted'
+                          }`}
+                        >
+                          {WORDS[row.status] ?? row.status}
+                        </span>
+                      </td>
+
+                      <td className="text-fg px-5 py-3 text-right font-semibold whitespace-nowrap">
+                        {money(row.totalCents, row.currency)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+
+              <Pager
+                noun="orders"
+                shown={listed.rows.length}
+                total={listed.total}
+                previousHref={page > 1 ? href({ page: page - 1 }) : null}
+                nextHref={
+                  page * PER_PAGE < listed.total
+                    ? href({ page: page + 1 })
+                    : null
+                }
+              />
+            </>
+          )}
+        </section>
+
+        {open ? (
+          <OrderPanel
+            canRefund={canRefund(staff.role)}
+            order={{
+              id: open.id,
+              number: open.number,
+              customerName: open.customerName,
+              email: open.email,
+              status: open.status,
+              totalCents: open.totalCents,
+              subtotalCents: open.subtotalCents,
+              currency: open.currency,
+              createdAt: open.createdAt.toISOString(),
+              lines: open.lines.map((line) => ({
+                title: line.title,
+                quantity: line.quantity,
+                unitAmountCents: line.unitAmountCents,
+              })),
+              downloadsUsed: open.downloadsUsed,
+              downloadLimit: open.downloadLimit,
+              hasAccess: open.hasAccess,
+            }}
           />
-        </label>
-        <button
-          type="submit"
-          className="bg-accent text-accent-fg rounded-md px-4 py-2 text-sm font-medium"
-        >
-          Filter
-        </button>
-      </form>
-
-      {orders.length === 0 ? (
-        <Card className="p-6">
-          <p className="text-fg text-sm font-semibold">No orders</p>
-          <p className="text-fg-muted mt-1 text-xs">
-            {wanted === ''
-              ? 'Nothing has been bought yet.'
-              : `Nothing bought by ${wanted}.`}
-          </p>
-        </Card>
-      ) : (
-        <ul className="flex list-none flex-col gap-2 p-0">
-          {orders.map((order) => (
-            <li key={order.id}>
-              <Card className="p-4">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <p className="text-fg text-sm font-semibold">
-                    {formatCents(order.totalCents, order.currency)} ·{' '}
-                    {order.email}
-                  </p>
-                  <time
-                    dateTime={order.createdAt.toISOString()}
-                    className="text-fg-subtle text-xs"
-                  >
-                    {when.format(order.createdAt)} UTC
-                  </time>
-                </div>
-
-                <p className="text-fg-muted mt-1 text-xs">
-                  <span className="font-mono">{order.status}</span> ·{' '}
-                  <span className="font-mono">{order.id}</span>
-                </p>
-
-                {/*
-                  Only a paid order can be refunded, and only an admin
-                  sees the form. Everyone else is told why there is no
-                  button, rather than being left wondering.
-                */}
-                {order.status === 'paid' && mayRefund && (
-                  <RefundForm
-                    orderId={order.id}
-                    label={formatCents(order.totalCents, order.currency)}
-                    email={order.email}
-                  />
-                )}
-
-                {order.status === 'paid' && !mayRefund && (
-                  <p className="text-fg-subtle mt-2 text-xs">
-                    Refunding needs the admin role.
-                  </p>
-                )}
-              </Card>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {more && (
-        <p className="text-fg-subtle mt-4 text-xs">
-          Showing the 50 most recent. Paging further back is not built yet.
-        </p>
-      )}
+        ) : (
+          <aside className="border-border-default bg-bg-raised rounded-2xl border p-5 shadow-sm">
+            <h2 className="text-fg font-semibold">Open an order</h2>
+            <p className="text-fg-muted mt-2 text-sm">
+              Pick one on the left to see what was bought, whether access is
+              live, and to refund it.
+            </p>
+          </aside>
+        )}
+      </div>
     </>
   );
 }
