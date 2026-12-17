@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { LegalPage, LegalSection } from '@/features/legal/legal-page';
 
 export const metadata: Metadata = { title: 'Cookie policy' };
+export const dynamic = 'force-dynamic';
 
 export default function CookiesPage() {
   return (

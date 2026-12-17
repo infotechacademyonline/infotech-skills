@@ -23,6 +23,8 @@ import { startGuestCheckoutAction } from '@/features/checkout/server/guest-check
 
 const EMPTY: CheckoutFormState = {};
 
+export const dynamic = 'force-dynamic';
+
 export default function CartPage() {
   const [items, setItems] = useState<CartItemDraft[]>([]);
   const [email, setEmail] = useState('');

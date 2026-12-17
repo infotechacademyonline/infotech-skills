@@ -16,6 +16,7 @@ export const metadata: Metadata = {
   title: 'Pricing',
   description: 'Choose how you want to learn with Infotech Skills.',
 };
+export const dynamic = 'force-dynamic';
 
 const tiers = [
   {
