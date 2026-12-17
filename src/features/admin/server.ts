@@ -27,6 +27,7 @@ export type { MemberSummary } from './server/members';
 export type { OrderListRow } from './server/orders';
 export type { AdminStats, TopProduct } from './server/stats';
 
+import { readRevenueSeries } from '@/features/orders/server/series';
 import { readAdminStats } from './server/stats';
 
 export type {
@@ -66,7 +67,11 @@ export function adminOrders(db: Db = getDb()) {
  * adding a thought. `now` is passed through for the tests.
  */
 export function adminStats(db: Db = getDb()) {
-  return { read: (now?: Date) => readAdminStats(db, now) };
+  return {
+    read: (now?: Date) => readAdminStats(db, now),
+    /** Day-by-day takings for the dashboard's charts. See server/series. */
+    series: (now?: Date, days?: number) => readRevenueSeries(db, now, days),
+  };
 }
 
 export function adminProducts(db: Db = getDb()) {

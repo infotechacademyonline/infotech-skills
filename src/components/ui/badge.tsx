@@ -11,7 +11,7 @@
 import { cn } from 'cn';
 import type { HTMLAttributes } from 'react';
 
-export type BadgeTone = 'neutral' | 'free' | 'success' | 'warning';
+export type BadgeTone = 'neutral' | 'free' | 'success' | 'warning' | 'danger';
 
 const tones: Record<BadgeTone, string> = {
   neutral: 'bg-bg-sunken text-fg-muted border-border-default',
@@ -23,6 +23,13 @@ const tones: Record<BadgeTone, string> = {
   free: 'bg-success/10 text-success border-success/30',
   success: 'bg-success/10 text-success border-success/30',
   warning: 'bg-warning/10 text-warning border-warning/30',
+  /*
+   * Added for order status. A refunded or failed order is not "in
+   * progress", and showing it amber alongside genuinely pending ones
+   * means the one state a customer might need to act on looks like the
+   * one that needs nothing. Three meanings need three colours.
+   */
+  danger: 'bg-danger/10 text-danger border-danger/30',
 };
 
 export interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {

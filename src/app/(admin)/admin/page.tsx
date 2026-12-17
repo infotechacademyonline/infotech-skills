@@ -30,6 +30,7 @@ import {
 import Link from 'next/link';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
+import { Donut, Sparkline, TrendArea } from '@/components/ui/chart';
 import { Stat } from '@/components/ui/stat';
 import { attentionItems, compare } from '@/features/admin/dashboard-math';
 import { adminStats } from '@/features/admin/server';
@@ -39,14 +40,51 @@ import { formatCents } from '@/lib/money';
 export const dynamic = 'force-dynamic';
 
 const WINDOW_LABEL = 'the 30 days before';
+const WINDOW_DAYS = 30;
+
+/** "2026-06-15" to "15 Jun", for an axis that has to stay narrow. */
+function shortDate(iso: string): string {
+  const parsed = new Date(`${iso}T00:00:00.000Z`);
+
+  return Number.isNaN(parsed.getTime())
+    ? iso
+    : new Intl.DateTimeFormat('en-GB', {
+        day: 'numeric',
+        month: 'short',
+        timeZone: 'UTC',
+      }).format(parsed);
+}
 
 export default async function AdminOverviewPage() {
   /* Checked here, not only in the layout. See features/admin/server/guard. */
   const staff = await requireStaff();
 
-  const stats = await adminStats().read();
+  /*
+   * Fired together. The figures and the shapes are independent queries,
+   * so awaiting them in turn would add the two latencies up for nothing.
+   */
+  const [stats, series] = await Promise.all([
+    adminStats().read(),
+    adminStats().series(undefined, WINDOW_DAYS),
+  ]);
 
   const needsAttention = attentionItems(stats.attention);
+
+  const dailyRevenue = series.map((point) => point.cents);
+  const dailyOrders = series.map((point) => point.orders);
+
+  /*
+   * Four labels across thirty days: the first, last, and two in between.
+   * Every date would be unreadable, and a chart whose axis cannot be
+   * read is decoration.
+   */
+  const ticks = [0, 10, 20, series.length - 1]
+    .map((index) => series[index]?.day)
+    .filter((day): day is string => Boolean(day))
+    .map((day) => shortDate(day));
+
+  /* Whether anything at all happened in the window. */
+  const hasSales = dailyRevenue.some((cents) => cents > 0);
 
   return (
     <>
@@ -85,6 +123,12 @@ export default async function AdminOverviewPage() {
               ...compare(stats.revenue.current, stats.revenue.previous),
               label: WINDOW_LABEL,
             }}
+            chart={
+              <Sparkline
+                values={dailyRevenue}
+                label={`Daily takings over the last ${WINDOW_DAYS} days`}
+              />
+            }
           />
           <Stat
             label="Paid orders"
@@ -93,6 +137,13 @@ export default async function AdminOverviewPage() {
               ...compare(stats.paidOrders.current, stats.paidOrders.previous),
               label: WINDOW_LABEL,
             }}
+            chart={
+              <Sparkline
+                values={dailyOrders}
+                tone="success"
+                label={`Orders a day over the last ${WINDOW_DAYS} days`}
+              />
+            }
           />
           <Stat
             label="New customers"
@@ -154,6 +205,115 @@ export default async function AdminOverviewPage() {
             ))}
           </ul>
         )}
+      </section>
+
+      {/*
+        The shape of the month, and what the catalogue looks like.
+
+        Deliberately BELOW "needs a human" and above "selling best". The
+        page's rule is that the urgent thing goes where the eye lands
+        first; a revenue chart is the pleasant kind of information, however
+        large it is drawn.
+      */}
+      <section aria-labelledby="shape" className="mb-8">
+        <h2 id="shape" className="sr-only">
+          How the month looked
+        </h2>
+
+        <div className="grid gap-3 lg:grid-cols-[2fr_1fr]">
+          <Card className="p-5">
+            <div className="mb-4 flex items-baseline justify-between gap-3">
+              <div>
+                <h3 className="text-fg text-sm font-semibold">Takings</h3>
+                <p className="text-fg-subtle text-xs">
+                  Day by day, last {WINDOW_DAYS} days
+                </p>
+              </div>
+              <p className="text-fg text-xl font-bold tracking-tight">
+                {formatCents(stats.revenue.current, stats.currency)}
+              </p>
+            </div>
+
+            {hasSales ? (
+              <TrendArea
+                values={dailyRevenue}
+                ticks={ticks}
+                label={`Takings for each of the last ${WINDOW_DAYS} days, in ${stats.currency}`}
+              />
+            ) : (
+              /*
+               * An empty state rather than a flat line along the middle.
+               * A chart of thirty zeroes looks like a broken chart, and
+               * somebody would spend an afternoon debugging it.
+               */
+              <p className="text-fg-muted py-12 text-center text-sm">
+                Nothing has sold in the last {WINDOW_DAYS} days, so there is no
+                shape to draw yet.
+              </p>
+            )}
+          </Card>
+
+          <Card className="flex flex-col p-5">
+            <h3 className="text-fg text-sm font-semibold">Catalogue</h3>
+            <p className="text-fg-subtle mb-2 text-xs">
+              What is on sale, and what is not
+            </p>
+
+            <div className="mx-auto w-40 py-2">
+              <Donut
+                label={`${stats.catalogue.published} published and ${stats.catalogue.draft} draft products`}
+                centreValue={String(
+                  stats.catalogue.published + stats.catalogue.draft,
+                )}
+                centreLabel="products"
+                slices={[
+                  {
+                    label: 'Published',
+                    value: stats.catalogue.published,
+                    tone: 'accent',
+                  },
+                  {
+                    label: 'Draft',
+                    value: stats.catalogue.draft,
+                    tone: 'muted',
+                  },
+                ]}
+              />
+            </div>
+
+            <dl className="mt-auto flex list-none flex-col gap-1.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-fg-muted flex items-center gap-2">
+                  <span className="bg-accent size-2 rounded-full" />
+                  On sale
+                </dt>
+                <dd className="text-fg font-semibold">
+                  {stats.catalogue.published}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-fg-muted flex items-center gap-2">
+                  <span className="bg-border-strong size-2 rounded-full" />
+                  Draft
+                </dt>
+                <dd className="text-fg font-semibold">
+                  {stats.catalogue.draft}
+                </dd>
+              </div>
+              {stats.attention.publishedWithoutFile > 0 ? (
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="text-warning flex items-center gap-2">
+                    <span className="bg-warning size-2 rounded-full" />
+                    On sale with no file
+                  </dt>
+                  <dd className="text-warning font-semibold">
+                    {stats.attention.publishedWithoutFile}
+                  </dd>
+                </div>
+              ) : null}
+            </dl>
+          </Card>
+        </div>
       </section>
 
       {/* Best sellers. */}

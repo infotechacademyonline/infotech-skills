@@ -37,14 +37,24 @@ export function Stat({
   value,
   hint,
   trend,
+  chart,
 }: {
   label: string;
   value: string;
   hint?: string | undefined;
   trend?: StatTrend | undefined;
+  /**
+   * An optional sparkline, shown beside the figure on wide cards.
+   *
+   * A slot rather than a `values: number[]` prop, so this component
+   * stays ignorant of charts. Taking the numbers would mean deciding
+   * here which chart suits them, and then every new chart shape is a
+   * new branch inside a component whose job is one number.
+   */
+  chart?: React.ReactNode;
 }) {
   return (
-    <Card className="p-5">
+    <Card className="flex flex-col p-5">
       <p className="text-fg-subtle text-xs font-medium tracking-wide uppercase">
         {label}
       </p>
@@ -53,6 +63,21 @@ export function Stat({
       {trend ? <TrendLine trend={trend} /> : null}
 
       {hint ? <p className="text-fg-muted mt-1 text-xs">{hint}</p> : null}
+
+      {/*
+       * UNDERNEATH, full width - not beside the figure.
+       *
+       * Beside was tried first and looked fine in isolation. On the real
+       * dashboard, four of these share a row next to a sidebar, which
+       * leaves each card about 130px; the chart took 112 of them and the
+       * trend wrapped straight through it. A sparkline is support for the
+       * number above it, so it gets the leftovers of the card's height
+       * rather than competing for its width.
+       *
+       * `mt-auto` pins it to the bottom, so cards in a row line their
+       * charts up even when one has a hint and another does not.
+       */}
+      {chart ? <div className="mt-auto pt-3">{chart}</div> : null}
     </Card>
   );
 }
