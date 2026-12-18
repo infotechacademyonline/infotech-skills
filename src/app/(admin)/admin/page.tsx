@@ -287,7 +287,7 @@ export default async function AdminOverviewPage({
           Money and growth
         </h2>
 
-        <div className="grid gap-4 lg:grid-cols-[1.9fr_1fr]">
+        <div className="grid gap-4 lg:grid-cols-[1.9fr_1fr] [&>*]:min-w-0">
           <div className="bg-navy-900 text-on-navy rounded-3xl p-6 sm:p-7">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
@@ -416,7 +416,7 @@ export default async function AdminOverviewPage({
         aria-labelledby="attention-heading"
         className="mb-4 scroll-mt-6"
       >
-        <div className="grid gap-4 lg:grid-cols-[1.9fr_1fr]">
+        <div className="grid gap-4 lg:grid-cols-[1.9fr_1fr] [&>*]:min-w-0">
           <Card className="p-6">
             <div className="mb-4 flex items-center justify-between gap-3">
               <h2
@@ -541,7 +541,7 @@ export default async function AdminOverviewPage({
       {/* ---------------------------------------------------------- */}
       <section
         aria-labelledby="recent"
-        className="grid gap-4 lg:grid-cols-[1.9fr_1fr]"
+        className="grid gap-4 lg:grid-cols-[1.9fr_1fr] [&>*]:min-w-0"
       >
         <Card className="p-0">
           <div className="flex items-center justify-between gap-3 p-6 pb-4">

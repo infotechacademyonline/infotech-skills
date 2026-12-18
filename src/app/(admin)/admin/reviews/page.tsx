@@ -101,7 +101,14 @@ export default async function ReviewsPage() {
         />
       </StatRow>
 
-      <div className="grid items-start gap-5 xl:grid-cols-[1.9fr_1fr]">
+      {/*
+        [min-w-0] A grid child is min-width:auto by default, so it grows
+        to fit its widest content instead of letting an inner
+        overflow-x-auto scroll. That one missing rule both stretched the
+        dashboard past the viewport and clipped the last table column
+        elsewhere. The class name carries the fix; this says why.
+      */}
+      <div className="grid items-start gap-5 xl:grid-cols-[1.9fr_1fr] [&>*]:min-w-0">
         <section>
           <h2 className="text-fg mb-3 font-semibold">Queue</h2>
 

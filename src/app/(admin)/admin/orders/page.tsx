@@ -166,7 +166,14 @@ export default async function OrdersPage({
         />
       </StatRow>
 
-      <div className="grid items-start gap-5 xl:grid-cols-[1.9fr_1fr]">
+      {/*
+        [min-w-0] A grid child is min-width:auto by default, so it grows
+        to fit its widest content instead of letting an inner
+        overflow-x-auto scroll. That one missing rule both stretched the
+        dashboard past the viewport and clipped the last table column
+        elsewhere. The class name carries the fix; this says why.
+      */}
+      <div className="grid items-start gap-5 xl:grid-cols-[1.9fr_1fr] [&>*]:min-w-0">
         <section className="border-border-default bg-bg-raised overflow-hidden rounded-2xl border shadow-sm">
           <div className="flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between">
             <FilterTabs
@@ -215,91 +222,108 @@ export default async function OrdersPage({
             </div>
           ) : (
             <>
-              <table className="w-full border-collapse text-sm">
-                <caption className="sr-only">Orders, newest first</caption>
-                <thead>
-                  <tr className="border-border-default border-b">
-                    <th
-                      scope="col"
-                      className="text-fg-muted px-5 py-3 text-left font-medium"
-                    >
-                      Customer
-                    </th>
-                    <th
-                      scope="col"
-                      className="text-fg-muted px-3 py-3 text-left font-medium"
-                    >
-                      Order
-                    </th>
-                    <th
-                      scope="col"
-                      className="text-fg-muted px-3 py-3 text-left font-medium"
-                    >
-                      Status
-                    </th>
-                    <th
-                      scope="col"
-                      className="text-fg-muted px-5 py-3 text-right font-medium"
-                    >
-                      Total
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {listed.rows.map((row) => (
-                    <tr
-                      key={row.id}
-                      className={`border-border-default border-b last:border-0 ${
-                        row.number === openNumber ? 'bg-accent-subtle' : ''
-                      }`}
-                    >
-                      <td className="px-5 py-3">
-                        <Link
-                          href={href({ order: row.number })}
-                          className="flex items-center gap-3"
-                        >
-                          <Avatar
-                            name={row.customerName}
-                            email={row.email}
-                            size="sm"
-                          />
-                          <span className="min-w-0">
-                            <span className="text-fg block truncate font-semibold">
-                              {displayNameOf(row.customerName, row.email)}
-                            </span>
-                            <span className="text-fg-muted block truncate text-xs">
-                              {row.productTitle ?? `${row.itemCount} items`}
-                            </span>
-                          </span>
-                        </Link>
-                      </td>
-
-                      <td className="px-3 py-3">
-                        <span className="text-fg-muted block font-mono text-xs whitespace-nowrap">
-                          ISK-{row.number}
-                        </span>
-                        <span className="text-fg-subtle block text-xs whitespace-nowrap">
-                          {when(row.createdAt)}
-                        </span>
-                      </td>
-
-                      <td className="px-3 py-3">
-                        <span
-                          className={`inline-block rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap ${
-                            TONE[row.status] ?? 'bg-bg-sunken text-fg-muted'
-                          }`}
-                        >
-                          {WORDS[row.status] ?? row.status}
-                        </span>
-                      </td>
-
-                      <td className="text-fg px-5 py-3 text-right font-semibold whitespace-nowrap">
-                        {money(row.totalCents, row.currency)}
-                      </td>
+              {/* Scrollable rather than clipped: the section around
+                  this has overflow-hidden, which cut the last column
+                  off with no way to reach it. */}
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[34rem] table-fixed border-collapse text-sm">
+                  {/*
+                    Stated widths. Sized to its content the table lets
+                    one long email widen the first column until Total is
+                    pushed off the edge, so a desktop reader has to
+                    scroll sideways through four columns.
+                  */}
+                  <colgroup>
+                    <col />
+                    <col className="w-[7.5rem]" />
+                    <col className="w-[7rem]" />
+                    <col className="w-[6rem]" />
+                  </colgroup>
+                  <caption className="sr-only">Orders, newest first</caption>
+                  <thead>
+                    <tr className="border-border-default border-b">
+                      <th
+                        scope="col"
+                        className="text-fg-muted px-5 py-3 text-left font-medium"
+                      >
+                        Customer
+                      </th>
+                      <th
+                        scope="col"
+                        className="text-fg-muted px-3 py-3 text-left font-medium"
+                      >
+                        Order
+                      </th>
+                      <th
+                        scope="col"
+                        className="text-fg-muted px-3 py-3 text-left font-medium"
+                      >
+                        Status
+                      </th>
+                      <th
+                        scope="col"
+                        className="text-fg-muted px-5 py-3 text-right font-medium"
+                      >
+                        Total
+                      </th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {listed.rows.map((row) => (
+                      <tr
+                        key={row.id}
+                        className={`border-border-default border-b last:border-0 ${
+                          row.number === openNumber ? 'bg-accent-subtle' : ''
+                        }`}
+                      >
+                        <td className="px-5 py-3">
+                          <Link
+                            href={href({ order: row.number })}
+                            className="flex items-center gap-3"
+                          >
+                            <Avatar
+                              name={row.customerName}
+                              email={row.email}
+                              size="sm"
+                            />
+                            <span className="min-w-0">
+                              <span className="text-fg block truncate font-semibold">
+                                {displayNameOf(row.customerName, row.email)}
+                              </span>
+                              <span className="text-fg-muted block truncate text-xs">
+                                {row.productTitle ?? `${row.itemCount} items`}
+                              </span>
+                            </span>
+                          </Link>
+                        </td>
+
+                        <td className="px-3 py-3">
+                          <span className="text-fg-muted block font-mono text-xs whitespace-nowrap">
+                            ISK-{row.number}
+                          </span>
+                          <span className="text-fg-subtle block text-xs whitespace-nowrap">
+                            {when(row.createdAt)}
+                          </span>
+                        </td>
+
+                        <td className="px-3 py-3">
+                          <span
+                            className={`inline-block rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap ${
+                              TONE[row.status] ?? 'bg-bg-sunken text-fg-muted'
+                            }`}
+                          >
+                            {WORDS[row.status] ?? row.status}
+                          </span>
+                        </td>
+
+                        <td className="text-fg px-5 py-3 text-right font-semibold whitespace-nowrap">
+                          {money(row.totalCents, row.currency)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
 
               <Pager
                 noun="orders"

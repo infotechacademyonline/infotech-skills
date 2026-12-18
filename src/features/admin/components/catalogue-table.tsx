@@ -157,125 +157,131 @@ export function CatalogueTable({
         </p>
       ) : null}
 
-      <table className="w-full border-collapse text-sm">
-        <caption id={headingId} className="sr-only">
-          Workbooks in the catalogue
-        </caption>
-        <thead>
-          <tr className="border-border-default border-b">
-            <th scope="col" className="w-10 px-5 py-3">
-              <input
-                type="checkbox"
-                checked={everySelected}
-                onChange={toggleAll}
-                aria-label="Select every workbook on this page"
-                className="accent-accent size-4 align-middle"
-              />
-            </th>
-            <th
-              scope="col"
-              className="text-fg-muted px-3 py-3 text-left font-medium"
-            >
-              Workbook
-            </th>
-            <th
-              scope="col"
-              className="text-fg-muted px-3 py-3 text-right font-medium"
-            >
-              Price
-            </th>
-            <th
-              scope="col"
-              className="text-fg-muted hidden px-3 py-3 text-left font-medium sm:table-cell"
-            >
-              Members
-            </th>
-            <th
-              scope="col"
-              className="text-fg-muted px-5 py-3 text-right font-medium"
-            >
-              File
-            </th>
-          </tr>
-        </thead>
-
-        <tbody>
-          {rows.map((row) => {
-            const ticked = selected.includes(row.slug);
-            const open = row.slug === editingSlug;
-            const broken = row.status === 'published' && !row.hasCurrentVersion;
-
-            return (
-              <tr
-                key={row.id}
-                className={cn(
-                  'border-border-default border-b last:border-0',
-                  open ? 'bg-accent-subtle' : ticked ? 'bg-bg-sunken' : null,
-                )}
+      {/* Scrollable rather than clipped. */}
+      <div className="overflow-x-auto rounded-b-2xl">
+        <table className="w-full min-w-[44rem] border-collapse text-sm">
+          <caption id={headingId} className="sr-only">
+            Workbooks in the catalogue
+          </caption>
+          <thead>
+            <tr className="border-border-default border-b">
+              <th scope="col" className="w-10 px-5 py-3">
+                <input
+                  type="checkbox"
+                  checked={everySelected}
+                  onChange={toggleAll}
+                  aria-label="Select every workbook on this page"
+                  className="accent-accent size-4 align-middle"
+                />
+              </th>
+              <th
+                scope="col"
+                className="text-fg-muted px-3 py-3 text-left font-medium"
               >
-                <td className="px-5 py-3 align-middle">
-                  <input
-                    type="checkbox"
-                    checked={ticked}
-                    onChange={() => toggle(row.slug)}
-                    aria-label={`Select ${row.title}`}
-                    className="accent-accent size-4 align-middle"
-                  />
-                </td>
+                Workbook
+              </th>
+              <th
+                scope="col"
+                className="text-fg-muted px-3 py-3 text-right font-medium"
+              >
+                Price
+              </th>
+              <th
+                scope="col"
+                className="text-fg-muted hidden px-3 py-3 text-left font-medium sm:table-cell"
+              >
+                Members
+              </th>
+              <th
+                scope="col"
+                className="text-fg-muted px-5 py-3 text-right font-medium"
+              >
+                File
+              </th>
+            </tr>
+          </thead>
 
-                <td className="px-3 py-3">
-                  <Link href={row.href} className="flex items-center gap-3">
-                    <ProductCover
-                      slug={row.slug}
-                      title={row.title}
-                      type={row.type}
-                      className="h-11 w-9 shrink-0 rounded-md"
+          <tbody>
+            {rows.map((row) => {
+              const ticked = selected.includes(row.slug);
+              const open = row.slug === editingSlug;
+              const broken =
+                row.status === 'published' && !row.hasCurrentVersion;
+
+              return (
+                <tr
+                  key={row.id}
+                  className={cn(
+                    'border-border-default border-b last:border-0',
+                    open ? 'bg-accent-subtle' : ticked ? 'bg-bg-sunken' : null,
+                  )}
+                >
+                  <td className="px-5 py-3 align-middle">
+                    <input
+                      type="checkbox"
+                      checked={ticked}
+                      onChange={() => toggle(row.slug)}
+                      aria-label={`Select ${row.title}`}
+                      className="accent-accent size-4 align-middle"
                     />
-                    <span className="min-w-0">
-                      <span className="text-fg block font-semibold">
-                        {row.title}
+                  </td>
+
+                  <td className="px-3 py-3">
+                    <Link href={row.href} className="flex items-center gap-3">
+                      <ProductCover
+                        slug={row.slug}
+                        title={row.title}
+                        type={row.type}
+                        className="h-11 w-9 shrink-0 rounded-md"
+                      />
+                      <span className="min-w-0">
+                        <span className="text-fg block font-semibold">
+                          {row.title}
+                        </span>
+                        <span className="text-fg-muted block text-xs">
+                          {[row.trackName, LEVEL_LABELS[row.level] ?? row.level]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </span>
                       </span>
-                      <span className="text-fg-muted block text-xs">
-                        {[row.trackName, LEVEL_LABELS[row.level] ?? row.level]
-                          .filter(Boolean)
-                          .join(' · ')}
+                    </Link>
+                  </td>
+
+                  <td className="text-fg px-3 py-3 text-right font-semibold whitespace-nowrap">
+                    {row.priceLabel}
+                  </td>
+
+                  <td className="hidden px-3 py-3 sm:table-cell">
+                    {row.membersIncluded ? (
+                      <span className="text-success text-xs font-medium">
+                        Included
                       </span>
-                    </span>
-                  </Link>
-                </td>
+                    ) : (
+                      <span className="text-fg-subtle text-xs">
+                        Not included
+                      </span>
+                    )}
+                  </td>
 
-                <td className="text-fg px-3 py-3 text-right font-semibold whitespace-nowrap">
-                  {row.priceLabel}
-                </td>
-
-                <td className="hidden px-3 py-3 sm:table-cell">
-                  {row.membersIncluded ? (
-                    <span className="text-success text-xs font-medium">
-                      Included
-                    </span>
-                  ) : (
-                    <span className="text-fg-subtle text-xs">Not included</span>
-                  )}
-                </td>
-
-                <td className="px-5 py-3 text-right">
-                  {broken ? (
-                    <span className="bg-danger/10 text-danger inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold">
-                      <AlertTriangle className="size-3" /> Missing
-                    </span>
-                  ) : row.hasCurrentVersion ? (
-                    <span className="bg-success/10 text-success inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold">
-                      <Check className="size-3" /> Ready
-                    </span>
-                  ) : (
-                    <span className="text-fg-subtle text-xs">—</span>
-                  )}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+                  <td className="px-5 py-3 text-right">
+                    {broken ? (
+                      <span className="bg-danger/10 text-danger inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold">
+                        <AlertTriangle className="size-3" /> Missing
+                      </span>
+                    ) : row.hasCurrentVersion ? (
+                      <span className="bg-success/10 text-success inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold">
+                        <Check className="size-3" /> Ready
+                      </span>
+                    ) : (
+                      <span className="text-fg-subtle text-xs">—</span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

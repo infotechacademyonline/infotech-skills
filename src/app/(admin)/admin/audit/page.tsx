@@ -234,7 +234,14 @@ export default async function AuditLogPage({
         </nav>
       </div>
 
-      <div className="grid items-start gap-5 xl:grid-cols-[1.9fr_1fr]">
+      {/*
+        [min-w-0] A grid child is min-width:auto by default, so it grows
+        to fit its widest content instead of letting an inner
+        overflow-x-auto scroll. That one missing rule both stretched the
+        dashboard past the viewport and clipped the last table column
+        elsewhere. The class name carries the fix; this says why.
+      */}
+      <div className="grid items-start gap-5 xl:grid-cols-[1.9fr_1fr] [&>*]:min-w-0">
         <section className="border-border-default bg-bg-raised overflow-hidden rounded-2xl border shadow-sm">
           {events.length === 0 ? (
             <div className="p-4">
@@ -319,6 +326,7 @@ export default async function AuditLogPage({
 
               <Pager
                 noun="entries"
+                one="entry"
                 shown={events.length}
                 total={total}
                 previousHref={page > 1 ? href({ page: page - 1 }) : null}
@@ -417,9 +425,14 @@ function Line({
   children: React.ReactNode;
 }) {
   return (
-    <div className="border-border-default flex items-baseline justify-between gap-4 border-b py-2 last:border-0">
+    <div className="border-border-default flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 border-b py-2 last:border-0">
       <dt className="text-fg-muted shrink-0">{label}</dt>
-      <dd className="text-fg min-w-0 truncate text-right font-medium">
+      {/*
+        Wrapped, not truncated. Who made a change is the whole point of
+        the entry, and "zz-aud-actor@example.test · edito…" answers it
+        only if you already knew the answer.
+      */}
+      <dd className="text-fg min-w-0 text-right font-medium break-all">
         {children}
       </dd>
     </div>

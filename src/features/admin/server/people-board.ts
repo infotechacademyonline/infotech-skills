@@ -46,7 +46,13 @@ export interface PersonDetail extends PersonRow {
   downloadLimit: number | null;
 }
 
-export type PeopleView = 'customers' | 'buyers' | 'members' | 'staff';
+/*
+ * Two views, not five. "Buyers" and "Members" were slices nobody asked
+ * for: the access column already says which a person is, and a tab that
+ * hides most of the list makes "where did that customer go" the first
+ * question instead of the last.
+ */
+export type PeopleView = 'all' | 'staff';
 
 const STAFF_ROLES = ['owner', 'admin', 'editor', 'support'];
 
@@ -95,10 +101,10 @@ function accessOf(row: {
 function viewFilter(view: PeopleView) {
   if (view === 'staff')
     return sql`${users.role} in ('owner','admin','editor','support')`;
-  if (view === 'buyers') return sql`${SPENT} > 0`;
-  if (view === 'members') return sql`${OWNED} > 0`;
-  /* "Customers" means everybody who is not staff. */
-  return sql`${users.role} not in ('owner', 'admin', 'editor', 'support')`;
+
+  /* "All" means all: staff included. Somebody looking up an address
+     should not have to know which tab that person happens to live in. */
+  return sql`true`;
 }
 
 export async function readPeopleCounts(
@@ -106,23 +112,14 @@ export async function readPeopleCounts(
 ): Promise<Record<PeopleView, number>> {
   const [row] = await db
     .select({
-      customers: sql<number>`count(*) filter (
-        where ${users.role} not in ('owner','admin','editor','support')
-      )::int`,
+      all: sql<number>`count(*)::int`,
       staff: sql<number>`count(*) filter (
         where ${users.role} in ('owner','admin','editor','support')
       )::int`,
-      buyers: sql<number>`count(*) filter (where ${SPENT} > 0)::int`,
-      members: sql<number>`count(*) filter (where ${OWNED} > 0)::int`,
     })
     .from(users);
 
-  return {
-    customers: row?.customers ?? 0,
-    buyers: row?.buyers ?? 0,
-    members: row?.members ?? 0,
-    staff: row?.staff ?? 0,
-  };
+  return { all: row?.all ?? 0, staff: row?.staff ?? 0 };
 }
 
 export async function readPeople(

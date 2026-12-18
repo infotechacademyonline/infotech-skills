@@ -163,7 +163,7 @@ describeIfDb('the people board - against real Postgres', () => {
         await makeOrder(tx, id, 'paid', 2900, { productId, priceId });
 
         const { rows } = await readPeople(tx, {
-          view: 'customers',
+          view: 'all',
           query: `${PREFIX}paid@`,
           limit: 10,
           offset: 0,
@@ -190,7 +190,7 @@ describeIfDb('the people board - against real Postgres', () => {
         await makeOrder(tx, id, 'failed', 2900);
 
         const { rows } = await readPeople(tx, {
-          view: 'customers',
+          view: 'all',
           query: `${PREFIX}mixed@`,
           limit: 10,
           offset: 0,
@@ -217,7 +217,7 @@ describeIfDb('the people board - against real Postgres', () => {
         });
 
         const { rows } = await readPeople(tx, {
-          view: 'customers',
+          view: 'all',
           query: `${PREFIX}free@`,
           limit: 10,
           offset: 0,
@@ -233,7 +233,7 @@ describeIfDb('the people board - against real Postgres', () => {
         await makePerson(tx, 'empty');
 
         const { rows } = await readPeople(tx, {
-          view: 'customers',
+          view: 'all',
           query: `${PREFIX}empty@`,
           limit: 10,
           offset: 0,
@@ -274,7 +274,7 @@ describeIfDb('the people board - against real Postgres', () => {
         await makeOrder(tx, id, 'pending', 9000);
 
         const { rows } = await readPeople(tx, {
-          view: 'customers',
+          view: 'all',
           query: `${PREFIX}money@`,
           limit: 10,
           offset: 0,
@@ -288,13 +288,13 @@ describeIfDb('the people board - against real Postgres', () => {
   });
 
   describe('the tabs', () => {
-    it('keeps staff out of Customers and customers out of Staff', async () => {
+    it('puts everybody under All users, staff included', async () => {
       await inSnapshot(async (tx) => {
         await makePerson(tx, 'cust');
         await makePerson(tx, 'adm', 'admin');
 
-        const customers = await readPeople(tx, {
-          view: 'customers',
+        const everyone = await readPeople(tx, {
+          view: 'all',
           query: PREFIX,
           limit: 50,
           offset: 0,
@@ -308,60 +308,13 @@ describeIfDb('the people board - against real Postgres', () => {
 
         const emails = (list: { email: string }[]) => list.map((r) => r.email);
 
-        expect(emails(customers.rows)).toContain(`${PREFIX}cust@example.test`);
-        expect(emails(customers.rows)).not.toContain(
-          `${PREFIX}adm@example.test`,
-        );
+        /* "All" has to mean all. Somebody looking up an address should
+           not have to know which tab that person lives in. */
+        expect(emails(everyone.rows)).toContain(`${PREFIX}cust@example.test`);
+        expect(emails(everyone.rows)).toContain(`${PREFIX}adm@example.test`);
+
         expect(emails(staff.rows)).toContain(`${PREFIX}adm@example.test`);
-      });
-    });
-
-    it('shows only people who have paid under Buyers', async () => {
-      await inSnapshot(async (tx) => {
-        const payer = await makePerson(tx, 'byr');
-        const { productId, priceId } = await makeProduct(tx, 'byr', 2900);
-        await makeOrder(tx, payer, 'paid', 2900, { productId, priceId });
-        await makePerson(tx, 'nbyr');
-
-        const { rows } = await readPeople(tx, {
-          view: 'buyers',
-          query: PREFIX,
-          limit: 50,
-          offset: 0,
-        });
-
-        const emails = rows.map((row) => row.email);
-
-        expect(emails).toContain(`${PREFIX}byr@example.test`);
-        expect(emails).not.toContain(`${PREFIX}nbyr@example.test`);
-      });
-    });
-
-    it('shows only people who own something under Members', async () => {
-      await inSnapshot(async (tx) => {
-        const holder = await makePerson(tx, 'mbr');
-        const { productId } = await makeProduct(tx, 'mbr', 0);
-        await tx.insert(entitlements).values({
-          userId: holder,
-          productId,
-          access: 'download',
-          source: 'manual',
-        });
-        await makePerson(tx, 'nmbr');
-
-        const { rows } = await readPeople(tx, {
-          view: 'members',
-          query: PREFIX,
-          limit: 50,
-          offset: 0,
-        });
-
-        const emails = rows.map((row) => row.email);
-
-        /* Owning something is what Members means here - not a paid
-           membership, which the shop does not sell yet. */
-        expect(emails).toContain(`${PREFIX}mbr@example.test`);
-        expect(emails).not.toContain(`${PREFIX}nmbr@example.test`);
+        expect(emails(staff.rows)).not.toContain(`${PREFIX}cust@example.test`);
       });
     });
 
@@ -381,9 +334,8 @@ describeIfDb('the people board - against real Postgres', () => {
          * starts lying quietly, so the counts and the filters have to
          * move together.
          */
-        expect(after.customers).toBe(before.customers + 1);
+        expect(after.all).toBe(before.all + 2);
         expect(after.staff).toBe(before.staff + 1);
-        expect(after.buyers).toBe(before.buyers + 1);
       });
     });
   });
@@ -394,7 +346,7 @@ describeIfDb('the people board - against real Postgres', () => {
         await makePerson(tx, 'findme');
 
         const byName = await readPeople(tx, {
-          view: 'customers',
+          view: 'all',
           query: `${PREFIX}findme`,
           limit: 10,
           offset: 0,
@@ -412,7 +364,7 @@ describeIfDb('the people board - against real Postgres', () => {
         /* Unescaped, this would match every row and look to the user
            like the search box had been ignored. */
         const { rows } = await readPeople(tx, {
-          view: 'customers',
+          view: 'all',
           query: '%',
           limit: 10,
           offset: 0,
@@ -429,7 +381,7 @@ describeIfDb('the people board - against real Postgres', () => {
         await makePerson(tx, 'page-c');
 
         const { rows, total } = await readPeople(tx, {
-          view: 'customers',
+          view: 'all',
           query: `${PREFIX}page-`,
           limit: 2,
           offset: 0,

@@ -77,8 +77,21 @@ export function AdminTopbar({
 
   return (
     <header className="flex flex-wrap items-center gap-3 px-1 py-4 sm:gap-4">
-      <nav aria-label="Breadcrumb" className="min-w-0 flex-1">
-        <ol className="text-fg-subtle flex list-none flex-wrap items-center gap-1.5 p-0 text-sm">
+      {/*
+        Hidden on a phone. There is no room for it beside the bell and
+        the pill, and the page title below already says where you are -
+        a trail cut to "Adm" tells nobody anything.
+      */}
+      <nav
+        aria-label="Breadcrumb"
+        className="order-first hidden min-w-0 flex-1 sm:block"
+      >
+        {/*
+          One line that scrolls, never three that wrap. Wrapped, the
+          trail pushed the pill beside it out of shape and the header
+          grew taller than the page title it sits above.
+        */}
+        <ol className="text-fg-subtle flex scrollbar-none list-none items-center gap-1.5 overflow-x-auto p-0 text-sm whitespace-nowrap">
           <li>
             <Link href="/admin/dashboard" className="hover:text-fg">
               Admin
@@ -136,7 +149,7 @@ export function AdminTopbar({
 
       <Link
         href="/admin/dashboard#attention"
-        className="border-border-default bg-bg-raised hover:border-accent relative grid size-10 shrink-0 place-items-center rounded-xl border transition-colors"
+        className="border-border-default bg-bg-raised hover:border-accent relative order-1 grid size-10 shrink-0 place-items-center rounded-xl border transition-colors sm:order-none"
         aria-label={
           hasAlerts ? 'Jump to what needs attention' : 'Nothing needs attention'
         }
@@ -159,7 +172,7 @@ export function AdminTopbar({
         warm, slightly loud pill: on a shared machine it is the only thing
         standing between "I fixed a price" and "somebody fixed a price".
       */}
-      <p className="border-warning/40 bg-warning/10 text-fg flex min-w-0 items-center gap-2 rounded-xl border px-3 py-2 text-xs">
+      <p className="border-warning/40 bg-warning/10 text-fg order-2 flex min-w-0 items-center gap-2 rounded-xl border px-3 py-2 text-xs sm:order-none">
         <span
           className="bg-warning size-2 shrink-0 rounded-full"
           aria-hidden="true"

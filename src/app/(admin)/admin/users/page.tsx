@@ -35,9 +35,7 @@ const PER_PAGE = 12;
 const ZONE = 'Africa/Lagos';
 
 const VIEWS: Record<PeopleView, string> = {
-  customers: 'Customers',
-  buyers: 'Buyers',
-  members: 'Members',
+  all: 'All users',
   staff: 'Staff & roles',
 };
 
@@ -79,7 +77,7 @@ export default async function UsersPage({
   const staff = await requireStaff();
 
   const params = await searchParams;
-  const view: PeopleView = isView(params.view) ? params.view : 'customers';
+  const view: PeopleView = isView(params.view) ? params.view : 'all';
   const query = typeof params.q === 'string' ? params.q : '';
   const page = Math.max(1, Number(params.page) || 1);
   const openId = typeof params.person === 'string' ? params.person : null;
@@ -99,7 +97,7 @@ export default async function UsersPage({
 
   function href(changes: Record<string, string | number | null>): string {
     const merged: Record<string, string | number | null> = {
-      view: view === 'customers' ? null : view,
+      view: view === 'all' ? null : view,
       q: query || null,
       person: openId,
       page: page > 1 ? page : null,
@@ -135,7 +133,14 @@ export default async function UsersPage({
         }
       />
 
-      <div className="grid items-start gap-5 xl:grid-cols-[1.9fr_1fr]">
+      {/*
+        [min-w-0] A grid child is min-width:auto by default, so it grows
+        to fit its widest content instead of letting an inner
+        overflow-x-auto scroll. That one missing rule both stretched the
+        dashboard past the viewport and clipped the last table column
+        elsewhere. The class name carries the fix; this says why.
+      */}
+      <div className="grid items-start gap-5 xl:grid-cols-[1.9fr_1fr] [&>*]:min-w-0">
         <section className="border-border-default bg-bg-raised overflow-hidden rounded-2xl border shadow-sm">
           <div className="flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between">
             <FilterTabs
@@ -149,9 +154,9 @@ export default async function UsersPage({
               }))}
             />
 
-            <search className="shrink-0">
-              <form action="/admin/users">
-                {view === 'customers' ? null : (
+            <search className="flex shrink-0 items-center gap-2">
+              <form action="/admin/users" className="contents">
+                {view === 'all' ? null : (
                   <input type="hidden" name="view" value={view} />
                 )}
                 <input
@@ -160,9 +165,29 @@ export default async function UsersPage({
                   defaultValue={query}
                   placeholder="Name or email"
                   aria-label="Search people by name or email"
-                  className="border-border-default bg-bg focus:border-accent w-full rounded-xl border px-3 py-2 text-sm outline-none lg:w-56"
+                  className="border-border-default bg-bg focus:border-accent min-w-0 flex-1 rounded-xl border px-3 py-2 text-sm outline-none lg:w-56 lg:flex-none"
                 />
+                <button
+                  type="submit"
+                  className="border-border-default text-fg hover:border-accent hover:text-accent shrink-0 rounded-xl border px-3 py-2 text-sm font-medium transition-colors"
+                >
+                  Search
+                </button>
               </form>
+
+              {/*
+                A way back out. Without it the only route to the full
+                list is editing the address bar, and a search that
+                cannot be undone reads as a list that lost people.
+              */}
+              {query ? (
+                <Link
+                  href={href({ q: null, page: 1 })}
+                  className="text-fg-muted hover:text-fg shrink-0 rounded-xl px-2 py-2 text-sm underline-offset-4 hover:underline"
+                >
+                  Clear
+                </Link>
+              ) : null}
             </search>
           </div>
 
@@ -180,94 +205,125 @@ export default async function UsersPage({
             </div>
           ) : (
             <>
-              <table className="w-full border-collapse text-sm">
-                <caption className="sr-only">People, newest first</caption>
-                <thead>
-                  <tr className="border-border-default border-b">
-                    <th
-                      scope="col"
-                      className="text-fg-muted px-5 py-3 text-left font-medium"
-                    >
-                      Customer
-                    </th>
-                    <th
-                      scope="col"
-                      className="text-fg-muted px-3 py-3 text-left font-medium"
-                    >
-                      Access
-                    </th>
-                    <th
-                      scope="col"
-                      className="text-fg-muted px-3 py-3 text-right font-medium"
-                    >
-                      Spent
-                    </th>
-                    <th
-                      scope="col"
-                      className="text-fg-muted px-5 py-3 text-right font-medium"
-                    >
-                      Joined
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {listed.rows.map((row) => {
-                    const tone = ACCESS[row.access] ?? ACCESS.none;
-
-                    return (
-                      <tr
-                        key={row.id}
-                        className={`border-border-default border-b last:border-0 ${
-                          row.id === openId ? 'bg-accent-subtle' : ''
-                        }`}
+              {/*
+                Scrollable, not clipped. The section around this had
+                overflow-hidden, which cut the Joined column off at the
+                edge with no way to reach it - the data was rendered and
+                simply could not be read.
+              */}
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[34rem] table-fixed border-collapse text-sm">
+                  <caption className="sr-only">People, newest first</caption>
+                  {/*
+                    Fixed layout with stated widths. Left to itself the
+                    table sizes to its content, and one long unbroken
+                    email address widens the first column until the last
+                    one is pushed off the edge - which is what was
+                    happening even with room to spare.
+                  */}
+                  <colgroup>
+                    <col />
+                    <col className="w-[9.5rem]" />
+                    <col className="w-[6.5rem]" />
+                    <col className="w-[6rem]" />
+                  </colgroup>
+                  <thead>
+                    <tr className="border-border-default border-b">
+                      <th
+                        scope="col"
+                        className="text-fg-muted px-5 py-3 text-left font-medium"
                       >
-                        <td className="px-5 py-3">
-                          <Link
-                            href={href({ person: row.id })}
-                            className="flex items-center gap-3"
-                          >
-                            <Avatar
-                              name={row.name}
-                              email={row.email}
-                              size="sm"
-                            />
-                            <span className="min-w-0">
-                              <span className="text-fg block truncate font-semibold">
-                                {displayNameOf(row.name, row.email)}
+                        Customer
+                      </th>
+                      <th
+                        scope="col"
+                        className="text-fg-muted px-3 py-3 text-left font-medium"
+                      >
+                        Access
+                      </th>
+                      <th
+                        scope="col"
+                        className="text-fg-muted px-3 py-3 text-right font-medium"
+                      >
+                        Spent
+                      </th>
+                      <th
+                        scope="col"
+                        className="text-fg-muted px-5 py-3 text-right font-medium"
+                      >
+                        Joined
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {listed.rows.map((row) => {
+                      const tone = ACCESS[row.access] ?? ACCESS.none;
+
+                      return (
+                        <tr
+                          key={row.id}
+                          className={`border-border-default border-b last:border-0 ${
+                            row.id === openId ? 'bg-accent-subtle' : ''
+                          }`}
+                        >
+                          <td className="px-5 py-3">
+                            <Link
+                              href={href({ person: row.id })}
+                              className="flex items-center gap-3"
+                            >
+                              <Avatar
+                                name={row.name}
+                                email={row.email}
+                                size="sm"
+                              />
+                              <span className="min-w-0">
+                                <span className="text-fg block truncate font-semibold">
+                                  {displayNameOf(row.name, row.email)}
+                                </span>
+                                {/*
+                                Only when it adds something. Most
+                                accounts have no name, so the line above
+                                is already the address and printing it
+                                twice just makes the row taller.
+                              */}
+                                {displayNameOf(row.name, row.email) ===
+                                row.email ? null : (
+                                  <span className="text-fg-muted block truncate text-xs">
+                                    {row.email}
+                                  </span>
+                                )}
                               </span>
-                              <span className="text-fg-muted block truncate text-xs">
-                                {row.email}
-                              </span>
+                            </Link>
+                          </td>
+
+                          <td className="px-3 py-3">
+                            <span
+                              className={`inline-block rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap ${tone?.className}`}
+                            >
+                              {tone?.label}
+                              {row.access === 'buyer' && row.ownedCount > 0
+                                ? ` · ${row.ownedCount}`
+                                : ''}
                             </span>
-                          </Link>
-                        </td>
+                          </td>
 
-                        <td className="px-3 py-3">
-                          <span
-                            className={`inline-block rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap ${tone?.className}`}
-                          >
-                            {tone?.label}
-                            {row.access === 'buyer' && row.ownedCount > 0
-                              ? ` · ${row.ownedCount}`
-                              : ''}
-                          </span>
-                        </td>
+                          <td className="text-fg px-3 py-3 text-right font-semibold whitespace-nowrap">
+                            {money(row.spentCents)}
+                          </td>
 
-                        <td className="text-fg px-3 py-3 text-right font-semibold whitespace-nowrap">
-                          {money(row.spentCents)}
-                        </td>
-
-                        <td className="text-fg-subtle px-5 py-3 text-right text-xs whitespace-nowrap">
-                          {day(row.createdAt)}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                          <td className="text-fg-subtle px-5 py-3 text-right text-xs whitespace-nowrap">
+                            {day(row.createdAt)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
 
               <Pager
                 noun="people"
+                one="person"
                 shown={listed.rows.length}
                 total={listed.total}
                 previousHref={page > 1 ? href({ page: page - 1 }) : null}
@@ -303,7 +359,7 @@ export default async function UsersPage({
             }}
           />
         ) : (
-          <aside className="border-border-default bg-bg-raised rounded-2xl border p-5 shadow-sm">
+          <aside className="border-border-default bg-bg-raised hidden rounded-2xl border p-5 shadow-sm xl:block">
             <h2 className="text-fg font-semibold">Open somebody</h2>
             <p className="text-fg-muted mt-2 text-sm">
               Pick a person on the left to see what they own, what they have

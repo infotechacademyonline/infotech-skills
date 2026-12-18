@@ -16,6 +16,7 @@ import {
   type CatalogueRow,
   CatalogueTable,
 } from '@/features/admin/components/catalogue-table';
+import { FilterMenu } from '@/features/admin/components/filter-menu';
 import {
   EmptyState,
   FilterTabs,
@@ -201,8 +202,21 @@ export default async function ProductsPage({
         <PageStat label="Price range" value={range} />
       </StatRow>
 
-      <div className="grid items-start gap-5 xl:grid-cols-[1.9fr_1fr]">
-        <section className="border-border-default bg-bg-raised overflow-hidden rounded-2xl border shadow-sm">
+      {/*
+        [min-w-0] A grid child is min-width:auto by default, so it grows
+        to fit its widest content instead of letting an inner
+        overflow-x-auto scroll. That one missing rule both stretched the
+        dashboard past the viewport and clipped the last table column
+        elsewhere. The class name carries the fix; this says why.
+      */}
+      <div className="grid items-start gap-5 xl:grid-cols-[1.9fr_1fr] [&>*]:min-w-0">
+        {/*
+          No overflow-hidden here. It was clipping the track and level
+          menus below, so the last option in each was cut off by the
+          card edge - the menu looked broken rather than scrollable.
+          The table inside does its own clipping now.
+        */}
+        <section className="border-border-default bg-bg-raised rounded-2xl border shadow-sm">
           <div className="flex flex-col gap-3 p-4">
             <FilterTabs
               label="Filter workbooks"
@@ -336,35 +350,3 @@ export default async function ProductsPage({
  * server component and making it a client one to hold "is the menu
  * open" would ship a bundle to render four links.
  */
-function FilterMenu({
-  label,
-  options,
-  active,
-}: {
-  label: string;
-  options: { label: string; href: string }[];
-  active: boolean;
-}) {
-  return (
-    <details className="relative">
-      <summary
-        className={`border-border-default bg-bg-raised text-fg hover:border-accent cursor-pointer list-none rounded-xl border px-3 py-2 text-sm ${
-          active ? 'border-accent text-accent font-medium' : ''
-        }`}
-      >
-        {label}
-      </summary>
-      <div className="border-border-default bg-bg-raised absolute z-10 mt-1 min-w-48 rounded-xl border p-1 shadow-lg">
-        {options.map((option) => (
-          <Link
-            key={option.href}
-            href={option.href}
-            className="text-fg hover:bg-bg-sunken block rounded-lg px-3 py-2 text-sm"
-          >
-            {option.label}
-          </Link>
-        ))}
-      </div>
-    </details>
-  );
-}

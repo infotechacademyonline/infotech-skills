@@ -206,21 +206,29 @@ export function Pager({
   previousHref,
   nextHref,
   noun,
+  one,
 }: {
   shown: number;
   total: number;
   previousHref: string | null;
   nextHref: string | null;
+  /** Plural, as in "orders". */
   noun: string;
+  /** Singular, when it differs by more than dropping the s. */
+  one?: string;
 }) {
   if (total === 0) return null;
+
+  /* "All 1 people" is the sort of line that makes a careful reader
+     wonder what else on the screen was never looked at. */
+  const word = total === 1 ? (one ?? noun.replace(/s$/, '')) : noun;
 
   return (
     <div className="border-border-default flex flex-wrap items-center justify-between gap-3 border-t px-5 py-4">
       <p className="text-fg-muted text-sm">
         {shown === total
-          ? `All ${total} ${noun}`
-          : `${shown} of ${total} ${noun} shown`}
+          ? `All ${total} ${word}`
+          : `${shown} of ${total} ${word} shown`}
       </p>
 
       <div className="flex gap-2">
