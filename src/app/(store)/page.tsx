@@ -12,25 +12,16 @@
  * data to show; invented social proof is not a placeholder.
  */
 
-import {
-  ArrowRight,
-  BookOpen,
-  Boxes,
-  Check,
-  Download,
-  FileCheck2,
-  GraduationCap,
-  LayoutTemplate,
-  Rocket,
-  Sparkles,
-} from 'lucide-react';
+import { ArrowRight, BookOpen, Download, Rocket, Sparkles } from 'lucide-react';
 import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
 import { buttonClasses } from '@/components/ui/button';
 import { HeroNetwork } from '@/components/visual/hero-network';
-import { TrackGallery } from '@/components/visual/track-gallery';
-import { ProductCard, shopFiltersSchema } from '@/features/catalog';
+import { StoreTrackGrid } from '@/components/visual/store-track-grid';
+import { ProductCover, shopFiltersSchema } from '@/features/catalog';
+import { BUNDLES } from '@/features/catalog/bundles';
+import { StorefrontFeaturedCard } from '@/features/catalog/components/storefront-featured-card';
 import { catalog } from '@/features/catalog/server';
 import { PHOTOS, photoUrl } from '@/lib/photography';
 
@@ -44,19 +35,50 @@ export const metadata: Metadata = {
 
 const HOW_IT_WORKS = [
   {
-    step: 'Discover',
+    step: 'Pick a workbook',
     Icon: BookOpen,
-    body: 'Find a resource for the thing you are trying to do, not a shelf of content you may never open.',
+    body: 'Choose by track, level or goal. Peek at sample pages before you decide.',
   },
   {
-    step: 'Make it yours',
+    step: 'Practise the labs',
     Icon: Download,
-    body: 'Download, watch, remix or print. Every product is designed to move from screen into real work.',
+    body: 'Work through real, step-by-step tasks. Read online or print your own copy.',
   },
   {
-    step: 'Move forward',
+    step: 'Prove your skills',
     Icon: Rocket,
-    body: 'Leave with a finished artefact, a sharper skill or a shortcut you can use again tomorrow.',
+    body: 'Turn finished labs into portfolio work you can show in interviews.',
+  },
+] as const;
+
+const PATH_STEPS = [
+  {
+    label: 'Start',
+    body: 'Get oriented with one focused, practical win.',
+    items: [
+      ['CertReady', 'certready'],
+      ['IT Career Pathfinder Lab', 'it-career-pathfinder'],
+      ['AI Skills Pathfinder', 'ai-skills-pathfinder'],
+    ],
+  },
+  {
+    label: 'Build',
+    body: 'Make proof while you build the skill behind it.',
+    items: [
+      ['Python Automation Builder', 'python-automation-builder'],
+      ['SQL Performance', 'sql-performance'],
+      ['Azure Deployment Lab', 'azure-deployment-lab'],
+      ['Cloud Security', 'cloud-security'],
+    ],
+  },
+  {
+    label: 'Get hired',
+    body: 'Turn finished work into a story an employer can understand.',
+    items: [
+      ['Code to Portfolio', 'code-to-portfolio'],
+      ['IT Job Ready', 'it-job-ready'],
+      ['Power BI Portfolio Mastery', 'power-bi-portfolio-mastery'],
+    ],
   },
 ] as const;
 
@@ -82,266 +104,178 @@ export default async function HomePage() {
    * page gets its track grid for free rather than issuing its own query.
    */
   const featured = await catalog().getShopPage(
-    shopFiltersSchema.parse({ perPage: 6 }),
+    shopFiltersSchema.parse({ perPage: 24 }),
   );
+  const bySlug = new Map(
+    featured.products.map((product) => [product.slug, product]),
+  );
+  const heroProducts = [
+    'trace-incident-investigation',
+    'power-bi-portfolio-mastery',
+    'python-automation-builder',
+    'it-job-ready',
+  ]
+    .map((slug) => bySlug.get(slug))
+    .filter((product): product is (typeof featured.products)[number] =>
+      Boolean(product),
+    );
+  const featuredShelf = [
+    'trace-incident-investigation',
+    'power-bi-portfolio-mastery',
+    'python-automation-builder',
+    'certready',
+  ]
+    .map((slug) => bySlug.get(slug))
+    .filter((product): product is (typeof featured.products)[number] =>
+      Boolean(product),
+    );
 
   return (
     <main className="flex flex-col">
       {/* ============================ Hero ============================ */}
-      <section className="bg-navy-900 relative isolate overflow-hidden">
-        {/* Three stacked decorative layers, all behind the content and all
-            inert: a colour wash, the 1px grid, then the live canvas. */}
+      <section className="bg-navy-900 text-on-navy relative isolate overflow-hidden">
         <div
-          aria-hidden="true"
-          className="absolute inset-0 -z-10"
-          style={{ background: 'var(--isk-gradient-hero)' }}
-        />
-        {/*
-          A real photograph, sitting ABOVE the colour wash rather than
-          behind it: that wash ends in an opaque linear-gradient, so an
-          image underneath it would never be seen at all.
-
-          Then a scrim over the photograph. Without one, the headline's
-          contrast depends on whichever part of the picture happens to
-          sit behind a given letter, which is not something you can
-          test once and rely on.
-        */}
-        <Image
-          src={photoUrl(PHOTOS.hero, 2000)}
-          alt={PHOTOS.hero.alt}
-          fill
-          priority
-          sizes="100vw"
-          className="absolute inset-0 -z-10 object-cover opacity-40"
-        />
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 -z-10"
-          style={{
-            background:
-              'linear-gradient(180deg, rgba(10,24,56,0.82) 0%, rgba(10,24,56,0.92) 100%)',
-          }}
-        />
-        <div
-          aria-hidden="true"
+          aria-hidden
           className="isk-grid-bg absolute inset-0 -z-10 opacity-60"
         />
         <HeroNetwork className="isk-fade-edges absolute inset-0 -z-10 h-full w-full" />
+        <Image
+          src={photoUrl(PHOTOS.hero, 2000)}
+          alt=""
+          fill
+          priority
+          sizes="100vw"
+          className="absolute inset-0 -z-10 object-cover opacity-10"
+        />
 
-        <div className="mx-auto flex w-full max-w-6xl flex-col gap-10 px-4 py-20 sm:px-6 lg:py-32">
-          <div className="flex max-w-3xl flex-col gap-6">
+        <div className="mx-auto grid w-full max-w-6xl items-center gap-10 px-4 py-14 sm:px-6 lg:grid-cols-[1fr_0.85fr] lg:gap-6 lg:py-20">
+          <div className="flex max-w-2xl flex-col gap-5">
             <span className="inline-flex w-fit items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3.5 py-1.5 backdrop-blur">
-              <Sparkles
-                className="text-cobalt-300 size-3.5"
-                aria-hidden="true"
-              />
+              <Sparkles className="text-cobalt-300 size-3.5" aria-hidden />
               <span className="isk-eyebrow text-on-navy-muted">
-                The Infotech marketplace
+                Get the CertReady workbook with just your email
               </span>
             </span>
-
-            {/*
-              `text-on-navy`, not `text-fg`. This section is navy in BOTH
-              themes, but --isk-fg flips to dark ink in light mode, so the
-              headline would have been near-invisible for half of all
-              visitors. Fixed backgrounds need fixed foregrounds.
-            */}
-            <h1 className="isk-display text-on-navy max-w-4xl">
-              Find the digital tools that move your next idea{' '}
-              <span className="text-cobalt-300">forward.</span>
+            <h1 className="isk-display text-on-navy max-w-3xl text-balance">
+              Hands-on IT workbooks that get you{' '}
+              <span className="text-cobalt-300">job-ready.</span>
             </h1>
-
-            <p className="text-lead text-on-navy-muted max-w-2xl">
-              A curated marketplace of practical resources for people learning,
-              building and shipping in tech. Pick a playbook, toolkit, course or
-              bundle and make it yours.
+            <p className="text-lead text-on-navy-muted max-w-xl">
+              Real labs in cybersecurity, cloud, data, code and networking. Buy
+              a workbook to keep, or join and read them all online.
             </p>
-
-            <div className="flex flex-wrap gap-3 pt-2">
+            <div className="flex flex-wrap gap-3 pt-1">
               <Link
                 href="/shop"
                 className={buttonClasses('primary', 'lg', undefined, 'pill')}
               >
-                Explore the marketplace
-                <ArrowRight className="size-4" aria-hidden="true" />
+                Browse workbooks <ArrowRight className="size-4" aria-hidden />
               </Link>
               <Link
                 href="/products/certready"
                 className={buttonClasses('onNavy', 'lg', undefined, 'pill')}
               >
-                Start with something free
+                Get the free CertReady
               </Link>
             </div>
+            <dl className="mt-2 flex flex-wrap gap-0 border-t border-white/10 pt-5">
+              {[
+                { label: 'hands-on workbooks', value: String(featured.total) },
+                {
+                  label: 'career tracks',
+                  value: String(featured.tracks.length),
+                },
+                { label: 'updates for owners', value: 'Free' },
+              ].map((stat, index) => (
+                <div
+                  key={stat.label}
+                  className={`flex min-w-28 flex-col gap-1 pr-6 ${index > 0 ? 'border-l border-white/10 pl-6' : ''}`}
+                >
+                  <dd className="font-display text-on-navy text-2xl font-extrabold">
+                    {stat.value}
+                  </dd>
+                  <dt className="text-on-navy-subtle text-[10px] uppercase">
+                    {stat.label}
+                  </dt>
+                </div>
+              ))}
+            </dl>
           </div>
 
-          {/* Three facts, pulled from the database rather than asserted. */}
-          <dl className="flex flex-wrap gap-x-10 gap-y-4 border-t border-white/10 pt-8">
-            {[
-              { label: 'Digital products', value: String(featured.total) },
-              { label: 'Ways to learn', value: '04' },
-              { label: 'Free to start', value: '01' },
-            ].map((stat) => (
-              <div key={stat.label} className="flex flex-col gap-1">
-                <dt className="isk-eyebrow text-on-navy-subtle">
-                  {stat.label}
-                </dt>
-                <dd className="font-display text-on-navy text-3xl font-extrabold">
-                  {stat.value}
-                </dd>
+          <div
+            className="relative mx-auto hidden h-[25rem] w-full max-w-[31rem] lg:block"
+            aria-hidden
+          >
+            {heroProducts.map((product, index) => (
+              <div
+                key={product.slug}
+                className={`absolute w-36 overflow-hidden rounded-xl shadow-2xl ring-1 ring-white/20 ${
+                  index === 0
+                    ? 'top-8 left-8 rotate-[-9deg]'
+                    : index === 1
+                      ? 'top-0 left-1/2 rotate-[5deg]'
+                      : index === 2
+                        ? 'top-14 right-2 rotate-[10deg]'
+                        : 'bottom-2 left-1/3 rotate-[-3deg]'
+                }`}
+              >
+                <ProductCover
+                  slug={product.slug}
+                  title={product.title}
+                  type={product.type}
+                  colourToken={product.tracks[0]?.colourToken}
+                  className="aspect-[3/4]"
+                />
               </div>
             ))}
-          </dl>
+            <div className="bg-bg-raised text-fg absolute right-0 bottom-8 rounded-xl px-4 py-3 text-xs shadow-xl">
+              <strong className="block">✓ Lab 3 complete</strong>
+              <span className="text-fg-muted">Progress saved</span>
+            </div>
+          </div>
         </div>
       </section>
 
       {/* =========================== Tracks =========================== */}
       <section className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6">
         <div className="flex flex-col gap-3 pb-10">
-          <span className="isk-eyebrow text-accent">Browse by world</span>
-          <h2 className="text-h2 text-fg font-extrabold">
-            Start with the problem you want to solve
+          <span className="isk-eyebrow text-accent">Pick your track</span>
+          <h2 className="text-h2 text-fg max-w-xl font-extrabold">
+            Six paths into tech. One place to practise.
           </h2>
           <p className="text-lead text-fg-muted max-w-xl">
-            Six practical worlds, connected by one idea: useful beats noisy.
+            Choose the work you want to get better at, then follow a practical
+            path from first lab to finished proof.
           </p>
         </div>
 
-        {/* The six scenes are built in track-gallery.tsx, which keeps
-            three.js out of the first paint. See the long note there. */}
-        <TrackGallery tracks={[...featured.tracks]} />
+        {/* Static cards keep the storefront quick and match the compact
+            editorial track grid in the reference design. */}
+        <StoreTrackGrid tracks={[...featured.tracks]} />
       </section>
 
-      {/* ========================== Formats ========================== */}
-      <section className="bg-bg-sunken border-border-default border-y">
-        <div className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6">
-          <div className="flex flex-col gap-3 pb-10">
-            <span className="isk-eyebrow text-accent">Choose your format</span>
-            <h2 className="text-h2 text-fg font-extrabold">
-              Take the idea with you
-            </h2>
-            <p className="text-lead text-fg-muted max-w-2xl">
-              Some things are better read. Some are better watched. Others are a
-              folder of parts you can remix. Shop by the way you want to use the
-              resource.
-            </p>
+      {/* ======================== Featured ======================== */}
+      <section className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6">
+        <div className="flex flex-wrap items-end justify-between gap-6 pb-10">
+          <div className="flex flex-col gap-3">
+            <span className="isk-eyebrow text-accent">Featured</span>
+            <h2 className="text-h2 text-fg font-extrabold">Start with these</h2>
           </div>
-
-          <ul className="grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-4">
-            {[
-              {
-                href: '/shop?type=pdf',
-                label: 'Playbooks',
-                note: 'Guided, practical and ready to annotate.',
-                Icon: FileCheck2,
-                tone: 'bg-accent-subtle text-accent',
-              },
-              {
-                href: '/shop?type=video_course',
-                label: 'Courses',
-                note: 'Learn in motion, with a path to follow.',
-                Icon: GraduationCap,
-                tone: 'bg-warm-subtle text-warm',
-              },
-              {
-                href: '/shop?type=file_pack',
-                label: 'Toolkits',
-                note: 'Templates, checklists and files to remix.',
-                Icon: LayoutTemplate,
-                tone: 'bg-accent-subtle text-accent',
-              },
-              {
-                href: '/shop?type=bundle',
-                label: 'Bundles',
-                note: 'A considered stack for a bigger move.',
-                Icon: Boxes,
-                tone: 'bg-warm-subtle text-warm',
-              },
-            ].map(({ href, label, note, Icon, tone }) => (
-              <li key={label}>
-                <Link
-                  href={href}
-                  className="border-border-default bg-bg-raised hover:border-border-strong group flex h-full flex-col gap-6 rounded-xl border p-6 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-lg"
-                >
-                  <span
-                    className={`grid size-12 place-items-center rounded-2xl ${tone}`}
-                  >
-                    <Icon className="size-5" aria-hidden="true" />
-                  </span>
-                  <span className="flex flex-col gap-2">
-                    <span className="font-display text-fg text-xl font-bold">
-                      {label}
-                    </span>
-                    <span className="text-fg-muted text-sm leading-6">
-                      {note}
-                    </span>
-                  </span>
-                  <span className="text-accent mt-auto inline-flex items-center gap-2 text-sm font-semibold">
-                    Browse {label.toLowerCase()}
-                    <ArrowRight
-                      className="size-4 transition-transform group-hover:translate-x-1"
-                      aria-hidden="true"
-                    />
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <Link
+            href="/shop"
+            className="text-accent inline-flex items-center gap-2 text-sm font-semibold hover:underline"
+          >
+            Browse all workbooks{' '}
+            <ArrowRight className="size-4" aria-hidden="true" />
+          </Link>
         </div>
-      </section>
-
-      {/* ===================== What you actually get ===================== */}
-      <section className="mx-auto w-full max-w-6xl px-4 pb-20 sm:px-6">
-        <div className="grid items-center gap-10 lg:grid-cols-2">
-          {/*
-            The picture is not decoration here. People hesitate before
-            buying because they cannot tell what the thing physically IS -
-            something to skim, something to watch, or something they will
-            actually write in. One photograph answers that faster than the
-            paragraph beside it.
-
-            The visual is deliberately tactile: digital products are still
-            made to be used away from the browser.
-          */}
-          <div className="border-border-default relative aspect-4/3 overflow-hidden rounded-xl border">
-            <Image
-              src={photoUrl(PHOTOS.workbook, 1200)}
-              alt={PHOTOS.workbook.alt}
-              fill
-              sizes="(min-width: 1024px) 36rem, 100vw"
-              className="object-cover"
-            />
-          </div>
-
-          <div className="flex flex-col gap-5">
-            <span className="isk-eyebrow text-fg-subtle">
-              More than a download
-            </span>
-            <h2 className="text-h2 text-fg font-extrabold">
-              Useful things with a point of view
-            </h2>
-            <p className="text-lead text-fg-muted">
-              Every listing has a job to do. It might sharpen a skill, give you
-              a starting point, remove a repetitive task or help you ship a
-              better piece of work. Buy once, keep it in your library and come
-              back when the next project calls for it.
-            </p>
-            <ul className="text-fg-muted flex flex-col gap-2 text-sm">
-              {[
-                'Made for real work, not passive scrolling',
-                'Instant access, yours to keep and reuse',
-                'A free place to start, with no pressure to upgrade',
-              ].map((line) => (
-                <li key={line} className="flex items-start gap-2.5">
-                  <Check
-                    className="text-accent mt-0.5 size-4 shrink-0"
-                    aria-hidden="true"
-                  />
-                  {line}
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
+        <ul className="grid list-none grid-cols-1 gap-x-5 gap-y-12 p-0 sm:grid-cols-2 lg:grid-cols-4">
+          {featuredShelf.map((product) => (
+            <li key={product.slug}>
+              <StorefrontFeaturedCard product={product} />
+            </li>
+          ))}
+        </ul>
       </section>
 
       {/* ======================== How it works ======================== */}
@@ -350,7 +284,7 @@ export default async function HomePage() {
           <div className="flex flex-col gap-3 pb-10">
             <span className="isk-eyebrow text-fg-subtle">How it works</span>
             <h2 className="text-h2 text-fg font-extrabold">
-              Discover. Make. Move.
+              Pick. Practise. Prove.
             </h2>
           </div>
 
@@ -358,53 +292,70 @@ export default async function HomePage() {
             {HOW_IT_WORKS.map((item, index) => (
               <li
                 key={item.step}
-                className="border-border-default bg-bg-raised flex flex-col gap-4 rounded-lg border p-6 shadow-sm"
+                className={`flex flex-col gap-4 rounded-2xl border p-6 shadow-sm ${index === 1 ? 'bg-navy-900 text-on-navy border-navy-900' : 'border-border-default bg-bg-raised'}`}
               >
-                <span className="bg-accent-subtle text-accent grid size-11 place-items-center rounded-md">
+                <span
+                  className={`${index === 1 ? 'text-cobalt-300 bg-white/10' : 'bg-accent-subtle text-accent'} grid size-11 place-items-center rounded-md`}
+                >
                   <item.Icon className="size-5" aria-hidden="true" />
                 </span>
-                <span className="font-display text-fg text-4xl font-extrabold">
+                <span
+                  className={`font-display text-4xl font-extrabold ${index === 1 ? 'text-on-navy' : 'text-fg'}`}
+                >
                   0{index + 1}
                 </span>
-                <h3 className="text-h3 text-fg font-bold">{item.step}</h3>
-                <p className="text-fg-muted text-sm">{item.body}</p>
+                <h3
+                  className={`text-h3 font-bold ${index === 1 ? 'text-on-navy' : 'text-fg'}`}
+                >
+                  {item.step}
+                </h3>
+                <p
+                  className={`text-sm ${index === 1 ? 'text-on-navy-muted' : 'text-fg-muted'}`}
+                >
+                  {item.body}
+                </p>
               </li>
             ))}
           </ol>
         </div>
       </section>
 
-      {/* ========================== Featured ========================== */}
+      {/* ========================== Path ========================== */}
       <section className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6">
-        <div className="flex flex-wrap items-end justify-between gap-6 pb-10">
-          <div className="flex flex-col gap-3">
-            <span className="isk-eyebrow text-accent">The catalogue</span>
-            <h2 className="text-h2 text-fg font-extrabold">
-              A starting point, not a finish line
-            </h2>
-            {/* A count, not a sales claim: there is no sales data yet, so
-                this is the editor's current shelf. */}
-            <p className="text-lead text-fg-muted">
-              {featured.total} products across {featured.tracks.length} worlds,
-              chosen to help you make progress today.
-            </p>
-          </div>
-          <Link
-            href="/shop"
-            className={buttonClasses('secondary', 'default', undefined, 'pill')}
-          >
-            See all {featured.total}
-            <ArrowRight className="size-4" aria-hidden="true" />
-          </Link>
+        <div className="flex flex-col gap-3 pb-10">
+          <span className="isk-eyebrow text-accent">A clear path</span>
+          <h2 className="text-h2 text-fg font-extrabold">
+            From first lab to first offer.
+          </h2>
         </div>
-
-        <ul className="grid list-none grid-cols-1 gap-6 p-0 sm:grid-cols-2 lg:grid-cols-3">
-          {featured.products.map((product) => (
-            <li key={product.slug}>
-              <ProductCard product={product} />
+        <ol className="relative grid list-none gap-10 p-0 lg:grid-cols-3 lg:gap-8">
+          {PATH_STEPS.map((step, index) => (
+            <li
+              key={step.label}
+              className="border-accent/20 relative border-l-2 pl-6 lg:border-t-2 lg:border-l-0 lg:pt-6 lg:pl-0"
+            >
+              <span
+                className="bg-accent text-fg-on-accent absolute top-0 -left-[9px] grid size-4 rounded-full lg:top-[-9px] lg:left-0"
+                aria-hidden
+              />
+              <span className="text-accent text-xs font-bold tracking-[0.16em] uppercase">
+                0{index + 1} · {step.label}
+              </span>
+              <p className="text-fg-muted mt-2 text-sm">{step.body}</p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                {step.items.map(([title, slug]) => (
+                  <Link
+                    key={slug}
+                    href={`/products/${slug}`}
+                    className="bg-bg-sunken text-fg hover:border-accent rounded-full border border-transparent px-3 py-2 text-xs font-semibold transition-colors"
+                  >
+                    {title}
+                  </Link>
+                ))}
+              </div>
             </li>
           ))}
-        </ul>
+        </ol>
       </section>
 
       {/* ========================== Membership ========================== */}
@@ -415,15 +366,12 @@ export default async function HomePage() {
         />
         <div className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6">
           <div className="flex flex-col gap-3 text-center">
-            <span className="isk-eyebrow text-cobalt-300">
-              Pricing that stays clear
-            </span>
+            <span className="isk-eyebrow text-cobalt-300">Pricing</span>
             <h2 className="text-h2 font-extrabold">
-              Own one, or read the whole shelf.
+              Own it, or read them all.
             </h2>
             <p className="text-on-navy-muted mx-auto max-w-2xl text-lg">
-              Buy a product once and keep it. Join membership when you want
-              online reading access across the catalogue.
+              Buy once to download and keep. Join to read every workbook online.
             </p>
           </div>
           <div className="mt-10 grid gap-4 lg:grid-cols-3">
@@ -483,6 +431,65 @@ export default async function HomePage() {
         </div>
       </section>
 
+      {/* =========================== Bundles =========================== */}
+      <section className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6">
+        <div className="flex flex-wrap items-end justify-between gap-6 pb-8">
+          <div className="flex flex-col gap-3">
+            <span className="isk-eyebrow text-accent">Bundles</span>
+            <h2 className="text-h2 text-fg font-extrabold">
+              Save more with a pack
+            </h2>
+          </div>
+          <Link
+            href="/bundles"
+            className="text-accent text-sm font-semibold hover:underline"
+          >
+            All bundles →
+          </Link>
+        </div>
+        <ul className="grid list-none gap-3 p-0 md:grid-cols-3">
+          {BUNDLES.slice(0, 3).map((bundle, index) => (
+            <li key={bundle.slug}>
+              <Link
+                href="/bundles"
+                className={`group flex min-h-36 flex-col justify-between rounded-2xl p-5 transition-transform hover:-translate-y-1 ${index === 0 ? 'text-navy-900 bg-[#eef2ff]' : index === 1 ? 'text-navy-900 bg-[#e8f4ff]' : 'text-on-navy bg-[#5145e5]'}`}
+              >
+                <span className="flex -space-x-3" aria-hidden>
+                  {[0, 1, 2].map((cover) => (
+                    <span
+                      key={cover}
+                      className={`h-10 w-8 rounded-sm shadow-lg ${cover === 1 ? 'rotate-6' : cover === 2 ? 'rotate-12' : '-rotate-6'} ${index === 2 ? ['bg-[#2b2582]', 'bg-[#817bff]', 'bg-white'][cover] : ['bg-navy-900', 'bg-[#2d64e8]', 'bg-cobalt-300'][cover]}`}
+                    />
+                  ))}
+                </span>
+                <span>
+                  <strong className="font-display block text-lg font-bold">
+                    {bundle.name}
+                  </strong>
+                  <span className="mt-1 block text-xs opacity-75">
+                    {bundle.productSlugs.length} workbooks · save 30–40%
+                  </span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {/* =========================== Reviews =========================== */}
+      <section className="mx-auto w-full max-w-6xl px-4 pb-20 sm:px-6">
+        <div className="flex flex-col gap-3 pb-8">
+          <span className="isk-eyebrow text-accent">From learners</span>
+          <h2 className="text-h2 text-fg font-extrabold">What buyers say</h2>
+        </div>
+        <div className="border-border-default bg-bg-sunken rounded-2xl border px-6 py-8 text-center">
+          <p className="text-fg-muted text-sm">
+            Verified buyer reviews will appear here as customers share how they
+            used their workbooks.
+          </p>
+        </div>
+      </section>
+
       {/* ============================ FAQ ============================ */}
       <section className="bg-bg-sunken border-border-default border-y">
         <div className="mx-auto grid w-full max-w-6xl gap-10 px-4 py-20 sm:px-6 lg:grid-cols-[0.7fr_1.3fr]">
@@ -505,21 +512,30 @@ export default async function HomePage() {
           <div className="flex flex-col gap-3">
             <details className="bg-bg-raised rounded-2xl p-5 shadow-sm" open>
               <summary className="font-semibold">
-                What do I get when I buy a product?
+                What do I get when I buy a workbook?
               </summary>
               <p className="text-fg-muted mt-3 text-sm">
-                You get the current product files, access to future owner
-                updates, and a place in your library. Products with answer
-                sheets include the companion file.
+                A PDF with your name on each page, plus any answer sheet that
+                comes with it. Download it, print it, and keep it for good.
+                Updates are free.
               </p>
             </details>
             <details className="bg-bg-raised rounded-2xl p-5 shadow-sm">
               <summary className="font-semibold">
-                Can members download products?
+                Can members download workbooks?
               </summary>
               <p className="text-fg-muted mt-3 text-sm">
                 Membership is for online reading. Buy a product when you want a
                 downloadable copy to keep and print.
+              </p>
+            </details>
+            <details className="bg-bg-raised rounded-2xl p-5 shadow-sm">
+              <summary className="font-semibold">
+                What happens if I cancel my membership?
+              </summary>
+              <p className="text-fg-muted mt-3 text-sm">
+                Your purchased workbooks stay in your library. Membership
+                reading access continues until the end of your billing period.
               </p>
             </details>
             <details className="bg-bg-raised rounded-2xl p-5 shadow-sm">
@@ -530,39 +546,59 @@ export default async function HomePage() {
               </p>
             </details>
             <details className="bg-bg-raised rounded-2xl p-5 shadow-sm">
-              <summary className="font-semibold">How do updates work?</summary>
+              <summary className="font-semibold">Can I get a refund?</summary>
               <p className="text-fg-muted mt-3 text-sm">
-                Owners keep access to the latest published version. Your library
-                and receipt show what is available to you.
+                If a purchase is not right for you, contact support and we will
+                review it against the refund policy.
               </p>
             </details>
           </div>
         </div>
       </section>
 
-      {/* ======================== Closing CTA ========================= */}
+      {/* ======================== Newsletter ========================= */}
       <section className="mx-auto w-full max-w-6xl px-4 pb-20 sm:px-6">
-        <div className="isk-grid-bg bg-navy-900 relative isolate overflow-hidden rounded-xl border border-white/10 px-6 py-16 text-center sm:px-12">
+        <div className="bg-accent relative isolate overflow-hidden rounded-3xl px-6 py-10 sm:px-12">
           <div
             aria-hidden="true"
             className="absolute inset-0 -z-10"
-            style={{ background: 'var(--isk-gradient-hero)' }}
+            style={{
+              background:
+                'linear-gradient(135deg, rgba(255,255,255,.08), transparent 55%)',
+            }}
           />
-          <h2 className="text-h2 text-on-navy font-extrabold">
-            Make your next move tangible
-          </h2>
-          <p className="text-lead text-on-navy-muted mx-auto max-w-xl pt-4">
-            Start with a practical resource, then keep going when you are ready.
-            The marketplace is built for momentum, not endless browsing.
-          </p>
-          <div className="flex justify-center pt-8">
-            <Link
-              href="/shop"
-              className={buttonClasses('primary', 'lg', undefined, 'pill')}
+          <div className="flex flex-col items-start justify-between gap-8 sm:flex-row sm:items-center">
+            <div>
+              <h2 className="text-h2 text-fg-on-accent max-w-xs leading-none font-extrabold">
+                Hear about new workbooks first
+              </h2>
+              <p className="text-fg-on-accent/80 mt-3 text-sm">
+                Now and then, never spam. Unsubscribe any time.
+              </p>
+            </div>
+            <form
+              action="/sign-up"
+              method="get"
+              className="flex w-full max-w-md gap-2"
             >
-              Explore all products
-              <ArrowRight className="size-4" aria-hidden="true" />
-            </Link>
+              <label htmlFor="newsletter-email" className="sr-only">
+                Email address
+              </label>
+              <input
+                id="newsletter-email"
+                name="email"
+                type="email"
+                required
+                placeholder="you@email.com"
+                className="bg-bg-raised text-fg placeholder:text-fg-subtle h-12 min-w-0 flex-1 rounded-xl border-0 px-4 text-sm outline-none"
+              />
+              <button
+                type="submit"
+                className="bg-navy-900 text-on-navy h-12 rounded-xl px-5 text-sm font-bold"
+              >
+                Subscribe
+              </button>
+            </form>
           </div>
         </div>
       </section>

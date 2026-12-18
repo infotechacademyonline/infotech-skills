@@ -54,7 +54,7 @@ export async function SiteHeader() {
 
         <nav
           aria-label="Main"
-          className="ml-4 hidden items-center gap-1 lg:flex"
+          className="ml-4 hidden items-center gap-1 md:flex"
         >
           <Link
             href="/shop"
@@ -83,25 +83,14 @@ export async function SiteHeader() {
         </nav>
 
         <div className="ml-auto flex items-center gap-2">
-          <form
-            action="/shop"
-            method="get"
-            className="relative hidden md:block"
+          <Link
+            href="/shop"
+            className="text-on-navy inline-flex size-11 items-center justify-center rounded-xl border border-white/10 transition-colors hover:bg-white/10"
+            aria-label="Search products"
+            title="Search products"
           >
-            <Search
-              className="text-on-navy-subtle pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
-              aria-hidden="true"
-            />
-            <label htmlFor="site-search" className="sr-only">
-              Search products
-            </label>
-            <input
-              id="site-search"
-              name="q"
-              placeholder="Search workbooks"
-              className="text-on-navy placeholder:text-on-navy-subtle focus:border-cobalt-300 h-11 w-56 rounded-xl border border-white/10 bg-white/5 pr-3 pl-9 text-sm transition outline-none sm:w-64"
-            />
-          </form>
+            <Search className="size-4" aria-hidden="true" />
+          </Link>
           <Link
             href="/cart"
             className="text-on-navy inline-flex size-11 items-center justify-center rounded-xl border border-white/10 transition-colors hover:bg-white/10"
@@ -131,13 +120,13 @@ export async function SiteHeader() {
           <ThemeToggle />
           <AccountMenu />
           <Link
-            href="/shop"
+            href="/sign-up"
             className={cn(
               buttonClasses('primary', 'sm', undefined, 'pill'),
-              'hidden lg:inline-flex',
+              'hidden md:inline-flex',
             )}
           >
-            Explore products
+            Start free
           </Link>
           <MobileNav tracks={tracks} />
         </div>

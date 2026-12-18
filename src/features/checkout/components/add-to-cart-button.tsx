@@ -8,7 +8,11 @@
  * again and re-prices them from Postgres before Stripe sees an amount.
  */
 import { useEffect, useState } from 'react';
-import { buttonClasses } from '@/components/ui/button';
+import {
+  type ButtonSize,
+  type ButtonVariant,
+  buttonClasses,
+} from '@/components/ui/button';
 
 export interface CartItemDraft {
   productId: string;
@@ -46,7 +50,17 @@ export function writeCart(items: CartItemDraft[]) {
   window.dispatchEvent(new Event(CART_UPDATED_EVENT));
 }
 
-export function AddToCartButton({ item }: { item: CartItemDraft }) {
+export function AddToCartButton({
+  item,
+  size = 'lg',
+  variant = 'secondary',
+  className,
+}: {
+  item: CartItemDraft;
+  size?: ButtonSize;
+  variant?: ButtonVariant;
+  className?: string;
+}) {
   const [added, setAdded] = useState(false);
 
   useEffect(() => {
@@ -65,7 +79,12 @@ export function AddToCartButton({ item }: { item: CartItemDraft }) {
     <button
       type="button"
       onClick={add}
-      className={buttonClasses('secondary', 'lg', 'w-full', 'pill')}
+      className={buttonClasses(
+        variant,
+        size,
+        `w-full ${className ?? ''}`,
+        'pill',
+      )}
     >
       {added ? 'Added to cart' : 'Add to cart'}
     </button>

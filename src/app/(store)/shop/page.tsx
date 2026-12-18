@@ -20,13 +20,13 @@ import { buttonClasses } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import {
   Pagination,
-  ProductCard,
   parseShopFilters,
   ShopFilterRail,
   ShopSearchForm,
   TrackNotFoundError,
   withoutFilter,
 } from '@/features/catalog';
+import { StorefrontFeaturedCard } from '@/features/catalog/components/storefront-featured-card';
 import { catalog } from '@/features/catalog/server';
 
 export const metadata: Metadata = {
@@ -102,11 +102,11 @@ export default async function ShopPage({
               <span>{activeTrack.name}</span>
             </nav>
           ) : (
-            <p className="isk-eyebrow text-on-navy-subtle">The marketplace</p>
+            <p className="isk-eyebrow text-cobalt-300">Home / Shop</p>
           )}
 
           <h1 className="font-display text-on-navy max-w-3xl text-4xl font-extrabold tracking-tight text-balance sm:text-5xl lg:text-6xl">
-            {activeTrack ? activeTrack.name : 'Find the next thing you can use'}
+            {activeTrack ? activeTrack.name : 'All workbooks'}
           </h1>
 
           {/*
@@ -120,15 +120,8 @@ export default async function ShopPage({
           */}
           <p className="text-on-navy-muted max-w-2xl text-lg">
             {activeTrack
-              ? /*
-                 * The name is used AS STORED, not lowercased. The first
-                 * draft lowercased it to read smoothly mid-sentence, which
-                 * turned "Cloud & DevOps" into "cloud & devops". Case is
-                 * part of a proper noun, so the sentence is built around
-                 * the name instead of bending the name to the sentence.
-                 */
-                `${activeTrack.name}: practical digital resources for learning, building and shipping with confidence.`
-              : 'Browse useful digital products made for the moment after inspiration: learn a skill, build the thing, or make your work easier.'}
+              ? `${activeTrack.name}: practical labs and workbooks for learning, building and shipping with confidence.`
+              : `${shop.total} hands-on IT workbooks. Buy one to keep for good, or read them all with membership.`}
           </p>
 
           <ShopSearchForm filters={filters} className="mt-2" />
@@ -192,10 +185,42 @@ export default async function ShopPage({
                 width a third column needed and a 3:4 cover at a third of
                 this column is a postage stamp.
               */}
-              <ul className="grid list-none grid-cols-1 gap-6 p-0 sm:grid-cols-2 xl:grid-cols-3">
+              <ul className="grid list-none grid-cols-1 gap-x-3 gap-y-10 p-0 sm:grid-cols-2 xl:grid-cols-4">
+                {!shop.isFiltered && (
+                  <li>
+                    <Link
+                      href="/pricing"
+                      className="bg-navy-900 text-on-navy group flex h-full min-h-72 flex-col justify-between rounded-2xl p-5"
+                    >
+                      <span className="bg-cobalt-300 text-navy-900 w-fit rounded-full px-2.5 py-1 text-[9px] font-bold tracking-[0.12em] uppercase">
+                        Membership
+                      </span>
+                      <span>
+                        <strong className="font-display block text-2xl leading-tight">
+                          Read all {shop.total} workbooks
+                        </strong>
+                        <span className="text-on-navy-muted mt-2 block text-xs leading-5">
+                          Online, on any device. Members save 30% when they want
+                          to own one.
+                        </span>
+                      </span>
+                      <span className="flex items-end justify-between gap-2">
+                        <span className="font-display text-2xl font-extrabold">
+                          $15
+                          <span className="text-on-navy-muted text-xs font-normal">
+                            /month
+                          </span>
+                        </span>
+                        <span className="bg-bg-raised text-fg rounded-lg px-3 py-2 text-[11px] font-bold">
+                          Become a member
+                        </span>
+                      </span>
+                    </Link>
+                  </li>
+                )}
                 {shop.products.map((product) => (
                   <li key={product.slug}>
-                    <ProductCard product={product} />
+                    <StorefrontFeaturedCard product={product} />
                   </li>
                 ))}
               </ul>

@@ -26,6 +26,8 @@ export interface TrackSummary {
 }
 
 export interface ShopProduct {
+  /** Stable database id used by cart and checkout; legacy card fixtures may omit it. */
+  id?: string;
   slug: string;
   title: string;
   subtitle: string | null;
@@ -96,6 +98,7 @@ export function createCatalogService(repo: CatalogRepository) {
     const price = row.amountCents === null ? null : money(row.amountCents);
 
     return {
+      id: row.id,
       slug: row.slug,
       title: row.title,
       subtitle: row.subtitle,
