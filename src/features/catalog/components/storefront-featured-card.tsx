@@ -17,11 +17,7 @@ export function StorefrontFeaturedCard({ product }: { product: ShopProduct }) {
 
   return (
     <article className="group flex min-w-0 flex-col">
-      <Link
-        href={`/products/${product.slug}`}
-        className="bg-bg-sunken relative mb-4 block aspect-[4/3] overflow-hidden rounded-2xl"
-        aria-label={product.title}
-      >
+      <div className="bg-bg-sunken relative mb-4 block aspect-[4/3] overflow-hidden rounded-2xl">
         {product.thumbnailUrl ? (
           <Image
             src={product.thumbnailUrl}
@@ -44,7 +40,7 @@ export function StorefrontFeaturedCard({ product }: { product: ShopProduct }) {
             ? 'Free'
             : (PRODUCT_TYPE_LABELS[product.type] ?? product.type)}
         </span>
-      </Link>
+      </div>
 
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">

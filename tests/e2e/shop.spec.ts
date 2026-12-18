@@ -28,7 +28,7 @@ test.describe('the shop', () => {
     await page.goto('/shop');
 
     await expect(
-      page.getByRole('heading', { name: 'Find the next thing you can use' }),
+      page.getByRole('heading', { name: 'All workbooks' }),
     ).toBeVisible();
 
     // The seed holds 19 published products. Asserting on real data from a
