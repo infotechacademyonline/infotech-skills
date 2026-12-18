@@ -112,9 +112,18 @@ test.describe('a product page', () => {
       page.getByRole('heading', { level: 1, name: 'Cloud Security Workbook' }),
     ).toBeVisible();
 
-    // The facts a shopper needs before buying.
+    /*
+     * The facts a shopper needs before buying, read from the buy panel
+     * rather than the whole page. The page now ends with "You might
+     * also like", and other workbooks share this one's price, so an
+     * unscoped look for $29.00 matches three times over and Playwright
+     * rightly refuses to pick one. Scoping says which price this test
+     * is actually about: the one next to the buy button.
+     */
+    const buyPanel = page.getByRole('complementary');
+
     await expect(page.getByText('Playbook', { exact: true })).toBeVisible();
-    await expect(page.getByText('$29.00')).toBeVisible();
+    await expect(buyPanel.getByText('$29.00')).toBeVisible();
   });
 
   /*
