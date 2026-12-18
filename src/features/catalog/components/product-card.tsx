@@ -32,9 +32,11 @@ import { TrackChip } from './track-chip';
 export function ProductCard({
   product,
   showTypeBadge = true,
+  showPrice = true,
 }: {
   product: ShopProduct;
   showTypeBadge?: boolean;
+  showPrice?: boolean;
 }) {
   const primaryTrack = product.tracks[0];
 
@@ -106,11 +108,17 @@ export function ProductCard({
 
         {/* mt-auto pins the footer to the bottom however tall the title runs. */}
         <div className="border-border-default mt-auto flex items-end justify-between gap-3 border-t pt-4">
-          <PriceTag
-            priceLabel={product.priceLabel}
-            isFree={product.isFree}
-            membersIncluded={product.membersIncluded}
-          />
+          {showPrice ? (
+            <PriceTag
+              priceLabel={product.priceLabel}
+              isFree={product.isFree}
+              membersIncluded={product.membersIncluded}
+            />
+          ) : (
+            <span className="text-fg-muted text-sm font-semibold">
+              View details
+            </span>
+          )}
           <span className="isk-eyebrow text-fg-subtle">
             {LEVEL_LABELS[product.level] ?? product.level}
           </span>
