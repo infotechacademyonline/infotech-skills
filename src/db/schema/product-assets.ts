@@ -110,13 +110,99 @@ export const productVersions = pgTable(
   ],
 );
 
-/** Private documents that can be rendered from a product version. */
+/**
+ * Private documents that can be rendered from a product version.
+ *
+ * `extra` is the open end: lab files, templates, a bonus chapter. The other
+ * two are named because the product itself treats them differently - the
+ * workbook is what was bought and cannot be missing, and the answer sheet
+ * is the one file that may be withheld from members who only read online.
+ * An extra is just another PDF, so it carries its own label.
+ */
 export const versionDocumentRole = pgEnum('version_document_role', [
   'workbook',
   'answer_sheet',
+  'extra',
 ]);
 export type VersionDocumentRole =
   (typeof versionDocumentRole.enumValues)[number];
+
+/**
+ * Who may open a particular file.
+ *
+ * Members read online and do not download; buyers own the thing. That split
+ * already exists in the entitlement check, but until now it was fixed per
+ * product. The admin design asks per FILE: a workbook shared with members
+ * while its answer sheet stays with buyers only.
+ */
+export const fileAudience = pgEnum('file_audience', [
+  'buyers_and_members',
+  'buyers_only',
+]);
+export type FileAudience = (typeof fileAudience.enumValues)[number];
+
+/**
+ * The files that make up one release.
+ *
+ * product_versions already carries a workbook and an answer sheet as two
+ * fixed sets of columns. That shape cannot hold a third file, cannot record
+ * who each file is for, and cannot be reordered - all three of which the
+ * admin design asks for. A row per file can.
+ *
+ * The old columns are deliberately left in place for now. They are the
+ * copy the download path has always read, and removing them in the same
+ * change that introduces this table would leave no way back if the backfill
+ * were wrong about any live product.
+ */
+export const productVersionFiles = pgTable(
+  'product_version_files',
+  {
+    id: primaryId(),
+    versionId: fkId('version_id').references(() => productVersions.id, {
+      onDelete: 'cascade',
+    }),
+    role: versionDocumentRole('role').notNull(),
+
+    /**
+     * What staff called it. Empty for a workbook or an answer sheet, which
+     * the interface names for itself; an extra has nothing else to go by.
+     */
+    label: text('label').notNull().default(''),
+
+    storageKey: text('storage_key').notNull(),
+    filename: text('filename').notNull(),
+    fileSizeBytes: bigint('file_size_bytes', { mode: 'number' }),
+    pageCount: integer('page_count'),
+    checksumSha256: text('checksum_sha256'),
+
+    audience: fileAudience('audience').notNull().default('buyers_and_members'),
+
+    /** The order buyers see. Staff drag these around. */
+    sortOrder: integer('sort_order').notNull().default(0),
+    ...timestamps,
+  },
+  (t) => [
+    index('product_version_files_version_idx').on(t.versionId),
+
+    /*
+     * One workbook per release, and one answer sheet, enforced here rather
+     * than in the action that writes them. Extras are unlimited, so the
+     * index covers only the two singular roles.
+     */
+    uniqueIndex('product_version_files_one_per_role_idx')
+      .on(t.versionId, t.role)
+      .where(sql`${t.role} in ('workbook', 'answer_sheet')`),
+
+    check(
+      'product_version_files_size_positive',
+      sql`${t.fileSizeBytes} is null or ${t.fileSizeBytes} > 0`,
+    ),
+    check(
+      'product_version_files_pages_positive',
+      sql`${t.pageCount} is null or ${t.pageCount} > 0`,
+    ),
+  ],
+);
 
 export const mediaKind = pgEnum('media_kind', [
   'cover',

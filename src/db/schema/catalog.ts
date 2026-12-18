@@ -123,6 +123,19 @@ export const products = pgTable(
      */
     downloadLimit: integer('download_limit'),
 
+    /**
+     * Whether a downloaded copy carries the buyer's name on every page.
+     *
+     * Stamping has been unconditional until now, which is the right default
+     * and stays the default here. The admin design puts it on screen as a
+     * switch because there are files it makes no sense for - a template
+     * somebody is meant to fill in and hand on, say - and the alternative
+     * to a switch is staff not shipping that file at all.
+     *
+     * `true` for every existing row, which is what was already happening.
+     */
+    stampDownloads: boolean('stamp_downloads').notNull().default(true),
+
     seoTitle: text('seo_title'),
     seoDescription: text('seo_description'),
 
