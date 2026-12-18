@@ -29,7 +29,13 @@ import { PriceTag } from './price-tag';
 import { ProductCover } from './product-cover';
 import { TrackChip } from './track-chip';
 
-export function ProductCard({ product }: { product: ShopProduct }) {
+export function ProductCard({
+  product,
+  showTypeBadge = true,
+}: {
+  product: ShopProduct;
+  showTypeBadge?: boolean;
+}) {
   const primaryTrack = product.tracks[0];
 
   return (
@@ -60,9 +66,11 @@ export function ProductCard({ product }: { product: ShopProduct }) {
             className="transition-transform duration-500 group-hover:scale-105"
           />
         )}
-        <Badge tone="neutral" className="absolute top-3 left-3 shadow-sm">
-          {PRODUCT_TYPE_LABELS[product.type] ?? product.type}
-        </Badge>
+        {showTypeBadge && (
+          <Badge tone="neutral" className="absolute top-3 left-3 shadow-sm">
+            {PRODUCT_TYPE_LABELS[product.type] ?? product.type}
+          </Badge>
+        )}
         {product.isFree && (
           <Badge tone="free" className="absolute top-3 right-3 shadow-sm">
             Free

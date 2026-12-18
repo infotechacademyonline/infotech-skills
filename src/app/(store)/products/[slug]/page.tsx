@@ -483,7 +483,7 @@ export default async function ProductPage({ params }: Params) {
             <ul className="mt-7 grid list-none gap-5 p-0 sm:grid-cols-2 lg:grid-cols-4">
               {relatedProducts.map((item) => (
                 <li key={item.slug}>
-                  <ProductCard product={item} />
+                  <ProductCard product={item} showTypeBadge={false} />
                 </li>
               ))}
             </ul>
