@@ -16,7 +16,7 @@
  */
 import { existsSync } from 'node:fs';
 import { eq, inArray } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createDbClient, type Db } from '@/db/client';
 import { users } from '@/db/schema';
 import { createMembersRepository } from './members';
@@ -60,6 +60,14 @@ describeIfDb('members repository - roles against real Postgres', () => {
     db = client.db;
     close = () => client.sql.end();
     await cleanUp();
+  });
+
+  /* Each case builds its own people, so the table starts empty of
+     them: a leftover ALICE from the case before trips the unique
+     address and the failure points at the wrong test. */
+  beforeEach(async () => {
+    await cleanUp();
+    repository = createMembersRepository(db);
   });
 
   afterAll(async () => {
@@ -160,6 +168,68 @@ describeIfDb('members repository - roles against real Postgres', () => {
     expect(emails).not.toContain(BOB);
 
     await cleanUp();
+  });
+
+  describe('listUsers - the staff search box', () => {
+    it('finds a person by email and by name alike', async () => {
+      await makeUser(ALICE, 'customer');
+
+      const byEmail = await repository.listUsers({ query: ALICE });
+      const byName = await repository.listUsers({
+        query: ALICE.slice(0, ALICE.indexOf('@')),
+      });
+
+      expect(byEmail.map((row) => row.email)).toContain(ALICE);
+      expect(byName.map((row) => row.email)).toContain(ALICE);
+    });
+
+    it('ignores surrounding space, which a paste almost always carries', async () => {
+      await makeUser(ALICE, 'customer');
+
+      const rows = await repository.listUsers({ query: `  ${ALICE}  ` });
+
+      expect(rows.map((row) => row.email)).toContain(ALICE);
+    });
+
+    it('lists people when the box is empty rather than nobody', async () => {
+      await makeUser(ALICE, 'customer');
+
+      /* An empty box means "show me the list", not "search for the
+         empty string" - which would return nothing and read as a
+         database with no users in it. */
+      const rows = await repository.listUsers({ query: '   ' });
+
+      expect(rows.length).toBeGreaterThan(0);
+    });
+
+    it('caps the page however large a limit is asked for', async () => {
+      await makeUser(ALICE, 'customer');
+
+      /*
+       * The cap is what keeps this page a support tool rather than an
+       * unbounded export of every customer's address.
+       */
+      const rows = await repository.listUsers({ limit: 10_000 });
+
+      expect(rows.length).toBeLessThanOrEqual(100);
+    });
+
+    it('refuses a limit below one', async () => {
+      await makeUser(ALICE, 'customer');
+
+      /* limit 0 reaches Postgres as "return nothing". */
+      const rows = await repository.listUsers({ limit: 0 });
+
+      expect(rows).toHaveLength(1);
+    });
+
+    it('returns nothing for an address nobody has', async () => {
+      const rows = await repository.listUsers({
+        query: 'zz-mem-nobody-at-all@example.test',
+      });
+
+      expect(rows).toHaveLength(0);
+    });
   });
 
   describe('findByEmail', () => {

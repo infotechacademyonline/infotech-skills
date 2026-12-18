@@ -9,7 +9,7 @@ import 'server-only';
  * module only READS, and only the shape this one screen draws.
  */
 
-import { and, count, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gte, isNull, sql } from 'drizzle-orm';
 import type { Db } from '@/db/client';
 import {
   downloadEvents,
@@ -237,7 +237,9 @@ export async function readSignupCount(db: Db, since: Date): Promise<number> {
   const [row] = await db
     .select({ n: count() })
     .from(users)
-    .where(sql`${users.createdAt} >= ${since}`);
+    /* gte(), not a raw sql fragment: postgres-js cannot bind a Date
+       as a bare parameter inside one and throws at query time. */
+    .where(gte(users.createdAt, since));
 
   return row?.n ?? 0;
 }

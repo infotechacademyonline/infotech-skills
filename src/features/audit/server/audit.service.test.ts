@@ -157,3 +157,61 @@ describe('reading the log back', () => {
     });
   });
 });
+
+describe('the staff audit search', () => {
+  it('defaults to everything, no term, first page', () => {
+    const { service, search } = serviceWith();
+
+    service.search();
+
+    expect(search).toHaveBeenCalledWith({
+      category: 'everything',
+      query: '',
+      limit: 50,
+      offset: 0,
+    });
+  });
+
+  it('caps the page size', () => {
+    const { service, search } = serviceWith();
+
+    service.search({ limit: 100_000 });
+
+    /* This table only grows. A page that asks for everything is one
+       day asking for millions of rows. */
+    expect(search).toHaveBeenCalledWith(
+      expect.objectContaining({ limit: 200 }),
+    );
+  });
+
+  it('refuses a page size below one', () => {
+    const { service, search } = serviceWith();
+
+    service.search({ limit: 0 });
+
+    /* limit 0 reaches Postgres as "return nothing", which reads as an
+       empty log rather than as a bad request. */
+    expect(search).toHaveBeenCalledWith(expect.objectContaining({ limit: 1 }));
+  });
+
+  it('refuses a negative offset', () => {
+    const { service, search } = serviceWith();
+
+    service.search({ offset: -40 });
+
+    expect(search).toHaveBeenCalledWith(expect.objectContaining({ offset: 0 }));
+  });
+
+  it('passes a category and term through untouched', () => {
+    const { service, search } = serviceWith();
+
+    service.search({ category: 'payments', query: 'ISK-10486', offset: 25 });
+
+    expect(search).toHaveBeenCalledWith({
+      category: 'payments',
+      query: 'ISK-10486',
+      limit: 50,
+      offset: 25,
+    });
+  });
+});
