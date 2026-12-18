@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import type { Db } from '@/db/client';
 import { productReviews, products, users } from '@/db/schema';
 
@@ -24,6 +24,45 @@ export function createReviewsRepository(db: Db) {
         .innerJoin(users, eq(users.id, productReviews.userId))
         .where(eq(productReviews.status, 'pending'))
         .orderBy(desc(productReviews.createdAt));
+    },
+
+    /**
+     * The four figures above the queue.
+     *
+     * The store rating counts PUBLISHED reviews only. A pending one has
+     * not been read by anybody yet, and letting it move the number on
+     * the product page would be publishing it by the back door.
+     */
+    async counts(): Promise<{
+      waiting: number;
+      approved: number;
+      hidden: number;
+      averageRating: number | null;
+    }> {
+      const [row] = await db
+        .select({
+          waiting: sql<number>`count(*) filter (where ${productReviews.status} = 'pending')::int`,
+          approved: sql<number>`count(*) filter (where ${productReviews.status} = 'published')::int`,
+          hidden: sql<number>`count(*) filter (where ${productReviews.status} = 'rejected')::int`,
+          averageRating: sql<
+            number | null
+          >`avg(${productReviews.rating}) filter (
+            where ${productReviews.status} = 'published'
+          )`,
+        })
+        .from(productReviews);
+
+      return {
+        waiting: row?.waiting ?? 0,
+        approved: row?.approved ?? 0,
+        hidden: row?.hidden ?? 0,
+        /* null, not 0. "No reviews yet" and "rated zero" are opposite
+           facts and the card renders them differently. */
+        averageRating:
+          row?.averageRating === null || row?.averageRating === undefined
+            ? null
+            : Number(row.averageRating),
+      };
     },
 
     async listPublished(productId: string) {

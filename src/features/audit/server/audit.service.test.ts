@@ -22,7 +22,17 @@ function serviceWith() {
     more: false,
   }));
 
-  return { record, list, service: createAuditService({ record, list }) };
+  const search = vi.fn(async (_input: { limit: number; offset: number }) => ({
+    events: [],
+    total: 0,
+  }));
+
+  return {
+    record,
+    list,
+    search,
+    service: createAuditService({ record, list, search }),
+  };
 }
 
 const ACTOR = {

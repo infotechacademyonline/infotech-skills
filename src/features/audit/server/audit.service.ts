@@ -1,5 +1,5 @@
 import 'server-only';
-
+import type { AuditEventRow } from '@/db/schema/audit';
 /**
  * audit.service.ts
  * Recording what somebody did, in a form that still makes sense in a year.
@@ -13,6 +13,7 @@ import 'server-only';
  */
 import type { AuditAction } from '../actions';
 import { assertNoSecrets } from '../actions';
+import type { AuditCategory } from './audit.repository';
 
 export interface Actor {
   id: string | null;
@@ -37,6 +38,12 @@ export interface AuditRepository {
     actorId?: string;
     subject?: { type: string; id: string };
   }): Promise<{ events: unknown[]; more: boolean }>;
+  search(input: {
+    category: AuditCategory;
+    query: string;
+    limit: number;
+    offset: number;
+  }): Promise<{ events: AuditEventRow[]; total: number }>;
 }
 
 export function createAuditService(repository: AuditRepository) {
@@ -80,6 +87,25 @@ export function createAuditService(repository: AuditRepository) {
       const limit = Math.min(Math.max(input.limit ?? 50, 1), 200);
 
       return repository.list({ ...input, limit });
+    },
+
+    /** The staff audit screen: a category, a search term, and a page. */
+    search(
+      input: {
+        category?: AuditCategory;
+        query?: string;
+        limit?: number;
+        offset?: number;
+      } = {},
+    ) {
+      const limit = Math.min(Math.max(input.limit ?? 50, 1), 200);
+
+      return repository.search({
+        category: input.category ?? 'everything',
+        query: input.query ?? '',
+        limit,
+        offset: Math.max(0, input.offset ?? 0),
+      });
     },
   };
 }
