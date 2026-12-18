@@ -257,12 +257,6 @@ export default async function ProductPage({ params }: Params) {
                   </dd>
                 </div>
               )}
-              <div className="flex flex-col gap-1">
-                <dt className="isk-eyebrow text-on-navy-subtle">Format</dt>
-                <dd className="text-on-navy font-semibold">
-                  {PRODUCT_TYPE_LABELS[product.type] ?? product.type}
-                </dd>
-              </div>
             </dl>
           </div>
 
