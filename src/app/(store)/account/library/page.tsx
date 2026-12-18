@@ -48,6 +48,7 @@ import Link from 'next/link';
 import { buttonClasses } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { requireUser } from '@/features/auth/server/session';
+import { BuyerPageHeader } from '@/features/buyer/components/buyer-page-header';
 import { downloadsAreConfigured } from '@/features/downloads/server';
 import { entitlements } from '@/features/entitlements/server';
 import { readerIsConfigured } from '@/features/reader/server';
@@ -91,141 +92,148 @@ export default async function LibraryPage() {
   const readerReady = readerIsConfigured();
 
   return (
-    <main className="mx-auto w-full max-w-3xl px-4 py-12 sm:px-6 sm:py-16">
-      <h1 className="text-fg mb-2 text-3xl font-bold tracking-tight">
-        Your library
-      </h1>
-      <p className="text-fg-muted mb-8 text-base">
-        {owned.length === 0
-          ? 'Anything you buy appears here.'
-          : `${owned.length} ${owned.length === 1 ? 'product' : 'products'}, yours to come back to.`}
-      </p>
+    <main className="bg-bg-sunken min-h-full">
+      <BuyerPageHeader
+        title="My Library"
+        subtitle="Everything you own, ready to read online or download when you need it."
+        active="library"
+      />
+      <div className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6 sm:py-10">
+        <p className="text-fg-muted mb-8 text-base">
+          {owned.length === 0
+            ? 'Anything you buy appears here.'
+            : `${owned.length} ${owned.length === 1 ? 'product' : 'products'}, yours to come back to.`}
+        </p>
 
-      {owned.length === 0 ? (
-        <Card className="flex flex-col items-start gap-4 p-8">
-          <span className="bg-accent-subtle text-accent grid size-11 place-items-center rounded-md">
-            <Library className="size-5" aria-hidden="true" />
-          </span>
-          <div>
-            <p className="text-fg font-semibold">Nothing here yet</p>
-            <p className="text-fg-muted mt-1 text-sm">
-              Once you buy a workbook it stays in your library for good — you
-              can come back and download it again whenever you need to.
-            </p>
-          </div>
-          <Link href="/shop" className={buttonClasses('primary', 'default')}>
-            Browse workbooks
-          </Link>
-        </Card>
-      ) : (
-        <ul className="flex list-none flex-col gap-3 p-0">
-          {owned.map((item) => {
-            const access = ACCESS_COPY[item.access] ?? {
-              label: item.access,
-              Icon: BookOpen,
-            };
+        {owned.length === 0 ? (
+          <Card className="flex flex-col items-start gap-4 p-8">
+            <span className="bg-accent-subtle text-accent grid size-11 place-items-center rounded-md">
+              <Library className="size-5" aria-hidden="true" />
+            </span>
+            <div>
+              <p className="text-fg font-semibold">Nothing here yet</p>
+              <p className="text-fg-muted mt-1 text-sm">
+                Once you buy a workbook it stays in your library for good — you
+                can come back and download it again whenever you need to.
+              </p>
+            </div>
+            <Link href="/shop" className={buttonClasses('primary', 'default')}>
+              Browse workbooks
+            </Link>
+          </Card>
+        ) : (
+          <ul className="flex list-none flex-col gap-3 p-0">
+            {owned.map((item) => {
+              const access = ACCESS_COPY[item.access] ?? {
+                label: item.access,
+                Icon: BookOpen,
+              };
 
-            return (
-              <li key={item.id}>
-                <Card className="flex flex-wrap items-center justify-between gap-4 p-5">
-                  <div className="flex min-w-0 items-start gap-3">
-                    <span className="bg-accent-subtle text-accent mt-0.5 grid size-9 shrink-0 place-items-center rounded-md">
-                      <access.Icon className="size-4" aria-hidden="true" />
-                    </span>
+              return (
+                <li key={item.id}>
+                  <Card className="flex flex-wrap items-center justify-between gap-4 p-5">
+                    <div className="flex min-w-0 items-start gap-3">
+                      <span className="bg-accent-subtle text-accent mt-0.5 grid size-9 shrink-0 place-items-center rounded-md">
+                        <access.Icon className="size-4" aria-hidden="true" />
+                      </span>
 
-                    <div className="min-w-0">
-                      <p className="text-fg text-sm font-semibold">
-                        {item.productTitle}
-                      </p>
-                      <p className="text-fg-muted mt-1 text-xs">
-                        {access.label}
-                        {' · '}
-                        {SOURCE_COPY[item.source] ?? item.source}
-                      </p>
+                      <div className="min-w-0">
+                        <p className="text-fg text-sm font-semibold">
+                          {item.productTitle}
+                        </p>
+                        <p className="text-fg-muted mt-1 text-xs">
+                          {access.label}
+                          {' · '}
+                          {SOURCE_COPY[item.source] ?? item.source}
+                        </p>
 
-                      {/*
+                        {/*
                         Only shown when there IS an end date. A permanent
                         purchase has endsAt null, and printing "Expires:
                         never" would invite the question it answers.
                       */}
-                      {item.endsAt && (
-                        <p className="text-fg-muted mt-0.5 text-xs">
-                          Access until {expiryFormatter.format(item.endsAt)}
-                        </p>
-                      )}
+                        {item.endsAt && (
+                          <p className="text-fg-muted mt-0.5 text-xs">
+                            Access until {expiryFormatter.format(item.endsAt)}
+                          </p>
+                        )}
+                      </div>
                     </div>
-                  </div>
 
-                  <div className="flex shrink-0 items-center gap-2">
-                    {item.access === 'download' &&
-                      (downloadsReady ? (
-                        <div className="flex flex-wrap gap-2">
-                          <a
-                            href={`/api/download/${item.productSlug}`}
-                            className={buttonClasses('primary', 'sm')}
-                            aria-label={`Download ${item.productTitle}`}
-                          >
-                            <Download className="size-4" aria-hidden="true" />
-                            Workbook
-                          </a>
-                          {item.includesAnswerSheet && (
+                    <div className="flex shrink-0 items-center gap-2">
+                      {item.access === 'download' &&
+                        (downloadsReady ? (
+                          <div className="flex flex-wrap gap-2">
                             <a
-                              href={`/api/download/${item.productSlug}?asset=answer-sheet`}
-                              className={buttonClasses('outline', 'sm')}
-                              aria-label={`Download the answer sheet for ${item.productTitle}`}
+                              href={`/api/download/${item.productSlug}`}
+                              className={buttonClasses('primary', 'sm')}
+                              aria-label={`Download ${item.productTitle}`}
                             >
                               <Download className="size-4" aria-hidden="true" />
-                              Answer sheet
+                              Workbook
                             </a>
+                            {item.includesAnswerSheet && (
+                              <a
+                                href={`/api/download/${item.productSlug}?asset=answer-sheet`}
+                                className={buttonClasses('outline', 'sm')}
+                                aria-label={`Download the answer sheet for ${item.productTitle}`}
+                              >
+                                <Download
+                                  className="size-4"
+                                  aria-hidden="true"
+                                />
+                                Answer sheet
+                              </a>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-fg-subtle text-xs">
+                            Downloads unavailable
+                          </span>
+                        ))}
+
+                      {readerReady ? (
+                        <Link
+                          href={`/reader/${item.productSlug}`}
+                          className={buttonClasses(
+                            item.access === 'download' ? 'outline' : 'primary',
+                            'sm',
                           )}
-                        </div>
+                          /* Every row says "Read", so the visible text alone
+                           is ambiguous to anyone listing the page's links. */
+                          aria-label={`Read ${item.productTitle} online`}
+                        >
+                          <BookOpen className="size-4" aria-hidden="true" />
+                          Read
+                        </Link>
                       ) : (
                         <span className="text-fg-subtle text-xs">
-                          Downloads unavailable
+                          Reading unavailable
                         </span>
-                      ))}
+                      )}
 
-                    {readerReady ? (
                       <Link
-                        href={`/reader/${item.productSlug}`}
-                        className={buttonClasses(
-                          item.access === 'download' ? 'outline' : 'primary',
-                          'sm',
-                        )}
-                        /* Every row says "Read", so the visible text alone
-                           is ambiguous to anyone listing the page's links. */
-                        aria-label={`Read ${item.productTitle} online`}
+                        href={`/products/${item.productSlug}`}
+                        className={buttonClasses('outline', 'sm')}
                       >
-                        <BookOpen className="size-4" aria-hidden="true" />
-                        Read
+                        View workbook
                       </Link>
-                    ) : (
-                      <span className="text-fg-subtle text-xs">
-                        Reading unavailable
-                      </span>
-                    )}
+                    </div>
+                  </Card>
+                </li>
+              );
+            })}
+          </ul>
+        )}
 
-                    <Link
-                      href={`/products/${item.productSlug}`}
-                      className={buttonClasses('outline', 'sm')}
-                    >
-                      View workbook
-                    </Link>
-                  </div>
-                </Card>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-
-      {owned.length > 0 && (
-        <p className="text-fg-subtle mt-6 text-xs">
-          {downloadsReady
-            ? 'Download as often as you need, or read online without downloading anything.'
-            : 'Downloads are not available right now. Your access is already recorded, so nothing here will need buying again.'}
-        </p>
-      )}
+        {owned.length > 0 && (
+          <p className="text-fg-subtle mt-6 text-xs">
+            {downloadsReady
+              ? 'Download as often as you need, or read online without downloading anything.'
+              : 'Downloads are not available right now. Your access is already recorded, so nothing here will need buying again.'}
+          </p>
+        )}
+      </div>
     </main>
   );
 }

@@ -11,7 +11,6 @@ import {
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { buttonClasses } from '@/components/ui/button';
 import { authClient } from '../client';
 
 export function AccountMenu() {
@@ -31,7 +30,7 @@ export function AccountMenu() {
     return (
       <Link
         href="/sign-in"
-        className={buttonClasses('ghost', 'sm', undefined, 'pill')}
+        className="text-on-navy inline-flex h-9 items-center rounded-full px-3 text-sm font-semibold hover:bg-white/10"
       >
         Sign in
       </Link>
@@ -54,7 +53,7 @@ export function AccountMenu() {
         <summary
           className={cn(
             'flex cursor-pointer list-none items-center gap-2 rounded-full px-2 py-1.5 text-sm font-medium transition-colors [&::-webkit-details-marker]:hidden',
-            'text-fg-muted hover:bg-bg-sunken hover:text-fg',
+            'text-on-navy-muted hover:text-on-navy hover:bg-white/10',
           )}
           aria-label="Open account menu"
         >
@@ -67,29 +66,31 @@ export function AccountMenu() {
             aria-hidden="true"
           />
         </summary>
-        <div className="border-border-default bg-bg-raised absolute top-[calc(100%+0.6rem)] right-0 z-50 w-64 rounded-2xl border p-2 shadow-xl">
-          <div className="border-border-default mb-2 border-b px-3 pb-3">
-            <p className="text-fg truncate text-sm font-semibold">{name}</p>
-            <p className="text-fg-muted mt-0.5 truncate text-xs">
+        <div className="bg-navy-800 text-on-navy absolute top-[calc(100%+0.6rem)] right-0 z-50 w-64 rounded-2xl border border-white/10 p-2 shadow-xl">
+          <div className="mb-2 border-b border-white/10 px-3 pb-3">
+            <p className="text-on-navy truncate text-sm font-semibold">
+              {name}
+            </p>
+            <p className="text-on-navy-muted mt-0.5 truncate text-xs">
               {session.user.email}
             </p>
           </div>
           <nav aria-label="Account" className="flex flex-col gap-1">
             <Link
               href={dashboardHref}
-              className="text-fg-muted hover:bg-bg-sunken hover:text-fg flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm"
+              className="text-on-navy-muted hover:text-on-navy flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm hover:bg-white/10"
             >
               <LayoutDashboard className="text-accent size-4" /> Dashboard
             </Link>
             <Link
               href="/profile"
-              className="text-fg-muted hover:bg-bg-sunken hover:text-fg flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm"
+              className="text-on-navy-muted hover:text-on-navy flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm hover:bg-white/10"
             >
               <User className="text-accent size-4" /> Profile
             </Link>
             <Link
               href="/profile/settings"
-              className="text-fg-muted hover:bg-bg-sunken hover:text-fg flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm"
+              className="text-on-navy-muted hover:text-on-navy flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm hover:bg-white/10"
             >
               <Settings className="text-accent size-4" /> Settings
             </Link>
@@ -100,7 +101,7 @@ export function AccountMenu() {
         type="button"
         onClick={signOut}
         disabled={isSigningOut}
-        className="text-fg-muted hover:bg-bg-sunken hover:text-fg rounded-full p-2 transition-colors duration-200 disabled:opacity-50"
+        className="text-on-navy-muted hover:text-on-navy rounded-full p-2 transition-colors duration-200 hover:bg-white/10 disabled:opacity-50"
         aria-label="Sign out"
       >
         <LogOut aria-hidden className="size-4" />

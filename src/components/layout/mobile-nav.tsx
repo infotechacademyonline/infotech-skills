@@ -47,7 +47,7 @@ export function MobileNav({ tracks }: { tracks: TrackSummary[] }) {
             variant="ghost"
             size="icon-sm"
             aria-label="Open menu"
-            className="lg:hidden"
+            className="text-on-navy-muted hover:text-on-navy hover:bg-white/10 lg:hidden"
           />
         }
       >
@@ -57,7 +57,7 @@ export function MobileNav({ tracks }: { tracks: TrackSummary[] }) {
       <SheetContent side="right" className="w-[19rem] p-0">
         <SheetHeader className="border-border-default border-b px-5 py-4">
           <SheetTitle className="text-left">
-            <Logo />
+            <Logo onNavy />
           </SheetTitle>
         </SheetHeader>
 

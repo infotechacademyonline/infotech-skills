@@ -52,9 +52,9 @@ export function HeroNetwork({ className }: { className?: string }) {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const reduceMotion = window.matchMedia(
-      '(prefers-reduced-motion: reduce)',
-    ).matches;
+    const reduceMotion =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     let nodes: Node[] = [];
     let width = 0;
@@ -156,14 +156,17 @@ export function HeroNetwork({ className }: { className?: string }) {
     };
     const onVisibility = () => (document.hidden ? stop() : start());
 
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        visible = entry?.isIntersecting ?? true;
-        visible ? start() : stop();
-      },
-      { threshold: 0 },
-    );
-    observer.observe(canvas);
+    const observer =
+      typeof IntersectionObserver === 'function'
+        ? new IntersectionObserver(
+            ([entry]) => {
+              visible = entry?.isIntersecting ?? true;
+              visible ? start() : stop();
+            },
+            { threshold: 0 },
+          )
+        : null;
+    observer?.observe(canvas);
 
     window.addEventListener('resize', onResize);
     document.addEventListener('visibilitychange', onVisibility);
@@ -173,7 +176,7 @@ export function HeroNetwork({ className }: { className?: string }) {
        after a few navigations. */
     return () => {
       stop();
-      observer.disconnect();
+      observer?.disconnect();
       window.removeEventListener('resize', onResize);
       document.removeEventListener('visibilitychange', onVisibility);
     };

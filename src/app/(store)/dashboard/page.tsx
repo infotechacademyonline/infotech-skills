@@ -1,292 +1,282 @@
-/**
- * (store)/dashboard/page.tsx
- * The customer's own dashboard: what they own, what they have bought, and
- * where to go next.
- *
- * This used to be three figures and two links, one of the figures being
- * "Account status: Active" - which is true of everybody who can see the
- * page, and so tells its reader nothing. A dashboard made of numbers that
- * cannot vary is a decoration of a dashboard.
- *
- * It now shows the two things a customer actually came for - the shelf
- * and the receipts - in the same card-and-table language the staff
- * dashboard uses. Same components, same status colours, so a figure means
- * the same thing wherever it appears.
- *
- * NOTHING HERE IS INVENTED. The reference designs this was modelled on
- * are full of metrics a shop like this does not have: conversion rate,
- * leads, planned income. Borrowing the layout is sensible; borrowing the
- * numbers would mean printing figures nobody can act on.
- */
-import { ArrowRight, BookOpen, ShoppingBag, UserRound } from 'lucide-react';
+import { ArrowRight, RefreshCw } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Badge } from '@/components/ui/badge';
-import { Card } from '@/components/ui/card';
-import { Sparkline } from '@/components/ui/chart';
-import { Stat } from '@/components/ui/stat';
-import { getDb } from '@/db';
-import { AccountNav } from '@/features/auth/components/account-nav';
 import { requireUser } from '@/features/auth/server/session';
+import { BuyerLibraryCard } from '@/features/buyer/components/buyer-book-card';
+import { BuyerLibraryHero } from '@/features/buyer/components/buyer-page-header';
 import { entitlements } from '@/features/entitlements/server';
+import { readMembership } from '@/features/membership/server';
 import { orders } from '@/features/orders/server';
-import { readUserSpendSeries } from '@/features/orders/server/series';
 import { formatCents } from '@/lib/money';
 
 export const metadata: Metadata = {
-  title: 'Dashboard',
+  title: 'My Library',
   robots: { index: false, follow: false },
 };
 
 export const dynamic = 'force-dynamic';
 
-const WINDOW_DAYS = 30;
-
-const when = new Intl.DateTimeFormat('en-GB', {
+const dateFormatter = new Intl.DateTimeFormat('en-GB', {
   dateStyle: 'medium',
   timeZone: 'UTC',
 });
 
-/**
- * How an order's status should look.
- *
- * The same vocabulary the staff side uses: green for settled, amber for
- * in-flight, red for gone wrong. A customer and a member of staff looking
- * at the same order should not have to translate between two colour
- * schemes.
- */
-function orderTone(status: string): 'success' | 'warning' | 'danger' {
+function orderStatus(status: string): 'success' | 'warning' | 'danger' {
   if (status === 'paid') return 'success';
-  if (status === 'refunded' || status === 'failed') return 'danger';
+  if (status === 'failed' || status === 'refunded') return 'danger';
   return 'warning';
-}
-
-function orderWords(status: string): string {
-  if (status === 'partially_refunded') return 'Partly refunded';
-  return status.charAt(0).toUpperCase() + status.slice(1);
 }
 
 export default async function DashboardPage() {
   const user = await requireUser('/dashboard');
   if (user.role !== 'customer') redirect('/admin/dashboard');
 
-  const [owned, recentOrders, spend] = await Promise.all([
+  const [owned, recentOrders] = await Promise.all([
     entitlements().listForUser(user.id),
     orders().listForUserWithItems(user.id, 5),
-    readUserSpendSeries(getDb(), user.id, undefined, WINDOW_DAYS),
   ]);
-
-  const spentCents = spend.reduce((sum, point) => sum + point.cents, 0);
-  const dailySpend = spend.map((point) => point.cents);
-  const orderCount = spend.reduce((sum, point) => sum + point.orders, 0);
-  const boughtRecently = orderCount > 0;
-
-  /*
-   * Taken from the orders themselves rather than assumed to be USD. A
-   * shop that starts selling in a second currency should not quietly
-   * relabel somebody's past receipts.
-   */
-  const currency = recentOrders[0]?.currency ?? 'USD';
+  const membership = readMembership(owned);
+  const paidOrders = recentOrders.filter(
+    (order) => order.status === 'paid' || order.status === 'partially_refunded',
+  );
+  const totalSpent = paidOrders.reduce(
+    (sum, order) => sum + order.totalCents,
+    0,
+  );
+  const currency = paidOrders[0]?.currency ?? 'USD';
+  const continueItem = owned[0]
+    ? { slug: owned[0].productSlug, title: owned[0].productTitle }
+    : null;
 
   return (
-    <main className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-8 sm:px-6 sm:py-12">
-      <section className="bg-gradient-brand relative overflow-hidden rounded-[1.75rem] p-6 shadow-lg sm:p-8">
-        <div className="relative z-10 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <p className="text-on-navy-muted text-xs font-semibold tracking-[0.2em] uppercase">
-              Customer dashboard
+    <main className="bg-bg-sunken min-h-full">
+      <BuyerLibraryHero
+        firstName={user.name?.split(' ')[0] || 'there'}
+        continueItem={continueItem}
+        membershipActive={membership.active}
+      />
+
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-7 px-4 py-8 sm:px-6 sm:py-10">
+        <section
+          aria-label="Library summary"
+          className="grid gap-4 md:grid-cols-3"
+        >
+          <div className="border-border-default bg-bg-raised rounded-2xl border p-5 shadow-sm">
+            <p className="text-fg-muted text-sm">Yours to keep</p>
+            <p className="font-display mt-2 text-3xl font-extrabold">
+              {owned.length}
             </p>
-            <h1 className="font-display text-on-navy mt-2 text-3xl font-bold tracking-tight sm:text-4xl">
-              Welcome back, {user.name?.split(' ')[0] || 'there'}.
-            </h1>
-            <p className="text-on-navy-muted mt-2 max-w-xl text-sm">
-              Pick up where you left off, explore the catalogue, or manage your
-              profile and account details.
+            <p className="text-fg-muted text-sm">
+              {owned.length === 1 ? 'product' : 'products'}
             </p>
           </div>
-          <Link
-            href="/profile"
-            className="bg-on-navy/15 text-on-navy inline-flex items-center gap-2 self-start rounded-xl px-4 py-2.5 text-sm font-semibold ring-1 ring-white/20 transition hover:bg-white/20 sm:self-auto"
-          >
-            <UserRound className="size-4" />
-            View profile
+          <div className="border-border-default bg-bg-raised rounded-2xl border p-5 shadow-sm">
+            <p className="text-fg-muted text-sm">Read with membership</p>
+            <p className="font-display mt-2 text-3xl font-extrabold">
+              {membership.active
+                ? `All ${membership.productCount}`
+                : 'Not active'}
+            </p>
+            <p className="text-fg-muted text-sm">Online access</p>
+          </div>
+          <div className="border-border-default bg-bg-raised rounded-2xl border p-5 shadow-sm">
+            <p className="text-fg-muted text-sm">Total spent</p>
+            <p className="font-display text-accent mt-2 text-3xl font-extrabold">
+              {formatCents(totalSpent, currency)}
+            </p>
+            <p className="text-fg-muted text-sm">Across paid orders</p>
+          </div>
+        </section>
+
+        <section className="border-border-default bg-bg-raised flex flex-wrap items-center justify-between gap-4 rounded-2xl border p-4 shadow-sm sm:p-5">
+          <div className="flex items-center gap-3">
+            <span className="bg-success/10 text-success grid size-10 place-items-center rounded-xl">
+              <RefreshCw className="size-5" aria-hidden />
+            </span>
+            <p className="text-fg text-sm">
+              <strong>Your library is always up to date.</strong> New versions
+              appear here as soon as they are published.
+            </p>
+          </div>
+          <Link href="/shop" className="text-accent text-sm font-semibold">
+            Explore the shop{' '}
+            <ArrowRight className="ml-1 inline size-4" aria-hidden />
           </Link>
-        </div>
-        <div
-          aria-hidden
-          className="absolute -right-12 -bottom-24 size-64 rounded-full bg-white/10 blur-2xl"
-        />
-      </section>
+        </section>
 
-      <AccountNav />
-
-      <section aria-labelledby="overview">
-        <h2 id="overview" className="sr-only">
-          Your figures
-        </h2>
-
-        <div className="grid gap-3 sm:grid-cols-3">
-          <Stat
-            label="In your library"
-            value={String(owned.length)}
-            hint={
-              owned.length === 0
-                ? 'Nothing yet'
-                : owned.length === 1
-                  ? '1 product you can read'
-                  : `${owned.length} products you can read`
-            }
-          />
-          {/*
-            Counted from the series, NOT from recentOrders.length.
-
-            That was the first version, and it was wrong in the same way
-            the old "Account status: Active" was wrong: the list is capped
-            at five, so a customer with twenty-five orders was shown "5"
-            under the word "placed". A figure that is really a page size
-            is worse than no figure, because it looks like an answer.
-          */}
-          <Stat
-            label={`Orders, last ${WINDOW_DAYS} days`}
-            value={String(orderCount)}
-            hint={orderCount === 0 ? 'Nothing in this period' : undefined}
-          />
-          <Stat
-            label={`Spent, last ${WINDOW_DAYS} days`}
-            value={formatCents(spentCents, currency)}
-            hint={boughtRecently ? undefined : 'No purchases in this period'}
-            chart={
-              boughtRecently ? (
-                <Sparkline
-                  values={dailySpend}
-                  tone="success"
-                  label={`What you spent on each of the last ${WINDOW_DAYS} days`}
-                />
-              ) : undefined
-            }
-          />
-        </div>
-      </section>
-
-      <section aria-labelledby="shelf" className="grid gap-5 lg:grid-cols-2">
-        {/* The shelf. */}
-        <div>
-          <div className="mb-3 flex items-end justify-between gap-4">
-            <h2
-              id="shelf"
-              className="text-fg flex items-center gap-2 text-sm font-semibold"
-            >
-              <BookOpen className="text-accent size-4" aria-hidden="true" />
-              Your library
-            </h2>
-            {owned.length > 0 ? (
-              <Link
-                href="/profile/library"
-                className="text-accent text-sm font-semibold"
+        <section aria-labelledby="library-heading">
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p className="text-accent text-xs font-bold tracking-[0.18em] uppercase">
+                Your shelf
+              </p>
+              <h2
+                id="library-heading"
+                className="font-display mt-1 text-2xl font-bold"
               >
-                See all <ArrowRight className="ml-1 inline size-4" />
-              </Link>
-            ) : null}
+                My Library
+              </h2>
+            </div>
+            <p className="text-fg-muted text-sm">
+              Members read online · Buy to download and print
+            </p>
           </div>
 
           {owned.length === 0 ? (
-            <Card className="p-6">
-              <p className="text-fg-muted text-sm">
-                Your library is empty. Anything you buy appears here, ready to
-                read online or download.
+            <div className="border-border-default bg-bg-raised rounded-3xl border p-8 text-center shadow-sm">
+              <h3 className="font-display text-xl font-bold">
+                Your library is waiting for its first title.
+              </h3>
+              <p className="text-fg-muted mx-auto mt-2 max-w-lg text-sm">
+                Browse practical playbooks, courses and file packs, then come
+                back here whenever you need them.
               </p>
               <Link
                 href="/shop"
-                className="text-accent mt-4 inline-flex text-sm font-semibold"
+                className="bg-accent text-fg-on-accent shadow-accent mt-5 inline-flex rounded-xl px-5 py-3 text-sm font-semibold"
               >
-                Browse the catalogue <ArrowRight className="ml-1 size-4" />
+                Browse the catalogue
               </Link>
-            </Card>
+            </div>
           ) : (
-            <Card className="divide-border-default divide-y p-0">
-              {owned.slice(0, 5).map((item) => (
-                <Link
+            <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+              {owned.slice(0, 7).map((item) => (
+                <BuyerLibraryCard
                   key={item.id}
-                  href={`/reader/${item.productSlug}`}
-                  className="hover:bg-bg-sunken group flex items-center justify-between gap-4 p-4 transition-colors first:rounded-t-2xl last:rounded-b-2xl"
-                >
-                  <div className="min-w-0">
-                    <p className="text-fg truncate text-sm font-medium">
-                      {item.productTitle}
-                    </p>
-                    <p className="text-fg-subtle mt-0.5 text-xs">
-                      Added {when.format(item.createdAt)}
-                      {item.endsAt
-                        ? ` · access until ${when.format(item.endsAt)}`
-                        : ''}
-                    </p>
-                  </div>
-                  <ArrowRight
-                    className="text-fg-subtle group-hover:text-accent size-4 shrink-0"
-                    aria-hidden="true"
-                  />
-                </Link>
+                  slug={item.productSlug}
+                  title={item.productTitle}
+                  state={item.source === 'membership' ? 'membership' : 'owned'}
+                  meta={
+                    item.source === 'membership'
+                      ? 'Included with membership'
+                      : 'Your copy · ready to use'
+                  }
+                  readHref={`/reader/${item.productSlug}`}
+                  {...(item.access === 'download'
+                    ? { downloadHref: `/api/download/${item.productSlug}` }
+                    : {})}
+                />
               ))}
-            </Card>
+              <article className="border-border-default bg-bg-raised flex min-h-[22rem] flex-col justify-between rounded-3xl border border-dashed p-6 shadow-sm sm:col-span-2 xl:col-span-1">
+                <div>
+                  <p className="text-accent text-xs font-bold tracking-[0.18em] uppercase">
+                    Keep learning
+                  </p>
+                  <h3 className="font-display mt-2 text-xl font-bold">
+                    Find your next resource
+                  </h3>
+                  <p className="text-fg-muted mt-2 text-sm">
+                    Explore playbooks, courses, bundles and practical file
+                    packs.
+                  </p>
+                </div>
+                <Link
+                  href="/shop"
+                  className="text-accent text-sm font-semibold"
+                >
+                  Browse the catalogue{' '}
+                  <ArrowRight className="ml-1 inline size-4" aria-hidden />
+                </Link>
+              </article>
+            </div>
           )}
-        </div>
+          {owned.length > 7 && (
+            <div className="mt-6 text-center">
+              <Link
+                href="/profile/library"
+                className="border-border-default bg-bg-raised inline-flex rounded-xl border px-5 py-3 text-sm font-semibold shadow-sm"
+              >
+                Show all {owned.length} products
+              </Link>
+            </div>
+          )}
+        </section>
 
-        {/* The receipts. */}
-        <div>
-          <div className="mb-3 flex items-end justify-between gap-4">
-            <h2 className="text-fg flex items-center gap-2 text-sm font-semibold">
-              <ShoppingBag className="text-accent size-4" aria-hidden="true" />
-              Recent orders
-            </h2>
-            {recentOrders.length > 0 ? (
+        <section
+          aria-labelledby="orders-heading"
+          className="grid gap-5 lg:grid-cols-[1.25fr_0.75fr]"
+        >
+          <div>
+            <div className="mb-4 flex items-end justify-between gap-3">
+              <div>
+                <p className="text-accent text-xs font-bold tracking-[0.18em] uppercase">
+                  Your activity
+                </p>
+                <h2
+                  id="orders-heading"
+                  className="font-display mt-1 text-2xl font-bold"
+                >
+                  Recent orders
+                </h2>
+              </div>
               <Link
                 href="/profile/orders"
                 className="text-accent text-sm font-semibold"
               >
-                See all <ArrowRight className="ml-1 inline size-4" />
+                View all{' '}
+                <ArrowRight className="ml-1 inline size-4" aria-hidden />
               </Link>
-            ) : null}
+            </div>
+            <div className="border-border-default bg-bg-raised divide-border-default divide-y rounded-2xl border shadow-sm">
+              {recentOrders.length === 0 ? (
+                <p className="text-fg-muted p-6 text-sm">
+                  Your receipts will appear here after your first purchase.
+                </p>
+              ) : (
+                recentOrders.map((order) => (
+                  <div
+                    key={order.id}
+                    className="flex flex-wrap items-center justify-between gap-3 p-4"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-fg truncate text-sm font-semibold">
+                        {order.items.length === 1
+                          ? order.items[0]?.productTitle
+                          : `${order.items.length} products`}
+                      </p>
+                      <p className="text-fg-muted mt-1 text-xs">
+                        {dateFormatter.format(order.createdAt)}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-fg text-sm font-semibold">
+                        {formatCents(order.totalCents, order.currency)}
+                      </p>
+                      <Badge tone={orderStatus(order.status)}>
+                        {order.status.replace('_', ' ')}
+                      </Badge>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
           </div>
-
-          {recentOrders.length === 0 ? (
-            <Card className="p-6">
-              <p className="text-fg-muted text-sm">
-                You have not placed an order yet. Your receipts will appear
-                here.
-              </p>
-            </Card>
-          ) : (
-            <Card className="divide-border-default divide-y p-0">
-              {recentOrders.map((order) => (
-                <div
-                  key={order.id}
-                  className="flex items-center justify-between gap-4 p-4"
-                >
-                  <div className="min-w-0">
-                    <p className="text-fg truncate text-sm font-medium">
-                      {order.items.length === 1
-                        ? order.items[0]?.productTitle
-                        : `${order.items.length} products`}
-                    </p>
-                    <p className="text-fg-subtle mt-0.5 text-xs">
-                      {when.format(order.createdAt)}
-                    </p>
-                  </div>
-                  <div className="shrink-0 text-right">
-                    <p className="text-fg text-sm font-semibold">
-                      {formatCents(order.totalCents, order.currency)}
-                    </p>
-                    <Badge tone={orderTone(order.status)}>
-                      {orderWords(order.status)}
-                    </Badge>
-                  </div>
-                </div>
-              ))}
-            </Card>
-          )}
-        </div>
-      </section>
+          <div className="bg-navy-900 text-on-navy rounded-3xl p-6 shadow-lg">
+            <p className="text-cobalt-300 text-xs font-bold tracking-[0.18em] uppercase">
+              Your membership
+            </p>
+            <h2 className="font-display mt-2 text-2xl font-bold">
+              {membership.active
+                ? 'Keep reading with membership'
+                : 'Read every product online'}
+            </h2>
+            <p className="text-on-navy-muted mt-2 text-sm">
+              {membership.active
+                ? 'Your membership unlocks online reading across the catalogue.'
+                : 'Join the membership when you want unlimited online reading and member pricing.'}
+            </p>
+            <Link
+              href={membership.active ? '/profile/membership' : '/pricing'}
+              className="text-navy-900 mt-5 inline-flex rounded-xl bg-white px-4 py-2.5 text-sm font-semibold"
+            >
+              {membership.active ? 'Manage membership' : 'See membership'}{' '}
+              <ArrowRight className="ml-2 size-4" aria-hidden />
+            </Link>
+          </div>
+        </section>
+      </div>
     </main>
   );
 }

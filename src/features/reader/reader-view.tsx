@@ -20,7 +20,6 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { buttonClasses } from '@/components/ui/button';
 import type { ReaderDocumentRole } from './server/reader.service';
 
 export interface ReaderPage {
@@ -152,15 +151,25 @@ export function ReaderView({
   const ratio = `${page.widthPt} / ${page.heightPt}`;
 
   return (
-    <main className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-fg truncate text-lg font-semibold">{title}</h1>
-          <p className="text-fg-muted text-xs" aria-live="polite">
-            Page {current} of {last}
-          </p>
+    <main className="bg-navy-900 text-on-navy min-h-screen">
+      <div className="flex min-h-16 items-center justify-between gap-4 border-b border-white/10 px-4 sm:px-7">
+        <div className="flex min-w-0 items-center gap-4">
+          <Link
+            href="/dashboard"
+            className="text-on-navy-muted hover:text-on-navy text-sm"
+          >
+            ← Library
+          </Link>
+          <span className="h-7 w-px bg-white/15" aria-hidden />
+          <div className="min-w-0">
+            <h1 className="truncate text-sm font-bold sm:text-base">{title}</h1>
+            <p className="text-on-navy-muted truncate text-xs">
+              {documentRole === 'answer_sheet'
+                ? 'Answer sheet'
+                : 'Online reader'}
+            </p>
+          </div>
         </div>
-
         <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
@@ -168,7 +177,7 @@ export function ReaderView({
               setZoomed((was) => !was);
               setLoaded(false);
             }}
-            className={buttonClasses('outline', 'sm')}
+            className="text-on-navy inline-flex h-10 items-center gap-2 rounded-xl bg-white/10 px-3 text-sm font-semibold"
             aria-pressed={zoomed}
           >
             {zoomed ? (
@@ -176,84 +185,153 @@ export function ReaderView({
             ) : (
               <ZoomIn className="size-4" aria-hidden="true" />
             )}
-            {zoomed ? 'Fit to width' : 'Zoom in'}
+            <span className="hidden sm:inline">
+              {zoomed ? 'Fit to width' : 'Zoom in'}
+            </span>
           </button>
-
           <Link
             href={`/reader/${slug}${documentRole === 'answer_sheet' ? '?document=workbook' : '?document=answer-sheet'}`}
-            className={buttonClasses('outline', 'sm')}
+            className="text-on-navy inline-flex h-10 items-center rounded-xl bg-white/10 px-3 text-sm font-semibold"
           >
             {documentRole === 'answer_sheet' ? 'Workbook' : 'Answer sheet'}
           </Link>
         </div>
       </div>
 
-      <div
-        className="bg-surface-subtle relative mx-auto w-full overflow-hidden rounded-md border"
-        style={{ aspectRatio: ratio, maxWidth: zoomed ? '100%' : '48rem' }}
-      >
-        {!loaded && (
-          <span className="text-fg-subtle absolute inset-0 grid place-items-center">
-            <Loader2 className="size-6 animate-spin" aria-hidden="true" />
-            <span className="sr-only">Loading page {current}</span>
-          </span>
-        )}
+      <div className="grid min-h-[calc(100vh-4rem)] lg:grid-cols-[18rem_1fr]">
+        <aside className="hidden border-r border-white/10 p-6 lg:block">
+          <p className="text-cobalt-300 text-xs font-bold tracking-[0.18em] uppercase">
+            Your progress
+          </p>
+          <div className="mt-4 flex items-center gap-3">
+            <div className="h-2 flex-1 rounded-full bg-white/10">
+              <div
+                className="bg-cobalt-300 h-2 rounded-full"
+                style={{ width: `${Math.round((current / last) * 100)}%` }}
+              />
+            </div>
+            <span className="text-sm font-semibold">
+              {Math.round((current / last) * 100)}%
+            </span>
+          </div>
+          <p className="text-cobalt-300 mt-9 text-xs font-bold tracking-[0.18em] uppercase">
+            Contents
+          </p>
+          <ol className="mt-4 space-y-2">
+            {pages.map((item) => (
+              <li key={item.pageNumber}>
+                <button
+                  type="button"
+                  onClick={() => go(item.pageNumber)}
+                  className={
+                    item.pageNumber === current
+                      ? 'text-navy-900 flex w-full items-center rounded-xl bg-white px-3 py-3 text-left text-sm font-semibold'
+                      : 'text-on-navy-muted flex w-full items-center rounded-xl px-3 py-3 text-left text-sm hover:bg-white/10'
+                  }
+                >
+                  <span className="mr-3">
+                    {item.pageNumber < current
+                      ? '✓'
+                      : item.pageNumber === current
+                        ? '◉'
+                        : '○'}
+                  </span>
+                  Page {item.pageNumber}
+                </button>
+              </li>
+            ))}
+          </ol>
+          {documentRole === 'workbook' && (
+            <Link
+              href={`/reader/${slug}?document=answer-sheet`}
+              className="text-on-navy-muted hover:text-on-navy mt-8 inline-flex items-center gap-2 text-sm"
+            >
+              <span aria-hidden>▣</span> Answer sheet{' '}
+              <span className="rounded-full border border-white/15 px-2 py-0.5 text-xs">
+                Buyers
+              </span>
+            </Link>
+          )}
+        </aside>
 
-        {/*
-          A plain <img>, not next/image. The source is a route handler
-          that redirects to a signed URL which expires in sixty seconds;
-          next/image would try to fetch, optimise and CACHE that, which
-          means caching one member's marked page and serving it to
-          another.
-        */}
-        {/* biome-ignore lint/performance/noImgElement: a signed URL that
-            expires in 60s must not be optimised or cached per-member */}
-        <img
-          key={`${current}-${zoomed}`}
-          src={pageUrl(slug, current, zoomed, documentRole)}
-          alt={`Page ${current} of ${title}`}
-          onLoad={() => setLoaded(true)}
-          className="h-full w-full object-contain"
-          draggable={false}
-        />
-      </div>
-
-      <div className="mt-4 flex items-center justify-center gap-3">
-        <button
-          type="button"
-          onClick={() => go(current - 1)}
-          disabled={current <= 1}
-          className={buttonClasses('outline', 'sm')}
-        >
-          <ChevronLeft className="size-4" aria-hidden="true" />
-          Previous
-        </button>
-
-        <label className="text-fg-muted flex items-center gap-2 text-xs">
-          <span className="sr-only">Go to page</span>
-          <input
-            type="number"
-            min={1}
-            max={last}
-            value={current}
-            onChange={(event) => {
-              const asked = Number.parseInt(event.target.value, 10);
-              if (Number.isInteger(asked)) go(asked);
-            }}
-            className="border-border bg-surface text-fg w-16 rounded-md border px-2 py-1 text-center text-sm"
-          />
-          <span aria-hidden="true">/ {last}</span>
-        </label>
-
-        <button
-          type="button"
-          onClick={() => go(current + 1)}
-          disabled={current >= last}
-          className={buttonClasses('outline', 'sm')}
-        >
-          Next
-          <ChevronRight className="size-4" aria-hidden="true" />
-        </button>
+        <section className="flex flex-col items-center px-4 py-8 sm:px-8 lg:px-12">
+          <div
+            className="text-on-navy-muted mb-5 flex items-center gap-3 text-sm"
+            aria-live="polite"
+          >
+            <span className="sr-only">
+              Page {current} of {last}
+            </span>
+            <span>Page</span>
+            <label>
+              <span className="sr-only">Go to page</span>
+              <input
+                type="number"
+                min={1}
+                max={last}
+                value={current}
+                onChange={(event) => {
+                  const asked = Number.parseInt(event.target.value, 10);
+                  if (Number.isInteger(asked)) go(asked);
+                }}
+                className="text-on-navy w-14 rounded-lg bg-white/10 px-2 py-1 text-center"
+              />
+            </label>
+            <span>of {last}</span>
+          </div>
+          <div
+            className="relative w-full overflow-hidden rounded-xl bg-white shadow-2xl"
+            style={{ aspectRatio: ratio, maxWidth: zoomed ? '64rem' : '52rem' }}
+          >
+            {!loaded && (
+              <span className="text-fg-subtle absolute inset-0 z-10 grid place-items-center">
+                <Loader2 className="size-6 animate-spin" aria-hidden="true" />
+                <span className="sr-only">Loading page {current}</span>
+              </span>
+            )}
+            {/* biome-ignore lint/performance/noImgElement: signed per-buyer page URL */}
+            <img
+              key={`${current}-${zoomed}`}
+              src={pageUrl(slug, current, zoomed, documentRole)}
+              alt={`Page ${current} of ${title}`}
+              onLoad={() => setLoaded(true)}
+              className="h-full w-full object-contain"
+              draggable={false}
+            />
+          </div>
+          <div className="mt-5 flex items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => go(current - 1)}
+              disabled={current <= 1}
+              className="text-on-navy inline-flex h-11 items-center gap-2 rounded-xl bg-white/10 px-4 text-sm font-semibold disabled:opacity-40"
+            >
+              <ChevronLeft className="size-4" aria-hidden="true" /> Previous
+            </button>
+            <button
+              type="button"
+              onClick={() => go(current + 1)}
+              disabled={current >= last}
+              className="text-navy-900 inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold disabled:opacity-40"
+            >
+              Next <ChevronRight className="size-4" aria-hidden="true" />
+            </button>
+          </div>
+          <div className="bg-navy-800 mt-8 flex w-full max-w-4xl flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 p-4">
+            <div>
+              <p className="font-semibold">Reading with your membership</p>
+              <p className="text-on-navy-muted text-sm">
+                Own it to download, print and get the answer sheet.
+              </p>
+            </div>
+            <Link
+              href={`/products/${slug}`}
+              className="text-navy-900 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold"
+            >
+              View product
+            </Link>
+          </div>
+        </section>
       </div>
     </main>
   );

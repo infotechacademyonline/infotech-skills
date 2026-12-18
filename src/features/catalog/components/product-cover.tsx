@@ -94,15 +94,16 @@ export function ProductCover({
   const accent =
     (colourToken && TRACK_VAR[colourToken]) || 'var(--isk-cobalt-500)';
 
-  /* Three initials from the title give the cover a focal point without
-     needing the whole name to fit. */
-  const initials = title
-    .replace(/[^a-zA-Z ]/g, '')
+  /* Use the product name itself when no uploaded thumbnail exists. A
+     generated cover should help a buyer recognise the workbook, not make
+     them decode initials. Keep the first three words so long names remain
+     legible at card size, while the full title is still available to
+     assistive technology through the surrounding product heading. */
+  const titleLines = title
+    .replace(/[^a-zA-Z0-9 ]/g, '')
     .split(/\s+/)
     .filter(Boolean)
-    .slice(0, 3)
-    .map((w) => w[0]?.toUpperCase() ?? '')
-    .join('');
+    .slice(0, 3);
 
   /* A seeded arc stack - same idea as the logo's swoosh. */
   const arcs = Array.from({ length: 5 }, (_, i) => ({
@@ -176,18 +177,21 @@ export function ProductCover({
           INFOTECH SKILLS
         </text>
 
-        <text
-          x="30"
-          y="330"
-          fill="#ffffff"
-          fontSize="86"
-          fontWeight="800"
-          letterSpacing="-3"
-          fontFamily="var(--isk-font-display)"
-          opacity="0.95"
-        >
-          {initials}
-        </text>
+        {titleLines.map((line, index) => (
+          <text
+            key={line}
+            x="30"
+            y={260 + index * 35}
+            fill="#ffffff"
+            fontSize="30"
+            fontWeight="800"
+            letterSpacing="-0.8"
+            fontFamily="var(--isk-font-display)"
+            opacity="0.96"
+          >
+            {line}
+          </text>
+        ))}
 
         <text
           x="30"

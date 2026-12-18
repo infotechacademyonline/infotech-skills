@@ -1,6 +1,6 @@
 /** Canonical combined profile and account page. */
 import type { Metadata } from 'next';
-import AccountPage from '../account/page';
+import { BuyerProfilePage } from '@/features/buyer/components/buyer-profile-page';
 
 export const metadata: Metadata = {
   title: 'Profile',
@@ -10,5 +10,5 @@ export const metadata: Metadata = {
 export const dynamic = 'force-dynamic';
 
 export default function ProfilePage() {
-  return <AccountPage returnTo="/profile" />;
+  return <BuyerProfilePage />;
 }
