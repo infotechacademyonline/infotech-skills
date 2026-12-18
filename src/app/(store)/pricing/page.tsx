@@ -6,7 +6,7 @@
  * subscription webhooks and the customer billing portal are implemented.
  */
 
-import { Check, Sparkles } from 'lucide-react';
+import { Check, Minus, Sparkles } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { buttonClasses } from '@/components/ui/button';
@@ -30,7 +30,7 @@ const tiers = [
     ],
     action: 'Browse products',
     href: '/shop',
-    featured: true,
+    featured: false,
   },
   {
     name: 'Monthly member',
@@ -41,9 +41,9 @@ const tiers = [
       'Bookmarks and progress',
       'Member pricing on ownership',
     ],
-    action: 'Coming soon',
+    action: 'Membership checkout soon',
     href: null,
-    featured: false,
+    featured: true,
   },
   {
     name: 'Annual member',
@@ -54,7 +54,7 @@ const tiers = [
       'Early access to new products',
       'One simple annual payment',
     ],
-    action: 'Coming soon',
+    action: 'Membership checkout soon',
     href: null,
     featured: false,
   },
@@ -62,90 +62,197 @@ const tiers = [
 
 export default function PricingPage() {
   return (
-    <main className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6 lg:py-16">
-      <section className="max-w-3xl">
-        <p className="text-accent text-xs font-semibold tracking-[0.18em] uppercase">
-          Simple plans
-        </p>
-        <h1 className="font-display text-fg mt-2 text-4xl font-extrabold tracking-tight sm:text-5xl">
-          Choose your way to learn.
-        </h1>
-        <p className="text-fg-muted mt-4 text-lg leading-relaxed">
-          Buy a resource to keep, or join the membership when you want the whole
-          catalogue in the reader. No surprise tiers, no clutter.
-        </p>
+    <main className="bg-bg-sunken min-h-full">
+      <section className="bg-navy-900 text-on-navy relative isolate overflow-hidden">
+        <div
+          aria-hidden
+          className="isk-grid-bg absolute inset-0 -z-10 opacity-60"
+        />
+        <div className="mx-auto w-full max-w-6xl px-4 py-16 sm:px-6 lg:py-24">
+          <p className="text-cobalt-300 text-xs font-bold tracking-[0.2em] uppercase">
+            Pricing
+          </p>
+          <h1 className="font-display mt-3 max-w-4xl text-5xl font-extrabold tracking-tight sm:text-7xl">
+            Own it, or read them all.
+          </h1>
+          <p className="text-on-navy-muted mt-5 max-w-2xl text-lg leading-relaxed">
+            Buy a product to download and keep, or join when you want online
+            reading across the catalogue. Mix both whenever you like.
+          </p>
+        </div>
       </section>
 
-      <section className="mt-10 grid gap-4 lg:grid-cols-3" aria-label="Plans">
-        {tiers.map((tier) => (
-          <Card
-            key={tier.name}
-            className={
-              tier.featured
-                ? 'border-accent ring-accent/20 relative flex flex-col gap-6 p-6 ring-2'
-                : 'flex flex-col gap-6 p-6'
-            }
-          >
-            {tier.featured && (
-              <span className="bg-accent text-fg-on-accent absolute -top-3 left-5 inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold">
-                <Sparkles className="size-3.5" aria-hidden="true" />
-                Most flexible
-              </span>
-            )}
-            <div>
-              <h2 className="text-fg text-xl font-semibold">{tier.name}</h2>
-              <p className="text-accent mt-3 text-3xl font-extrabold">
-                {tier.price}
-              </p>
-              <p className="text-fg-muted mt-3 text-sm leading-relaxed">
-                {tier.detail}
-              </p>
-            </div>
-            <ul className="text-fg-muted flex flex-1 list-none flex-col gap-3 p-0 text-sm">
-              {tier.features.map((feature) => (
-                <li key={feature} className="flex items-start gap-2">
-                  <Check
-                    className="text-success mt-0.5 size-4 shrink-0"
-                    aria-hidden="true"
-                  />
-                  <span>{feature}</span>
-                </li>
-              ))}
-            </ul>
-            {tier.href ? (
-              <Link
-                href={tier.href}
-                className={buttonClasses(
-                  'primary',
-                  'default',
-                  'w-full',
-                  'pill',
-                )}
-              >
-                {tier.action}
-              </Link>
-            ) : (
-              <span className="border-border-default text-fg-muted rounded-full border px-4 py-2.5 text-center text-sm font-medium">
-                {tier.action}
-              </span>
-            )}
-          </Card>
-        ))}
-      </section>
+      <div className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6 lg:py-16">
+        <section className="max-w-3xl">
+          <p className="text-accent text-xs font-semibold tracking-[0.18em] uppercase">
+            Choose your plan
+          </p>
+          <h2 className="font-display text-fg mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">
+            A clear way to start.
+          </h2>
+        </section>
 
-      <Card className="bg-navy-900 text-on-navy mt-10 p-6 sm:p-8">
-        <p className="text-on-navy-subtle text-xs font-semibold tracking-[0.18em] uppercase">
-          What happens next
-        </p>
-        <h2 className="mt-2 text-2xl font-semibold">
-          Start with one product today.
-        </h2>
-        <p className="text-on-navy-muted mt-2 max-w-2xl text-sm leading-relaxed">
-          Membership billing is being prepared with the same care as checkout:
-          clear renewal dates, cancellation controls, and webhook-backed access
-          changes before it is opened to customers.
-        </p>
-      </Card>
+        <section className="mt-8 grid gap-4 lg:grid-cols-3" aria-label="Plans">
+          {tiers.map((tier) => (
+            <Card
+              key={tier.name}
+              className={
+                tier.featured
+                  ? 'border-accent bg-bg-raised ring-accent/20 relative flex flex-col gap-6 rounded-3xl border p-6 shadow-lg ring-2'
+                  : 'border-border-default bg-bg-raised flex flex-col gap-6 rounded-3xl border p-6 shadow-sm'
+              }
+            >
+              {tier.featured && (
+                <span className="bg-accent text-fg-on-accent absolute -top-3 left-5 inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold">
+                  <Sparkles className="size-3.5" aria-hidden="true" />
+                  Most flexible
+                </span>
+              )}
+              <div>
+                <h2 className="text-fg text-xl font-semibold">{tier.name}</h2>
+                <p className="text-accent mt-3 text-3xl font-extrabold">
+                  {tier.price}
+                </p>
+                <p className="text-fg-muted mt-3 text-sm leading-relaxed">
+                  {tier.detail}
+                </p>
+              </div>
+              <ul className="text-fg-muted flex flex-1 list-none flex-col gap-3 p-0 text-sm">
+                {tier.features.map((feature) => (
+                  <li key={feature} className="flex items-start gap-2">
+                    <Check
+                      className="text-success mt-0.5 size-4 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span>{feature}</span>
+                  </li>
+                ))}
+              </ul>
+              {tier.href ? (
+                <Link
+                  href={tier.href}
+                  className={buttonClasses(
+                    'primary',
+                    'default',
+                    'w-full',
+                    'pill',
+                  )}
+                >
+                  {tier.action}
+                </Link>
+              ) : (
+                <span className="border-border-default text-fg-muted rounded-full border px-4 py-2.5 text-center text-sm font-medium">
+                  {tier.action}
+                </span>
+              )}
+            </Card>
+          ))}
+        </section>
+
+        <Card className="bg-navy-900 text-on-navy mt-10 rounded-3xl p-6 sm:p-8">
+          <p className="text-on-navy-subtle text-xs font-semibold tracking-[0.18em] uppercase">
+            What happens next
+          </p>
+          <h2 className="mt-2 text-2xl font-semibold">
+            Start with one product today.
+          </h2>
+          <p className="text-on-navy-muted mt-2 max-w-2xl text-sm leading-relaxed">
+            Membership billing is being prepared with the same care as checkout:
+            clear renewal dates, cancellation controls, and webhook-backed
+            access changes before it is opened to customers.
+          </p>
+        </Card>
+
+        <section className="border-border-default bg-bg-raised mt-10 rounded-3xl border p-6 shadow-sm sm:p-8">
+          <p className="text-accent text-xs font-bold tracking-[0.18em] uppercase">
+            Side by side
+          </p>
+          <h2 className="font-display mt-2 text-2xl font-bold">
+            What changes between plans?
+          </h2>
+          <div className="mt-6 overflow-x-auto">
+            <table className="text-fg-muted w-full min-w-[36rem] text-left text-sm">
+              <thead>
+                <tr className="border-border-default border-b">
+                  <th className="py-3 pr-4 font-semibold">Access</th>
+                  <th className="px-3 py-3 font-semibold">Free</th>
+                  <th className="px-3 py-3 font-semibold">Buy once</th>
+                  <th className="px-3 py-3 font-semibold">Member</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[
+                  ['Download and print', false, true, false],
+                  ['Read online', true, true, true],
+                  ['Answer sheet where offered', false, true, false],
+                  ['Free updates for owners', false, true, false],
+                  ['Bookmarks and progress', false, false, true],
+                ].map(([label, free, owned, member]) => (
+                  <tr
+                    key={String(label)}
+                    className="border-border-default border-b last:border-0"
+                  >
+                    <th className="py-3 pr-4 font-medium">{label}</th>
+                    {[
+                      { key: 'free', included: free },
+                      { key: 'owned', included: owned },
+                      { key: 'member', included: member },
+                    ].map(({ key, included }) => (
+                      <td key={key} className="px-3 py-3">
+                        {included ? (
+                          <Check
+                            className="text-success size-4"
+                            aria-label="Included"
+                          />
+                        ) : (
+                          <Minus
+                            className="text-fg-subtle size-4"
+                            aria-label="Not included"
+                          />
+                        )}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section className="mt-10 grid gap-4 lg:grid-cols-[0.7fr_1.3fr]">
+          <div>
+            <p className="text-accent text-xs font-bold tracking-[0.18em] uppercase">
+              Questions
+            </p>
+            <h2 className="font-display mt-2 text-3xl font-extrabold">
+              Fair by design.
+            </h2>
+            <p className="text-fg-muted mt-2 text-sm">
+              What you buy stays yours, even if your membership ends.
+            </p>
+          </div>
+          <div className="flex flex-col gap-3">
+            <details className="bg-bg-raised rounded-2xl p-5 shadow-sm" open>
+              <summary className="font-semibold">
+                Can I switch between plans?
+              </summary>
+              <p className="text-fg-muted mt-3 text-sm">
+                Membership billing will be available once the secure recurring
+                checkout is enabled. Purchased products remain in your library.
+              </p>
+            </details>
+            <details className="bg-bg-raised rounded-2xl p-5 shadow-sm">
+              <summary className="font-semibold">
+                Can members download products?
+              </summary>
+              <p className="text-fg-muted mt-3 text-sm">
+                Membership is online reading only. Buy a product when you want
+                to download and print it.
+              </p>
+            </details>
+          </div>
+        </section>
+      </div>
     </main>
   );
 }

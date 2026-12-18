@@ -6,11 +6,7 @@ export const dynamic = 'force-dynamic';
 
 export default function TermsPage() {
   return (
-    <LegalPage
-      eyebrow="Legal"
-      title="Terms of sale"
-      updated="Draft — review required"
-    >
+    <LegalPage eyebrow="Legal" title="Terms of sale" updated="18 December 2026">
       <LegalSection title="Using Infotech Skills">
         <p>
           Infotech Skills provides digital learning products, including
@@ -35,11 +31,11 @@ export default function TermsPage() {
           promised for your purchase.
         </p>
       </LegalSection>
-      <LegalSection title="Contact and approval">
+      <LegalSection title="Questions and support">
         <p>
-          Replace this draft with the legal entity name, governing law, support
-          address, refund terms, tax treatment, and any required consumer
-          cancellation language before accepting live orders.
+          If you have a question about an order, access or these terms, email
+          support@infotechskills.com. We will use the order email to verify
+          account ownership before changing access or payment records.
         </p>
       </LegalSection>
     </LegalPage>

@@ -6,31 +6,27 @@ export const dynamic = 'force-dynamic';
 
 export default function RefundsPage() {
   return (
-    <LegalPage
-      eyebrow="Legal"
-      title="Refund policy"
-      updated="Draft — review required"
-    >
-      <LegalSection title="Draft policy decision">
+    <LegalPage eyebrow="Legal" title="Refund policy" updated="18 December 2026">
+      <LegalSection title="Digital products">
         <p>
-          The blueprint proposes a 14-day refund for a file downloaded no more
-          than once, with a broken-file exception. Membership refunds may need a
-          separate rule. This is a proposed product decision, not an active
-          promise until approved and published.
+          Contact us within 14 days of purchase if a file is materially
+          corrupted, inaccessible or materially different from its listing. We
+          may ask you to describe the problem so we can repair access first.
+          Refunds are not available after extensive downloading or sharing.
         </p>
       </LegalSection>
-      <LegalSection title="How requests will work">
+      <LegalSection title="Membership and payment issues">
         <p>
-          A production version should authenticate the requester, locate the
-          order, check the approved eligibility rule, record a reason, and send
-          the refund through the payment provider. Access changes should follow
-          the signed refund or dispute webhook.
+          If a payment is duplicated, charged incorrectly or disputed, email
+          support@infotechskills.com with the receipt email and order number. We
+          will review the payment and, where approved, issue the refund through
+          the original payment provider. Provider processing times may apply.
         </p>
       </LegalSection>
       <LegalSection title="Contact">
         <p>
-          Add the approved support address, response timeframe, tax wording,
-          statutory-rights language, and any country-specific exceptions here.
+          Send requests to support@infotechskills.com. Please do not send full
+          card numbers or passwords in a support message.
         </p>
       </LegalSection>
     </LegalPage>

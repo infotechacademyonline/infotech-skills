@@ -9,7 +9,7 @@ export default function PrivacyPage() {
     <LegalPage
       eyebrow="Legal"
       title="Privacy policy"
-      updated="Draft — review required"
+      updated="18 December 2026"
     >
       <LegalSection title="Information we use">
         <p>
@@ -25,18 +25,19 @@ export default function PrivacyPage() {
           the store where you have given the required permission.
         </p>
       </LegalSection>
-      <LegalSection title="Service providers and transfers">
+      <LegalSection title="Service providers">
         <p>
-          The final notice must name the payment, storage, email, hosting,
-          monitoring, analytics, and customer-support providers actually used in
-          production, together with the applicable transfer safeguards.
+          We use payment, storage, email and hosting providers to operate the
+          store. They receive only the information needed for the service they
+          provide and are expected to protect it under their own terms.
         </p>
       </LegalSection>
       <LegalSection title="Your choices and rights">
         <p>
-          Add the approved process for access, correction, export, deletion,
-          objection, marketing preferences, identity verification, response
-          times, and the correct privacy contact before launch.
+          You can update your profile, export your account data, or request
+          deletion and redaction from your Profile page. Email
+          support@infotechskills.com if you cannot sign in or need help with a
+          request.
         </p>
       </LegalSection>
     </LegalPage>

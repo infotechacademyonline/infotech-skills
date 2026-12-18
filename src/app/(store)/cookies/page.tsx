@@ -6,11 +6,7 @@ export const dynamic = 'force-dynamic';
 
 export default function CookiesPage() {
   return (
-    <LegalPage
-      eyebrow="Legal"
-      title="Cookie policy"
-      updated="Draft — review required"
-    >
+    <LegalPage eyebrow="Legal" title="Cookie policy" updated="18 December 2026">
       <LegalSection title="Essential storage">
         <p>
           The application may use cookies or local storage for authentication,
@@ -20,16 +16,15 @@ export default function CookiesPage() {
       </LegalSection>
       <LegalSection title="Optional measurement">
         <p>
-          Optional analytics are disabled by default in this implementation. If
-          they are added, the final policy must identify each provider, purpose,
-          retention period, and the control used to withdraw consent.
+          Optional analytics are disabled by default. If measurement tools are
+          enabled later, we will identify them here, explain their purpose and
+          provide a way to withdraw consent.
         </p>
       </LegalSection>
       <LegalSection title="Change your choice">
         <p>
-          Clear this site's storage or contact support for help resetting your
-          optional-consent choice. A production release should also provide a
-          persistent privacy-preferences control in the footer.
+          Clear this site's storage or contact support@infotechskills.com if you
+          need help resetting your optional-consent choice.
         </p>
       </LegalSection>
     </LegalPage>

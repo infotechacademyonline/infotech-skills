@@ -70,6 +70,12 @@ export async function SiteFooter() {
             Pricing
           </Link>
           <Link
+            href="/bundles"
+            className="text-on-navy-muted hover:text-on-navy text-sm underline-offset-4 transition-colors hover:underline"
+          >
+            Bundles
+          </Link>
+          <Link
             href="/terms"
             className="text-on-navy-muted hover:text-on-navy text-sm underline-offset-4 transition-colors hover:underline"
           >

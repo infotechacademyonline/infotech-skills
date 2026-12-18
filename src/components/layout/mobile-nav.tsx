@@ -69,6 +69,20 @@ export function MobileNav({ tracks }: { tracks: TrackSummary[] }) {
           >
             All products
           </Link>
+          <Link
+            href="/bundles"
+            onClick={() => setOpen(false)}
+            className="font-display text-fg text-lg font-bold"
+          >
+            Bundles
+          </Link>
+          <Link
+            href="/pricing"
+            onClick={() => setOpen(false)}
+            className="font-display text-fg text-lg font-bold"
+          >
+            Pricing
+          </Link>
 
           <div className="flex flex-col gap-3">
             <p className="isk-eyebrow text-fg-subtle">Tracks</p>

@@ -7,10 +7,9 @@
  * grid, how it works, real featured products and a closing call to
  * action.
  *
- * Reviews, the FAQ and the newsletter are left out rather than faked.
- * They need customers, answers the business has agreed, and a mailing
- * list that exists. A section of invented five-star reviews is not a
- * placeholder; it is a claim that ships.
+ * The FAQ and product education are written for the catalogue. Reviews and
+ * newsletter capture stay out until there is real customer and mailing-list
+ * data to show; invented social proof is not a placeholder.
  */
 
 import {
@@ -406,6 +405,139 @@ export default async function HomePage() {
             </li>
           ))}
         </ul>
+      </section>
+
+      {/* ========================== Membership ========================== */}
+      <section className="bg-navy-900 text-on-navy relative isolate overflow-hidden">
+        <div
+          aria-hidden
+          className="isk-grid-bg absolute inset-0 -z-10 opacity-50"
+        />
+        <div className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6">
+          <div className="flex flex-col gap-3 text-center">
+            <span className="isk-eyebrow text-cobalt-300">
+              Pricing that stays clear
+            </span>
+            <h2 className="text-h2 font-extrabold">
+              Own one, or read the whole shelf.
+            </h2>
+            <p className="text-on-navy-muted mx-auto max-w-2xl text-lg">
+              Buy a product once and keep it. Join membership when you want
+              online reading access across the catalogue.
+            </p>
+          </div>
+          <div className="mt-10 grid gap-4 lg:grid-cols-3">
+            <div className="rounded-3xl border border-white/10 bg-white/5 p-6">
+              <p className="text-cobalt-300 text-xs font-bold tracking-[0.18em] uppercase">
+                Buy once
+              </p>
+              <h3 className="font-display mt-3 text-3xl font-extrabold">
+                From $14
+              </h3>
+              <p className="text-on-navy-muted mt-3 text-sm">
+                Download, print and keep a practical product for good.
+              </p>
+              <Link
+                href="/shop"
+                className="text-on-navy mt-6 inline-flex rounded-xl bg-white px-4 py-3 text-sm font-semibold"
+              >
+                Browse products
+              </Link>
+            </div>
+            <div className="text-navy-900 rounded-3xl bg-white p-6 shadow-xl">
+              <p className="text-accent text-xs font-bold tracking-[0.18em] uppercase">
+                Monthly member
+              </p>
+              <h3 className="font-display mt-3 text-3xl font-extrabold">
+                $15 / month
+              </h3>
+              <p className="text-fg-muted mt-3 text-sm">
+                Read the catalogue online, with progress and bookmarks in your
+                library.
+              </p>
+              <Link
+                href="/pricing"
+                className="bg-accent text-fg-on-accent mt-6 inline-flex rounded-xl px-4 py-3 text-sm font-semibold"
+              >
+                Compare membership
+              </Link>
+            </div>
+            <div className="rounded-3xl border border-white/10 bg-white/5 p-6">
+              <p className="text-cobalt-300 text-xs font-bold tracking-[0.18em] uppercase">
+                Build a pack
+              </p>
+              <h3 className="font-display mt-3 text-3xl font-extrabold">
+                Learn in sequence
+              </h3>
+              <p className="text-on-navy-muted mt-3 text-sm">
+                Choose a focused bundle for cybersecurity, data, code or career.
+              </p>
+              <Link
+                href="/bundles"
+                className="text-on-navy mt-6 inline-flex rounded-xl border border-white/20 px-4 py-3 text-sm font-semibold"
+              >
+                Explore bundles
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ============================ FAQ ============================ */}
+      <section className="bg-bg-sunken border-border-default border-y">
+        <div className="mx-auto grid w-full max-w-6xl gap-10 px-4 py-20 sm:px-6 lg:grid-cols-[0.7fr_1.3fr]">
+          <div>
+            <span className="isk-eyebrow text-accent">Good questions</span>
+            <h2 className="text-h2 text-fg mt-3 font-extrabold">
+              Before you buy
+            </h2>
+            <p className="text-fg-muted mt-3 text-sm">
+              Need a hand?{' '}
+              <a
+                className="text-accent underline"
+                href="mailto:support@infotechskills.com"
+              >
+                Contact support
+              </a>
+              .
+            </p>
+          </div>
+          <div className="flex flex-col gap-3">
+            <details className="bg-bg-raised rounded-2xl p-5 shadow-sm" open>
+              <summary className="font-semibold">
+                What do I get when I buy a product?
+              </summary>
+              <p className="text-fg-muted mt-3 text-sm">
+                You get the current product files, access to future owner
+                updates, and a place in your library. Products with answer
+                sheets include the companion file.
+              </p>
+            </details>
+            <details className="bg-bg-raised rounded-2xl p-5 shadow-sm">
+              <summary className="font-semibold">
+                Can members download products?
+              </summary>
+              <p className="text-fg-muted mt-3 text-sm">
+                Membership is for online reading. Buy a product when you want a
+                downloadable copy to keep and print.
+              </p>
+            </details>
+            <details className="bg-bg-raised rounded-2xl p-5 shadow-sm">
+              <summary className="font-semibold">Is anything free?</summary>
+              <p className="text-fg-muted mt-3 text-sm">
+                CertReady is free. Claim it with your email and it will appear
+                in your library.
+              </p>
+            </details>
+            <details className="bg-bg-raised rounded-2xl p-5 shadow-sm">
+              <summary className="font-semibold">How do updates work?</summary>
+              <p className="text-fg-muted mt-3 text-sm">
+                Owners keep access to the latest published version. Your library
+                and receipt show what is available to you.
+              </p>
+            </details>
+          </div>
+        </div>
       </section>
 
       {/* ======================== Closing CTA ========================= */}

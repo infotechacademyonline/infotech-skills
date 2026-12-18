@@ -20,7 +20,14 @@
  *    a 200 status would tell every crawler the page exists.
  */
 
-import { Download, FileText, Printer } from 'lucide-react';
+import {
+  ChevronDown,
+  Download,
+  FileText,
+  LockKeyhole,
+  Printer,
+  Star,
+} from 'lucide-react';
 import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -31,10 +38,13 @@ import {
   LEVEL_LABELS,
   PRODUCT_TYPE_LABELS,
   PriceTag,
+  ProductCard,
   ProductCover,
+  shopFiltersSchema,
   TrackChip,
 } from '@/features/catalog';
 import { WishlistButton } from '@/features/catalog/components/wishlist-button';
+import { productCopy } from '@/features/catalog/product-copy';
 import { catalog } from '@/features/catalog/server';
 import { AddToCartButton } from '@/features/checkout/components/add-to-cart-button';
 import { BuyButton } from '@/features/checkout/components/buy-button';
@@ -133,6 +143,16 @@ export default async function ProductPage({ params }: Params) {
   const primaryTrack = product.tracks[0];
   const trackPhoto = primaryTrack ? photoForTrack(primaryTrack.slug) : null;
   const publishedReviews = await reviews().listPublished(product.id);
+  const copy = productCopy(product.slug, primaryTrack?.slug);
+  const related = primaryTrack
+    ? await catalog().getShopPage(
+        shopFiltersSchema.parse({ track: primaryTrack.slug, perPage: 5 }),
+      )
+    : null;
+  const relatedProducts =
+    related?.products
+      .filter((item) => item.slug !== product.slug)
+      .slice(0, 4) ?? [];
 
   return (
     <main>
@@ -205,11 +225,9 @@ export default async function ProductPage({ params }: Params) {
               {product.title}
             </h1>
 
-            {product.subtitle && (
-              <p className="text-on-navy-muted max-w-2xl text-lg">
-                {product.subtitle}
-              </p>
-            )}
+            <p className="text-on-navy-muted max-w-2xl text-lg">
+              {product.subtitle ?? copy.promise}
+            </p>
 
             {/*
               Facts a shopper asks for before buying. Each is rendered only
@@ -292,14 +310,14 @@ export default async function ProductPage({ params }: Params) {
               {product.descriptionMd}
             </div>
           ) : (
-            /*
-             * Honest placeholder. Blueprint section 4 lists the product
-             * descriptions as still unwritten, and inventing marketing copy
-             * here would put promises on a sales page that nobody approved.
-             */
-            <p className="text-fg-subtle text-sm italic">
-              A full description for this product is being written.
-            </p>
+            <div className="text-fg-muted max-w-prose space-y-4 leading-relaxed">
+              <p>{copy.promise}</p>
+              <p>
+                This product is structured as short, practical work. Each lab
+                gives you a clear starting point, a decision to make and an
+                artefact or explanation to keep when you finish.
+              </p>
+            </div>
           )}
         </article>
 
@@ -366,7 +384,118 @@ export default async function ProductPage({ params }: Params) {
         </aside>
       </div>
 
+      <section className="border-border-default bg-bg-sunken border-y">
+        <div className="mx-auto grid w-full max-w-6xl gap-10 px-4 py-12 sm:px-6 lg:grid-cols-[0.8fr_1.2fr] lg:py-16">
+          <div>
+            <p className="text-accent text-xs font-bold tracking-[0.18em] uppercase">
+              What you will learn
+            </p>
+            <h2 className="font-display mt-3 text-3xl font-extrabold">
+              {copy.promise}
+            </h2>
+            <ul className="mt-6 flex list-none flex-col gap-3 p-0">
+              {copy.learn.map((point) => (
+                <li key={point} className="flex items-start gap-3 text-sm">
+                  <span className="bg-success/15 text-success grid size-5 shrink-0 place-items-center rounded-full text-xs font-bold">
+                    ✓
+                  </span>
+                  <span>{point}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="border-border-default bg-bg-raised rounded-3xl border p-5 shadow-sm sm:p-7">
+            <div className="flex items-center justify-between gap-4 border-b pb-4">
+              <h2 className="font-display text-2xl font-bold">
+                Inside this product
+              </h2>
+              <span className="text-fg-muted text-sm">
+                {product.pageCount
+                  ? `${product.pageCount} pages`
+                  : `${copy.labs.length} labs`}
+              </span>
+            </div>
+            <ol className="divide-border-default divide-y">
+              {copy.labs.map((lab, index) => (
+                <li key={lab.title}>
+                  <details className="group py-4">
+                    <summary className="flex cursor-pointer list-none items-center gap-3 [&::-webkit-details-marker]:hidden">
+                      <span className="text-accent w-12 shrink-0 font-mono text-xs font-bold">
+                        LAB {String(index + 1).padStart(2, '0')}
+                      </span>
+                      <span className="font-semibold">{lab.title}</span>
+                      <ChevronDown
+                        className="text-fg-muted ml-auto size-4 transition-transform group-open:rotate-180"
+                        aria-hidden
+                      />
+                    </summary>
+                    <p className="text-fg-muted mt-3 pl-12 text-sm">
+                      {lab.summary}
+                    </p>
+                  </details>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </div>
+      </section>
+
+      <section className="mx-auto grid w-full max-w-6xl gap-5 px-4 py-12 sm:px-6 lg:grid-cols-3 lg:py-16">
+        <div className="border-border-default bg-bg-raised rounded-3xl border p-6 shadow-sm">
+          <FileText className="text-accent size-5" aria-hidden />
+          <h2 className="font-display mt-4 text-xl font-bold">Format</h2>
+          <p className="text-fg-muted mt-2 text-sm">
+            {PRODUCT_TYPE_LABELS[product.type] ?? product.type}
+            {product.pageCount ? ` · ${product.pageCount} pages` : ''}
+          </p>
+        </div>
+        <div className="border-border-default bg-bg-raised rounded-3xl border p-6 shadow-sm">
+          <Download className="text-accent size-5" aria-hidden />
+          <h2 className="font-display mt-4 text-xl font-bold">What you get</h2>
+          <p className="text-fg-muted mt-2 text-sm">
+            {product.includesAnswerSheet
+              ? 'Workbook plus companion answer sheet for buyers.'
+              : 'The complete product file, with updates available to owners.'}
+          </p>
+        </div>
+        <div className="border-border-default bg-bg-raised rounded-3xl border p-6 shadow-sm">
+          <LockKeyhole className="text-accent size-5" aria-hidden />
+          <h2 className="font-display mt-4 text-xl font-bold">Access</h2>
+          <p className="text-fg-muted mt-2 text-sm">
+            {product.membersIncluded
+              ? 'Read online with membership, or buy it to download and keep.'
+              : 'Buy once for permanent access to your files.'}
+          </p>
+        </div>
+      </section>
+
+      {relatedProducts.length > 0 && (
+        <section className="border-border-default border-t">
+          <div className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6 sm:py-16">
+            <div className="flex items-end justify-between gap-4">
+              <h2 className="font-display text-3xl font-extrabold">
+                You might also like
+              </h2>
+              <Link href="/shop" className="text-accent text-sm font-semibold">
+                All products →
+              </Link>
+            </div>
+            <ul className="mt-7 grid list-none gap-5 p-0 sm:grid-cols-2 lg:grid-cols-4">
+              {relatedProducts.map((item) => (
+                <li key={item.slug}>
+                  <ProductCard product={item} />
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      )}
+
       <div className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6">
+        <div className="mb-5 flex items-center gap-2">
+          <Star className="text-warm size-5 fill-current" aria-hidden />
+          <h2 className="font-display text-2xl font-bold">What buyers say</h2>
+        </div>
         <ReviewPanel
           productId={product.id}
           slug={product.slug}

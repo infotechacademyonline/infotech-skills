@@ -9,27 +9,27 @@ export default function AccessibilityPage() {
     <LegalPage
       eyebrow="Legal"
       title="Accessibility statement"
-      updated="Draft — review required"
+      updated="18 December 2026"
     >
       <LegalSection title="Our goal">
         <p>
-          We are building Infotech Skills toward WCAG 2.2 AA. The goal is a
-          store, checkout, reader, and admin workspace that work with keyboard
-          navigation, zoom, reduced motion, and assistive technology.
+          Infotech Skills is designed toward WCAG 2.2 AA. The store, checkout,
+          reader and account pages support keyboard navigation, responsive zoom,
+          reduced motion preferences and semantic labels.
         </p>
       </LegalSection>
       <LegalSection title="Known limitations">
         <p>
-          Digital product PDFs and third-party payment pages may have their own
-          accessibility limitations. We are testing the reader and product
-          materials separately and will document issues rather than hide them.
+          Product PDFs and third-party payment pages may have limitations of
+          their own. If you find a problem, tell us what page or file you were
+          using so we can provide an accessible alternative where possible.
         </p>
       </LegalSection>
       <LegalSection title="Report a problem">
         <p>
-          Replace this draft with the monitored accessibility contact and the
-          approved response process. Include the page, task, assistive
-          technology, and browser if you can.
+          Email support@infotechskills.com with the page, task, assistive
+          technology and browser if you can. We aim to acknowledge reports
+          within two business days.
         </p>
       </LegalSection>
     </LegalPage>

@@ -16,11 +16,11 @@ export function LegalPage({
     <main className="mx-auto w-full max-w-4xl px-4 py-12 sm:px-6 lg:py-16">
       <Card className="border-warm/30 bg-warm-subtle mb-8 p-5">
         <p className="text-warm text-xs font-semibold tracking-[0.18em] uppercase">
-          Draft for review
+          A plain-language policy
         </p>
         <p className="text-fg-muted mt-1 text-sm">
-          This page is a product implementation draft, not legal advice. Have
-          your counsel and tax adviser approve the final language before launch.
+          This page explains how the Infotech Skills store currently operates.
+          Your statutory consumer and privacy rights still apply.
         </p>
       </Card>
 

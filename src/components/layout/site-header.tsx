@@ -61,18 +61,24 @@ export async function SiteHeader() {
           >
             Shop
           </Link>
-          {/* Tracks are a flat list of links rather than a dropdown: six
-              items do not need a menu, and a menu would need JavaScript,
-              a focus trap and a hover intent delay to feel right. */}
-          {tracks.slice(0, 3).map((track) => (
-            <Link
-              key={track.id}
-              href={`/shop?track=${track.slug}`}
-              className="text-on-navy-muted hover:text-on-navy rounded-md px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors duration-200 hover:bg-white/10"
-            >
-              {track.name}
-            </Link>
-          ))}
+          <Link
+            href="/shop"
+            className="text-on-navy-muted hover:text-on-navy rounded-md px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors duration-200 hover:bg-white/10"
+          >
+            Tracks
+          </Link>
+          <Link
+            href="/bundles"
+            className="text-on-navy-muted hover:text-on-navy rounded-md px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors duration-200 hover:bg-white/10"
+          >
+            Bundles
+          </Link>
+          <Link
+            href="/pricing"
+            className="text-on-navy-muted hover:text-on-navy rounded-md px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors duration-200 hover:bg-white/10"
+          >
+            Pricing
+          </Link>
         </nav>
 
         <div className="ml-auto flex items-center gap-2">
