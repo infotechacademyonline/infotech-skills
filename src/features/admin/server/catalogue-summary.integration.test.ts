@@ -99,6 +99,59 @@ describeIfDb('the catalogue summary - against real Postgres', () => {
     return id;
   }
 
+  it('leaves withdrawn workbooks out of both the rows and the figures', async () => {
+    await inSnapshot(async (tx) => {
+      const repository = createAdminProductsRepository(tx);
+
+      const before = await repository.summary();
+      const beforeRows = await repository.list();
+
+      /*
+       * A published product that was withdrawn. summary() has always
+       * excluded these; list() did not, so the table showed a workbook
+       * the figures above it refused to count. It surfaced as a
+       * one-off failure of the agreement test above, and only when
+       * another test file happened to have a product soft-deleted at
+       * the same moment - which is no way to find out.
+       */
+      await tx.insert(products).values({
+        slug: `${PREFIX}withdrawn`,
+        title: 'ZZ Withdrawn Workbook',
+        level: 'beginner',
+        status: 'published',
+        deletedAt: new Date(),
+      });
+
+      const after = await repository.summary();
+      const afterRows = await repository.list();
+
+      expect(after.total).toBe(before.total);
+      expect(after.onSale).toBe(before.onSale);
+      expect(after.missingFile).toBe(before.missingFile);
+      expect(afterRows).toHaveLength(beforeRows.length);
+      expect(
+        afterRows.some((row) => row.title === 'ZZ Withdrawn Workbook'),
+      ).toBe(false);
+    });
+  });
+
+  it('will not open a withdrawn workbook for editing', async () => {
+    await inSnapshot(async (tx) => {
+      const repository = createAdminProductsRepository(tx);
+
+      await tx.insert(products).values({
+        slug: `${PREFIX}gone`,
+        title: 'ZZ Gone Workbook',
+        level: 'beginner',
+        status: 'published',
+        deletedAt: new Date(),
+      });
+
+      /* Editing one is an edit that silently goes nowhere. */
+      expect(await repository.detail(`${PREFIX}gone`)).toBeNull();
+    });
+  });
+
   it('agrees with the row flags about what is ready', async () => {
     await inSnapshot(async (tx) => {
       const repository = createAdminProductsRepository(tx);

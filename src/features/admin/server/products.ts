@@ -5,7 +5,7 @@ import 'server-only';
  * The catalogue as staff manage it: what is for sale, and which file a
  * buyer actually receives.
  */
-import { and, count, desc, eq, sql } from 'drizzle-orm';
+import { and, count, desc, eq, isNull, sql } from 'drizzle-orm';
 import type { Db } from '@/db/client';
 import { prices, products, productVersions, tracks } from '@/db/schema';
 
@@ -120,6 +120,17 @@ export function createAdminProductsRepository(db: Db) {
         .from(products)
         .leftJoin(activePrice, eq(activePrice.productId, products.id))
         .leftJoin(productVersions, eq(productVersions.productId, products.id))
+        /*
+         * Withdrawn workbooks are not in the shop and are not in this
+         * list. summary() below has always excluded them, so without
+         * this the header and the table disagreed by exactly the
+         * number of withdrawn rows: the figures said one thing and the
+         * rows underneath said another, which is the contradiction
+         * this module's test exists to prevent. Every other query that
+         * touches products - the dashboard, admin search, the
+         * storefront, pricing - already filters this way.
+         */
+        .where(isNull(products.deletedAt))
         .groupBy(
           products.id,
           products.slug,
@@ -298,7 +309,15 @@ export function createAdminProductsRepository(db: Db) {
         })
         .from(products)
         .leftJoin(activePrice, eq(activePrice.productId, products.id))
-        .where(eq(products.slug, slug.trim().toLowerCase()))
+        /* Same reason as list(): a withdrawn workbook is gone, and
+           opening its editor as though it were live invites an edit
+           that silently goes nowhere. */
+        .where(
+          and(
+            eq(products.slug, slug.trim().toLowerCase()),
+            isNull(products.deletedAt),
+          ),
+        )
         .limit(1);
 
       if (!product) return null;

@@ -615,12 +615,20 @@ describe.runIf(DATABASE_URL)('entitlements against real Postgres', () => {
         .set({ deletedAt: new Date() })
         .where(eq(products.id, productId));
 
-      expect(await service.listForUser(userId)).toHaveLength(1);
-
-      await db
-        .update(products)
-        .set({ deletedAt: null })
-        .where(eq(products.id, productId));
+      /*
+       * try/finally, because this one commits. Without it a failed
+       * expectation leaves the product deleted for every test that
+       * runs afterwards, and the suite starts failing somewhere else
+       * entirely - which is a long way to walk back to this line.
+       */
+      try {
+        expect(await service.listForUser(userId)).toHaveLength(1);
+      } finally {
+        await db
+          .update(products)
+          .set({ deletedAt: null })
+          .where(eq(products.id, productId));
+      }
     });
 
     it('returns nothing for a user with an empty library', async () => {
