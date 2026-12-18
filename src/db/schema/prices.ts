@@ -78,6 +78,21 @@ export const prices = pgTable(
      */
     amountCents: integer('amount_cents').notNull(),
 
+    /**
+     * What the workbook used to cost, shown struck through beside the
+     * price. Optional, and null for almost everything.
+     *
+     * Stored on the price rather than the product because it belongs to
+     * this particular price: prices are append-only here, so when one is
+     * superseded the claim "was $49" goes inactive with the row that made
+     * it, instead of outliving the sale it described.
+     *
+     * Nothing enforces that it is higher than amount_cents. A strike-
+     * through under the real price is a lie worth refusing, so the check
+     * belongs where the number is entered and can be explained.
+     */
+    compareAtCents: integer('compare_at_cents'),
+
     /** ISO 4217, beside the amount. 2900 is meaningless without it. */
     currency: char('currency', { length: 3 }).notNull().default('USD'),
 

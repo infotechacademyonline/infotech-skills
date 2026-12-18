@@ -1,0 +1,1 @@
+ALTER TABLE "prices" ADD COLUMN "compare_at_cents" integer;

@@ -1,19 +1,36 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
-import { ProductEditor } from '@/features/admin/product-editor';
+import {
+  NewWorkbookForm,
+  type TrackOption,
+} from '@/features/admin/components/new-workbook-form';
 import { requireStaff } from '@/features/admin/server/guard';
-export const metadata: Metadata = { title: 'New product' };
+import { catalog } from '@/features/catalog/server';
+
+export const metadata: Metadata = { title: 'New workbook' };
 export const dynamic = 'force-dynamic';
-export default async function NewProductPage() {
+
+export default async function NewWorkbookPage() {
   await requireStaff();
-  return (
-    <>
-      <Link href="/admin/products" className="text-fg-muted text-sm">
-        ← Products
-      </Link>
-      <div className="mx-auto mt-6 max-w-3xl">
-        <ProductEditor />
-      </div>
-    </>
-  );
+
+  /*
+   * Tracks are read here and handed down rather than fetched inside the
+   * form. The form is a client component, and the six tracks are the
+   * same for everyone: fetching them on the client would mean an empty
+   * set of chips on first paint and a round trip to fill them in.
+   */
+  const tracks: TrackOption[] = (await catalog().getTracks()).map((track) => ({
+    id: track.id,
+    slug: track.slug,
+    name: track.name,
+    colourToken: track.colourToken,
+  }));
+
+  /*
+   * The form draws its own heading and breadcrumb. The design puts the
+   * save and publish buttons on the same row as those, and a button has
+   * to be inside the <form> it submits, so the whole header belongs to
+   * the client component rather than being split across two files and
+   * lined up by hand.
+   */
+  return <NewWorkbookForm tracks={tracks} />;
 }

@@ -7,7 +7,13 @@ import 'server-only';
  */
 import { and, count, desc, eq, isNull, sql } from 'drizzle-orm';
 import type { Db } from '@/db/client';
-import { prices, products, productVersions, tracks } from '@/db/schema';
+import {
+  prices,
+  products,
+  productTracks,
+  productVersions,
+  tracks,
+} from '@/db/schema';
 
 export interface ProductListRow {
   id: string;
@@ -434,6 +440,89 @@ export function createAdminProductsRepository(db: Db) {
             interval: 'one_time',
             active: true,
           });
+        return product;
+      });
+    },
+
+    /**
+     * Create a workbook from the New workbook screen.
+     *
+     * Separate from `create` above rather than another pile of optional
+     * arguments on it. That one backs the small editor on the product
+     * page and writes the eight fields that screen shows; this one backs
+     * a screen with five sections and writes what those sections hold,
+     * including the track, the description and the delivery rules.
+     *
+     * One transaction, because a workbook with no price row or no track
+     * is not a half-saved workbook, it is a broken one: it would sit in
+     * the catalogue looking finished while the shop had nothing to show
+     * for it.
+     */
+    async createWorkbook(values: {
+      title: string;
+      slug: string;
+      type: 'pdf' | 'bundle' | 'video_course' | 'file_pack';
+      subtitle: string | null;
+      descriptionMd: string | null;
+      level:
+        | 'beginner'
+        | 'beginner_intermediate'
+        | 'intermediate'
+        | 'all_levels';
+      trackId: string | null;
+      isFree: boolean;
+      membersIncluded: boolean;
+      includesAnswerSheet: boolean;
+      amountCents: number | null;
+      compareAtCents: number | null;
+      downloadLimit: number | null;
+      stampDownloads: boolean;
+    }): Promise<{ id: string; slug: string }> {
+      return db.transaction(async (tx) => {
+        const [product] = await tx
+          .insert(products)
+          .values({
+            title: values.title,
+            slug: values.slug,
+            type: values.type,
+            subtitle: values.subtitle,
+            descriptionMd: values.descriptionMd,
+            level: values.level,
+            isFree: values.isFree,
+            membersIncluded: values.membersIncluded,
+            includesAnswerSheet: values.includesAnswerSheet,
+            downloadLimit: values.downloadLimit,
+            stampDownloads: values.stampDownloads,
+            /*
+             * Always a draft. The screen has a Publish button, but it
+             * runs the publish path afterwards so that publishing goes
+             * through the same checks and the same audit entry as
+             * publishing anything else. Creating straight into
+             * 'published' would be a second way to publish that nobody
+             * would remember to keep in step.
+             */
+            status: 'draft',
+          })
+          .returning({ id: products.id, slug: products.slug });
+        if (!product) throw new Error('Product was not created');
+
+        if (!values.isFree && values.amountCents !== null) {
+          await tx.insert(prices).values({
+            productId: product.id,
+            amountCents: values.amountCents,
+            compareAtCents: values.compareAtCents,
+            currency: 'USD',
+            interval: 'one_time',
+            active: true,
+          });
+        }
+
+        if (values.trackId) {
+          await tx
+            .insert(productTracks)
+            .values({ productId: product.id, trackId: values.trackId });
+        }
+
         return product;
       });
     },
