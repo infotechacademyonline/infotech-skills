@@ -10,7 +10,7 @@ import { BuyerProfileForm } from './buyer-profile-form';
 export async function BuyerProfilePage() {
   const user = await requireUser('/profile');
   const activeSessions = await sessions().listForUser(user.id);
-  const initials = (user.name ?? user.email).slice(0, 2).toUpperCase();
+  const _initials = (user.name ?? user.email).slice(0, 2).toUpperCase();
 
   return (
     <main className="bg-bg-sunken min-h-full">
@@ -64,14 +64,61 @@ export async function BuyerProfilePage() {
                   </div>
                 </div>
               </div>
-              <div className="bg-bg-sunken flex items-center gap-3 rounded-2xl p-4">
-                <span className="bg-bg-raised text-accent grid size-10 place-items-center rounded-xl text-sm font-bold">
-                  {initials}
-                </span>
-                <div>
-                  <p className="text-fg text-sm font-semibold">This device</p>
-                  <p className="text-fg-muted text-sm">Signed in now</p>
+              {/*
+                No hand-written "This device" card here. SessionList
+                further down already prints one per real session and
+                marks the current one; this was a second, static copy
+                that said "Signed in now" whatever the sessions
+                actually were. Two of them on one page is both a
+                contradiction waiting to happen and, for anyone
+                reading by voice, the same claim twice.
+              */}
+              <div className="border-border-default flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4">
+                <div className="flex items-center gap-3">
+                  <span className="bg-bg-sunken grid size-10 place-items-center rounded-xl">
+                    <Mail className="size-4" aria-hidden />
+                  </span>
+                  <div>
+                    <p className="text-fg text-sm font-semibold">
+                      Email confirmed
+                    </p>
+                    <p className="text-fg-muted text-sm">
+                      {user.emailVerified
+                        ? 'You have proved you can read this mailbox.'
+                        : 'Not confirmed yet, so sign-in links are the only way in.'}
+                    </p>
+                  </div>
                 </div>
+                <span className="bg-bg-sunken text-fg rounded-full px-3 py-1 text-xs font-semibold">
+                  {user.emailVerified ? 'Yes' : 'No'}
+                </span>
+              </div>
+
+              {/*
+                The role stays, and this comment is why. A customer has
+                no idea what "Customer" means and cannot change it - but
+                it is a security claim, not decoration. It decides what
+                the account can reach, and it must never quietly read as
+                anything above customer. Somebody has to be able to look
+                at this page and see what their account actually is.
+              */}
+              <div className="border-border-default flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4">
+                <div className="flex items-center gap-3">
+                  <span className="bg-bg-sunken grid size-10 place-items-center rounded-xl">
+                    <ShieldCheck className="size-4" aria-hidden />
+                  </span>
+                  <div>
+                    <p className="text-fg text-sm font-semibold">
+                      Account type
+                    </p>
+                    <p className="text-fg-muted text-sm">
+                      What this account is allowed to reach.
+                    </p>
+                  </div>
+                </div>
+                <span className="bg-bg-sunken text-fg rounded-full px-3 py-1 text-xs font-semibold capitalize">
+                  {user.role}
+                </span>
               </div>
             </div>
           </section>

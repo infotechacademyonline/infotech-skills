@@ -83,8 +83,10 @@ test.describe('the library', () => {
 
     await page.goto('/profile/library');
 
+    /* "My Library" since the buyer redesign, which settled on that
+       wording in the nav, on the dashboard and here. */
     await expect(
-      page.getByRole('heading', { name: 'Your library' }),
+      page.getByRole('heading', { name: 'My Library' }),
     ).toBeVisible();
     await expect(page.getByText('Nothing here yet')).toBeVisible();
 
@@ -105,9 +107,24 @@ test.describe('the library', () => {
     await signIn(page, uniqueEmail('zz-lib-nav'));
     await page.goto('/profile');
 
-    await page.getByRole('link', { name: /Your library/ }).click();
+    /*
+     * The library moved since this was written. The account nav's
+     * "My Library" now opens /dashboard, which is the library view -
+     * it names itself My Library, counts what you own and lists it.
+     * The older /profile/library still exists and holds the full
+     * list, reached from there once there is more than a screenful.
+     *
+     * What this test is for is unchanged: somebody on their account
+     * page can get to their library by clicking, not by typing a URL.
+     * It asserts that and not the particular path, because a new
+     * account owns nothing and so never sees the "Show all" link.
+     */
+    await page.getByRole('link', { name: 'My Library' }).first().click();
 
-    await expect(page).toHaveURL(/\/profile\/library$/);
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(
+      page.getByRole('heading', { name: 'My Library' }),
+    ).toBeVisible();
   });
 });
 
@@ -127,7 +144,11 @@ test.describe('active sessions', () => {
      * person cannot tell which row is the browser in front of them, and
      * the safe action becomes a guess.
      */
-    await expect(page.getByText('This device')).toBeVisible();
+    /* Exactly one. The redesign briefly rendered a second, static
+       copy of this label beside the real list, which is a
+       contradiction waiting to happen and the same claim twice to
+       anyone reading by voice. */
+    await expect(page.getByText('This device')).toHaveCount(1);
 
     /* With only one session there is nothing else to end. */
     await expect(page.getByRole('button', { name: /End all/ })).toHaveCount(0);

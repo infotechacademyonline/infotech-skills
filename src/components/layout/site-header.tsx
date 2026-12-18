@@ -19,6 +19,7 @@ import { Search, ShoppingCart } from 'lucide-react';
 import Link from 'next/link';
 import { Logo } from '@/components/brand/logo';
 import { MobileNav } from '@/components/layout/mobile-nav';
+import { ThemeToggle } from '@/components/layout/theme-toggle';
 import { buttonClasses } from '@/components/ui/button';
 import { AccountMenu } from '@/features/auth';
 import { catalog } from '@/features/catalog/server';
@@ -116,6 +117,18 @@ export async function SiteHeader() {
             server component is what lets the home page, the shop and all
             nineteen product pages stay cacheable.
           */}
+          {/*
+            Back in the header. The buyer redesign took it out, and
+            nothing else renders it - a grep for ThemeToggle across src
+            found only this import and its own test - so light/dark
+            switching was unreachable from every page on the site.
+
+            The new design puts an Appearance control on the staff
+            profile page. That is a different thing: it would cover
+            staff, on one screen, and leave every shopper without one.
+            When a buyer-facing home for it exists, this can move.
+          */}
+          <ThemeToggle />
           <AccountMenu />
           <Link
             href="/shop"

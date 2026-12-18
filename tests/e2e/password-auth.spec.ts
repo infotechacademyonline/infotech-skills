@@ -234,7 +234,16 @@ test.describe('signing up with a password', () => {
     await expect(
       page.getByRole('heading', { name: /Welcome back/ }),
     ).toBeVisible();
-    await expect(page.getByText('Customer')).toBeVisible();
+
+    /*
+     * Landing here is the role claim. This used to look for the words
+     * "Customer dashboard", which the buyer redesign dropped - it was
+     * reading a page title rather than anything about the account.
+     * The page itself redirects any role above customer to the admin
+     * dashboard, so arriving at this URL is what proves the new
+     * account is a plain customer.
+     */
+    await expect(page).toHaveURL(/\/dashboard$/);
   });
 
   test('says nothing about which half of the credentials was wrong', async ({
