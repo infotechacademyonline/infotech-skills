@@ -6,7 +6,18 @@ import { type AdminFormState, saveProductAction } from './actions';
 const EMPTY: AdminFormState = {};
 export function ProductEditor({
   product,
+  bare = false,
 }: {
+  /**
+   * Draw the fields only: no card, no heading, no Cancel link.
+   *
+   * The workbook page supplies its own card and its own "Product
+   * details" heading, and two headings stacked on one form reads as
+   * two forms. Every field stays either way - saveProductAction reads
+   * the whole form, so a field left out of the markup is not left
+   * alone, it is submitted empty and clears what was there.
+   */
+  bare?: boolean;
   product?: {
     id: string;
     title: string;
@@ -27,25 +38,31 @@ export function ProductEditor({
   return (
     <form
       action={action}
-      className="bg-bg-raised border-border-default rounded-[1.75rem] border p-5 shadow-sm sm:p-8"
+      className={
+        bare
+          ? ''
+          : 'bg-bg-raised border-border-default rounded-[1.75rem] border p-5 shadow-sm sm:p-8'
+      }
     >
       {product && <input type="hidden" name="id" value={product.id} />}
-      <div className="mb-6">
-        <p className="text-accent text-xs font-semibold tracking-[0.16em] uppercase">
-          {product ? 'Edit product' : 'New product'}
-        </p>
-        <h2 className="text-fg mt-2 text-xl font-semibold">
-          {product ? 'Refine the product page' : 'Add a new digital product'}
-        </h2>
-        <p className="text-fg-muted mt-1 text-sm">
-          Keep the promise clear, the price easy to scan, and the delivery file
-          ready before publishing.
-        </p>
-      </div>
+      {!bare && (
+        <div className="mb-6">
+          <p className="text-accent text-xs font-semibold tracking-[0.16em] uppercase">
+            {product ? 'Edit product' : 'New product'}
+          </p>
+          <h2 className="text-fg mt-2 text-xl font-semibold">
+            {product ? 'Refine the product page' : 'Add a new digital product'}
+          </h2>
+          <p className="text-fg-muted mt-1 text-sm">
+            Keep the promise clear, the price easy to scan, and the delivery
+            file ready before publishing.
+          </p>
+        </div>
+      )}
       <div className="grid gap-5 sm:grid-cols-2">
         <label className="sm:col-span-2">
           <span className="text-fg mb-1.5 block text-sm font-medium">
-            Product name
+            Title
           </span>
           <input
             required
@@ -75,15 +92,26 @@ export function ProductEditor({
         </label>
         <label>
           <span className="text-fg mb-1.5 block text-sm font-medium">
-            URL slug
+            Web address
           </span>
-          <input
-            required
-            name="slug"
-            defaultValue={product?.slug}
-            className="border-border-default bg-bg w-full rounded-xl border px-3 py-2.5 text-sm"
-            placeholder="cloud-security-field-guide"
-          />
+          {/* The domain is shown, not editable: it is the same for
+              every workbook, and an input holding it invites somebody
+              to change it to something that will not resolve. */}
+          <span className="border-border-default bg-bg focus-within:border-accent flex items-center rounded-xl border px-3 text-sm">
+            {/* Hidden on a narrow column rather than shrunk: at this
+                width the prefix would take the whole field and leave
+                the part you came to edit a few characters wide. */}
+            <span className="text-fg-subtle hidden shrink-0 py-2.5 lg:inline">
+              infotechskills.com/workbooks/
+            </span>
+            <input
+              required
+              name="slug"
+              defaultValue={product?.slug}
+              className="text-fg min-w-0 flex-1 bg-transparent py-2.5 font-mono text-sm outline-none"
+              placeholder="cloud-security-field-guide"
+            />
+          </span>
         </label>
         <label>
           <span className="text-fg mb-1.5 block text-sm font-medium">
@@ -102,7 +130,7 @@ export function ProductEditor({
         </label>
         <label className="sm:col-span-2">
           <span className="text-fg mb-1.5 block text-sm font-medium">
-            Short promise
+            Short summary
           </span>
           <input
             name="subtitle"
@@ -171,9 +199,11 @@ export function ProductEditor({
         </p>
       )}
       <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
-        <a href="/admin/products" className="text-fg-muted px-3 py-2 text-sm">
-          Cancel
-        </a>
+        {!bare && (
+          <a href="/admin/products" className="text-fg-muted px-3 py-2 text-sm">
+            Cancel
+          </a>
+        )}
         <button
           type="submit"
           disabled={pending}
