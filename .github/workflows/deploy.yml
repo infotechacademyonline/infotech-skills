@@ -369,15 +369,39 @@ jobs:
           # The public site can sit behind an edge cache. The health route
           # is no-store, but a cache-busting query keeps this proof tied to
           # the rollout we just activated instead of a previous response.
-          curl -fsS --retry 5 --retry-delay 5 --retry-all-errors \
-            "$SITE_URL/api/health?deploy=$APP_VERSION&ts=$(date +%s)" > health.json
-          cat health.json; echo
+          #
+          # Polled, not asked once. Lightsail reports a deployment ACTIVE
+          # as soon as the new container passes its own health check, but
+          # the load balancer keeps sending traffic to the old one for a
+          # short while after that. A single check here is a race: the
+          # same commit fails or passes depending on which side of the
+          # swap the runner happens to land. curl's own --retry does not
+          # help, because a 200 carrying the PREVIOUS version is a
+          # success as far as curl is concerned.
+          DEADLINE=$(( $(date +%s) + 240 ))
+          LIVE=""
 
-          LIVE=$(jq -r '.version' health.json)
-          if [ "$LIVE" != "$APP_VERSION" ]; then
-            echo "::error::Expected version $APP_VERSION, the site reports $LIVE."
-            exit 1
-          fi
+          while :; do
+            curl -fsS --retry 3 --retry-delay 3 --retry-all-errors \
+              "$SITE_URL/api/health?deploy=$APP_VERSION&ts=$(date +%s)" \
+              > health.json || true
+
+            LIVE=$(jq -r '.version // empty' health.json 2>/dev/null || true)
+            echo "the site reports ${LIVE:-nothing}, waiting for $APP_VERSION"
+
+            if [ "$LIVE" = "$APP_VERSION" ]; then
+              break
+            fi
+
+            if [ "$(date +%s)" -ge "$DEADLINE" ]; then
+              echo "::error::Expected $APP_VERSION, still ${LIVE:-nothing} after four minutes."
+              exit 1
+            fi
+
+            sleep 10
+          done
+
+          cat health.json; echo
 
           test "$(jq -r '.environment' health.json)" = "production"
 
