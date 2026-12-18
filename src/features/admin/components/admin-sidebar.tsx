@@ -191,7 +191,11 @@ export function AdminSidebar({
           when somebody has a staging tab and a production tab open and
           is about to refund an order in one of them.
         */}
-          <div className="bg-on-navy/10 mt-4 hidden items-center justify-between gap-2 rounded-xl px-3 py-2.5 lg:flex">
+          <Link
+            href="/"
+            className="bg-on-navy/10 hover:bg-on-navy/15 mt-4 hidden items-center justify-between gap-2 rounded-xl px-3 py-2.5 transition-colors lg:flex"
+          >
+            <span className="sr-only">View the storefront</span>
             <span className="flex items-center gap-2 text-xs font-medium">
               <span
                 className={cn(
@@ -205,7 +209,7 @@ export function AdminSidebar({
             <span className="text-on-navy-subtle text-xs">
               {storeIsLive ? 'Production' : 'Development'}
             </span>
-          </div>
+          </Link>
 
           <nav
             className="flex-1 scrollbar-none overflow-y-auto lg:mt-5"
@@ -290,7 +294,7 @@ export function AdminSidebar({
 
           <div className="mt-4">
             <Link
-              href="/"
+              href="/admin/profile"
               className="bg-on-navy/10 hover:bg-on-navy/15 flex items-center gap-3 rounded-2xl p-3 transition-colors"
             >
               <span className="bg-accent text-fg-on-accent grid size-10 shrink-0 place-items-center rounded-full text-xs font-bold">
@@ -310,7 +314,7 @@ export function AdminSidebar({
               >
                 <ArrowUpRight className="size-4" />
               </span>
-              <span className="sr-only">View the storefront</span>
+              <span className="sr-only">Open your profile</span>
             </Link>
           </div>
         </div>

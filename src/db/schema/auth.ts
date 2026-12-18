@@ -66,6 +66,14 @@ export type UserRole = (typeof USER_ROLES)[number];
 
 export const userRole = pgEnum('user_role', USER_ROLES);
 
+/** What the Appearance control on the profile screen sets. */
+export const APPEARANCE_PREFERENCES = ['light', 'dark', 'auto'] as const;
+export type AppearancePreference = (typeof APPEARANCE_PREFERENCES)[number];
+export const appearancePreference = pgEnum(
+  'appearance_preference',
+  APPEARANCE_PREFERENCES,
+);
+
 /**
  * A person with an account.
  *
@@ -109,6 +117,65 @@ export const users = pgTable(
      * can reason about.
      */
     role: userRole('role').notNull().default('customer'),
+
+    /*
+     * Given and family name, beside `name` rather than instead of it.
+     *
+     * Better Auth owns `name` - it writes it on sign-up and on a Google
+     * sign-in - so removing it would mean fighting the library on every
+     * write. These two are what the profile screen edits, and the save
+     * action writes `name` from them in the same statement so the two
+     * never drift apart.
+     *
+     * Nullable because a split is a guess. "Omowale Biobaku" divides
+     * cleanly; plenty of names do not, and a row where we could not tell
+     * should say so rather than assert a wrong surname.
+     */
+    firstName: text('first_name'),
+    lastName: text('last_name'),
+
+    /**
+     * IANA zone, e.g. 'Europe/London'. Used for the times shown in the
+     * admin and the audit log.
+     *
+     * Null means "ask the browser", which is right for everyone who has
+     * never opened this screen. A stored default of UTC would look like
+     * a decision somebody made and would quietly mis-stamp every time on
+     * screen for staff in Lagos.
+     */
+    timeZone: text('time_zone'),
+
+    /**
+     * Which emails this person wants. Staff only in practice; a customer
+     * row simply never has them switched on.
+     *
+     * Five columns rather than one JSON blob: each is a question with a
+     * yes or no answer, they are queried together when a notification
+     * goes out, and a typo in a JSON key is a silent "no" where a typo
+     * in a column name does not compile.
+     */
+    notifyOrderPaid: boolean('notify_order_paid').notNull().default(true),
+    notifyPaymentFailed: boolean('notify_payment_failed')
+      .notNull()
+      .default(true),
+    notifyReviewPending: boolean('notify_review_pending')
+      .notNull()
+      .default(true),
+    notifyRefundRequested: boolean('notify_refund_requested')
+      .notNull()
+      .default(true),
+    /** Off by default, as the design shows it. */
+    notifyWeeklySummary: boolean('notify_weekly_summary')
+      .notNull()
+      .default(false),
+
+    /**
+     * Light, dark, or follow the device.
+     *
+     * 'auto' is the default because it is the only one that is not a
+     * guess about somebody's eyes or their room.
+     */
+    appearance: appearancePreference('appearance').notNull().default('auto'),
 
     ...timestamps,
   },

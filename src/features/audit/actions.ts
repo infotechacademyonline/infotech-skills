@@ -32,6 +32,11 @@ export const AUDIT_ACTIONS = [
      exception into a rule whose whole value is having none. */
   'version.promoted',
   'user.role-changed',
+  /* Somebody changed their OWN name or time zone. Who a staff member
+     says they are is worth a record; which emails they want and whether
+     they like dark mode are not, so those two save without an entry
+     rather than burying the log in preference churn. */
+  'profile.updated',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
