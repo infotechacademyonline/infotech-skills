@@ -37,6 +37,10 @@ export const AUDIT_ACTIONS = [
      they like dark mode are not, so those two save without an entry
      rather than burying the log in preference churn. */
   'profile.updated',
+  /* How the store runs changed: its name, the support address, or the
+     defaults a new workbook starts with. Admin and above only, which is
+     half the reason it is worth recording at all. */
+  'settings.updated',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

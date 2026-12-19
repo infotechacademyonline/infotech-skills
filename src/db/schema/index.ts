@@ -21,5 +21,6 @@ export * from './entitlements';
 export * from './orders';
 export * from './prices';
 export * from './product-assets';
+export * from './settings';
 export * from './version-uploads';
 export * from './webhook-events';

@@ -1,9 +1,11 @@
 import type { Metadata } from 'next';
+import { getDb } from '@/db';
 import {
   NewWorkbookForm,
   type TrackOption,
 } from '@/features/admin/components/new-workbook-form';
 import { requireStaff } from '@/features/admin/server/guard';
+import { createStoreSettingsRepository } from '@/features/admin/server/settings';
 import { catalog } from '@/features/catalog/server';
 
 export const metadata: Metadata = { title: 'New workbook' };
@@ -32,5 +34,20 @@ export default async function NewWorkbookPage() {
    * the client component rather than being split across two files and
    * lined up by hand.
    */
-  return <NewWorkbookForm tracks={tracks} />;
+  /*
+   * The defaults a new workbook starts with, from Settings. Read here
+   * rather than hard-coded in the form, so changing them under
+   * Downloads & security actually changes what this screen offers.
+   */
+  const settings = await createStoreSettingsRepository(getDb()).get();
+
+  return (
+    <NewWorkbookForm
+      tracks={tracks}
+      defaults={{
+        downloadLimit: settings.defaultDownloadLimit,
+        stampDownloads: settings.defaultStampDownloads,
+      }}
+    />
+  );
 }

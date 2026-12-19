@@ -86,6 +86,10 @@ const GROUPS: { heading: string; entries: Entry[] }[] = [
       { href: '/admin/audit', label: 'Audit log', icon: ScrollText },
     ],
   },
+  {
+    heading: 'More',
+    entries: [{ href: '/admin/settings', label: 'Settings', icon: Settings }],
+  },
 ];
 
 /*
@@ -93,10 +97,7 @@ const GROUPS: { heading: string; entries: Entry[] }[] = [
  * find it" look identical to somebody hunting for Settings. A greyed row
  * saying Soon answers the question before it is asked.
  */
-const SOON = [
-  { label: 'Analytics', icon: BarChart3 },
-  { label: 'Settings', icon: Settings },
-];
+const SOON = [{ label: 'Analytics', icon: BarChart3 }];
 
 export function AdminSidebar({
   staff,

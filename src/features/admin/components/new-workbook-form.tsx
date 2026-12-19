@@ -76,7 +76,26 @@ function slugify(title: string): string {
     .replace(/^-|-$/g, '');
 }
 
-export function NewWorkbookForm({ tracks }: { tracks: TrackOption[] }) {
+/**
+ * What a new workbook starts with, from Settings.
+ *
+ * Passed in rather than read here, because this is a client component
+ * and the settings live in the database. The two numbers are the whole
+ * point of the Downloads & security section: changing them there is
+ * what makes them change here.
+ */
+export interface WorkbookDefaults {
+  downloadLimit: number;
+  stampDownloads: boolean;
+}
+
+export function NewWorkbookForm({
+  tracks,
+  defaults,
+}: {
+  tracks: TrackOption[];
+  defaults: WorkbookDefaults;
+}) {
   const [state, action, pending] = useActionState(createWorkbookAction, EMPTY);
 
   const [title, setTitle] = useState('');
@@ -90,7 +109,7 @@ export function NewWorkbookForm({ tracks }: { tracks: TrackOption[] }) {
   const [isFree, setIsFree] = useState(false);
   const [membersIncluded, setMembersIncluded] = useState(true);
   const [includesAnswerSheet, setIncludesAnswerSheet] = useState(false);
-  const [downloadLimit, setDownloadLimit] = useState(5);
+  const [downloadLimit, setDownloadLimit] = useState(defaults.downloadLimit);
 
   useEffect(() => {
     const next = state as AdminFormState & { redirect?: string };
@@ -627,7 +646,7 @@ export function NewWorkbookForm({ tracks }: { tracks: TrackOption[] }) {
                 <input
                   type="checkbox"
                   name="stampDownloads"
-                  defaultChecked
+                  defaultChecked={defaults.stampDownloads}
                   className="size-4 shrink-0"
                 />
               </label>
