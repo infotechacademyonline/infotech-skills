@@ -12,6 +12,7 @@
  * never gets created.
  */
 export * from './_columns';
+export * from './_enums';
 export * from './audit';
 export * from './auth';
 export * from './catalog';
@@ -19,6 +20,7 @@ export * from './customer-feedback';
 export * from './downloads';
 export * from './entitlements';
 export * from './orders';
+export * from './plans';
 export * from './prices';
 export * from './product-assets';
 export * from './settings';

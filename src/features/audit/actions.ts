@@ -41,6 +41,19 @@ export const AUDIT_ACTIONS = [
      defaults a new workbook starts with. Admin and above only, which is
      half the reason it is worth recording at all. */
   'settings.updated',
+
+  /* What a membership costs changed. Recorded with the old amount as
+     well as the new one, because "who put it at $40?" is a question
+     somebody eventually asks, and a log that only holds the current
+     figure cannot answer it. */
+  'plan.price-changed',
+
+  /* A membership plan was put on sale, or taken off. Taking one off
+     does not cancel anybody's subscription, so these two are not
+     "started selling" and "stopped charging" - they are only about
+     what the storefront offers. */
+  'plan.activated',
+  'plan.deactivated',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

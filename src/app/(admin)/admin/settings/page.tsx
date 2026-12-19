@@ -17,6 +17,7 @@ import {
   type SettingsStaffRow,
 } from '@/features/admin/components/admin-settings-page';
 import { requireAdmin } from '@/features/admin/server/guard';
+import { createPlansRepository } from '@/features/admin/server/plans';
 import { createStoreSettingsRepository } from '@/features/admin/server/settings';
 import { env } from '@/lib/env';
 
@@ -55,9 +56,13 @@ export default async function SettingsRoute() {
   const staff = await requireAdmin();
   const db = getDb();
 
-  const [settings, team] = await Promise.all([
+  const planRepository = createPlansRepository(db);
+
+  const [settings, team, plans, unpricedPlans] = await Promise.all([
     createStoreSettingsRepository(db).get(),
     listStaffWithLastSeen(db),
+    planRepository.list(),
+    planRepository.listUnpriced(),
   ]);
 
   /*
@@ -85,6 +90,8 @@ export default async function SettingsRoute() {
         settings,
         siteUrl: env.NEXT_PUBLIC_SITE_URL,
         stripe,
+        plans,
+        unpricedPlans,
         staff: team.map((person) => ({
           ...person,
           lastSeenAt: person.lastSeenAt ? new Date(person.lastSeenAt) : null,

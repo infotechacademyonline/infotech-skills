@@ -120,6 +120,13 @@
       "when": 1797681444911,
       "tag": "0016_flashy_mattie_franklin",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797696572713,
+      "tag": "0017_light_killmonger",
+      "breakpoints": true
     }
   ]
 }

@@ -30,8 +30,10 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { useActionState, useEffect, useMemo, useState } from 'react';
 import type { AdminFormState } from '../actions';
+import type { PlanSummary } from '../server/plans';
 import type { StoreSettings } from '../server/settings';
 import { saveSettingsAction } from '../settings-actions';
+import { MembershipPlans } from './membership-plans';
 
 const EMPTY: AdminFormState = {};
 
@@ -50,6 +52,10 @@ export interface SettingsPageData {
   /** From the deployment, not editable here. */
   siteUrl: string;
   stripe: { connected: boolean; mode: 'test' | 'live' | 'unknown' };
+  /** Membership plans, priced or not, in the order they are offered. */
+  plans: PlanSummary[];
+  /** Slugs of plans on sale with no price, so the screen can say so. */
+  unpricedPlans: string[];
 }
 
 const SECTIONS = [
@@ -414,40 +420,21 @@ export function AdminSettingsPage({ data }: { data: SettingsPageData }) {
               Members read online. Only buyers can download.
             </p>
 
-            <div className="mt-5 grid gap-4 sm:grid-cols-2">
-              {['Monthly', 'Yearly'].map((term) => (
-                <div
-                  key={term}
-                  className="border-border-default rounded-xl border border-dashed p-5"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-fg text-sm font-semibold">
-                      {term}
-                    </span>
-                    <span className="bg-bg-sunken text-fg-muted rounded-md px-2 py-0.5 text-xs">
-                      Not set up
-                    </span>
-                  </div>
-                  <p className="text-fg-muted mt-3 text-2xl font-bold">
-                    —
-                    <span className="text-sm font-normal">
-                      /{term === 'Monthly' ? 'month' : 'year'}
-                    </span>
-                  </p>
-                  <button
-                    type="button"
-                    disabled
-                    className="border-border-default text-fg-muted mt-3 cursor-not-allowed rounded-lg border px-4 py-2 text-sm font-semibold opacity-60"
-                  >
-                    Set up {term.toLowerCase()} plan
-                  </button>
-                </div>
-              ))}
-            </div>
-            <NotBuilt>
-              There is no plans table yet, so there is no price to show or edit.
-              Memberships are granted by hand until one exists.
-            </NotBuilt>
+            <MembershipPlans plans={data.plans} />
+
+            {data.unpricedPlans.length > 0 ? (
+              <p className="text-warning mt-3 text-xs font-medium">
+                On sale with no price: {data.unpricedPlans.join(', ')}. The
+                pricing page shows a dash until one is set.
+              </p>
+            ) : null}
+
+            <p className="text-fg-subtle mt-3 text-xs">
+              Setting a price here changes what /pricing shows. Taking a plan
+              off sale hides it there and leaves existing members alone.
+              Membership checkout itself is not built yet, so nobody can
+              subscribe from the storefront.
+            </p>
 
             <div className={`${ROW} mt-4`}>
               <div className="flex-1">

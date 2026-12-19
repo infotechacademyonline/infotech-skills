@@ -4,6 +4,10 @@
  *
  * Membership billing is intentionally labelled as coming soon until Stripe
  * subscription webhooks and the customer billing portal are implemented.
+ *
+ * The prices, though, are real: they come from the plans table, so what
+ * this page quotes is what Settings says the store charges. Only the
+ * act of subscribing is still missing.
  */
 
 import { Check, Minus, Sparkles } from 'lucide-react';
@@ -11,6 +15,12 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { buttonClasses } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { getDb } from '@/db';
+import {
+  createPlansRepository,
+  formatAmount,
+  type PlanSummary,
+} from '@/features/admin/server/plans';
 
 export const metadata: Metadata = {
   title: 'Pricing',
@@ -18,7 +28,64 @@ export const metadata: Metadata = {
 };
 export const dynamic = 'force-dynamic';
 
-const tiers = [
+/**
+ * The membership tiers, built from the plans that are actually on
+ * sale.
+ *
+ * These used to be hard-coded "$15 / month" and "$120 / year". The
+ * figures were right, but nothing kept them right: changing a price
+ * meant editing this file and deploying, and until somebody did, the
+ * storefront quoted a number the store no longer charged.
+ *
+ * A plan taken off sale disappears from here rather than showing as
+ * unavailable, which is what "off sale" means on the Settings screen
+ * it is switched from.
+ */
+function membershipTiers(plans: PlanSummary[]) {
+  const copy = {
+    monthly: {
+      name: 'Monthly member',
+      detail: 'Read the catalogue online while your membership is active.',
+      features: [
+        'Secure web reader',
+        'Bookmarks and progress',
+        'Member pricing on ownership',
+      ],
+      featured: true,
+    },
+    yearly: {
+      name: 'Annual member',
+      detail: 'The best value for a full year of online learning.',
+      features: [
+        'Everything in monthly',
+        'Early access to new products',
+        'One simple annual payment',
+      ],
+      featured: false,
+    },
+  } as const;
+
+  return plans.flatMap((plan) => {
+    const text = copy[plan.slug as keyof typeof copy];
+    /* A plan nobody wrote copy for is left out rather than rendered
+       half-blank. */
+    if (!text || plan.amountCents === null) return [];
+
+    return [
+      {
+        ...text,
+        detail: plan.tagline ?? text.detail,
+        price: `${formatAmount(plan.amountCents, plan.currency)} / ${plan.interval}`,
+        /* Still null: subscribing is not built, so there is nowhere
+           for this button to go. */
+        action: 'Membership checkout soon',
+        href: null as string | null,
+      },
+    ];
+  });
+}
+
+const ownTier = [
   {
     name: 'Buy once',
     price: 'From $14',
@@ -29,38 +96,15 @@ const tiers = [
       'Future editions stay yours',
     ],
     action: 'Browse products',
-    href: '/shop',
+    href: '/shop' as string | null,
     featured: false,
   },
-  {
-    name: 'Monthly member',
-    price: '$15 / month',
-    detail: 'Read the catalogue online while your membership is active.',
-    features: [
-      'Secure web reader',
-      'Bookmarks and progress',
-      'Member pricing on ownership',
-    ],
-    action: 'Membership checkout soon',
-    href: null,
-    featured: true,
-  },
-  {
-    name: 'Annual member',
-    price: '$120 / year',
-    detail: 'The best value for a full year of online learning.',
-    features: [
-      'Everything in monthly',
-      'Early access to new products',
-      'One simple annual payment',
-    ],
-    action: 'Membership checkout soon',
-    href: null,
-    featured: false,
-  },
-] as const;
+];
 
-export default function PricingPage() {
+export default async function PricingPage() {
+  const plans = await createPlansRepository(getDb()).listActive();
+  const tiers = [...ownTier, ...membershipTiers(plans)];
+
   return (
     <main className="bg-bg-sunken min-h-full">
       <section className="bg-navy-900 text-on-navy relative isolate overflow-hidden">

@@ -14,24 +14,19 @@ import {
   check,
   index,
   integer,
-  pgEnum,
   pgTable,
   text,
   uniqueIndex,
+  uuid,
 } from 'drizzle-orm/pg-core';
-import { fkId, primaryId, timestamps } from './_columns';
+import { primaryId, timestamps } from './_columns';
+import { priceInterval } from './_enums';
 import { products } from './catalog';
+import { plans } from './plans';
 
-/**
- * one_time for a workbook you buy and keep; month and year for memberships.
- * Named to match Stripe's own vocabulary so there is nothing to translate at
- * the boundary — a mismatch there is a bug nobody sees until checkout.
- */
-export const priceInterval = pgEnum('price_interval', [
-  'one_time',
-  'month',
-  'year',
-]);
+/* Defined in _enums.ts, which plans.ts also reads; re-exported here
+   because this is where readers expect to find it. */
+export { priceInterval } from './_enums';
 
 /**
  * A price is a separate row rather than a column on products because a
@@ -48,14 +43,24 @@ export const prices = pgTable(
     id: primaryId(),
 
     /*
-     * Not null for now because only products have prices yet. Blueprint
-     * section 10 also hangs prices off membership plans; when `plans` arrives
-     * in phase 3 this relaxes to nullable, with a check constraint saying
-     * exactly one of product_id / plan_id must be set. Writing that column
-     * now, with nothing to point at, would be a foreign key to a table that
-     * does not exist.
+     * Nullable now that `plans` exists, as the note here used to
+     * promise: a price belongs to a workbook OR to a membership plan,
+     * and the check below says exactly one. Nullable without that check
+     * would allow a price belonging to nothing, which is a row no
+     * reader could price anything from.
      */
-    productId: fkId('product_id').references(() => products.id, {
+    productId: uuid('product_id').references(() => products.id, {
+      onDelete: 'restrict',
+    }),
+
+    /**
+     * The membership plan this price is for.
+     *
+     * `restrict` for the same reason as products: a plan with a price
+     * somebody paid is not something to delete out from under the
+     * order that references it. Plans go inactive instead.
+     */
+    planId: uuid('plan_id').references(() => plans.id, {
       onDelete: 'restrict',
     }),
 
@@ -126,5 +131,27 @@ export const prices = pgTable(
 
     /* Catches 'usd' and 'US' before they reach Stripe. */
     check('prices_currency_is_iso', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+
+    /*
+     * Exactly one owner. num_nonnulls counts the arguments that are not
+     * null, so this refuses both a price belonging to nothing and a
+     * price claiming to be for a workbook AND a plan at once - the
+     * second of which would make "what did this buy?" unanswerable.
+     */
+    check(
+      'prices_belong_to_one_thing',
+      sql`num_nonnulls(${t.productId}, ${t.planId}) = 1`,
+    ),
+
+    index('prices_plan_id_idx').on(t.planId),
+
+    /*
+     * The plan-side twin of prices_one_active_idx. Without it two
+     * active monthly prices could exist for one plan and the pricing
+     * page would silently pick whichever came back first.
+     */
+    uniqueIndex('prices_one_active_plan_idx')
+      .on(t.planId, t.currency, t.interval)
+      .where(sql`${t.active}`),
   ],
 );
