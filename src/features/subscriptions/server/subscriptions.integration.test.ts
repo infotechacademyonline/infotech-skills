@@ -13,10 +13,10 @@
  * that trips the others up.
  */
 import { existsSync } from 'node:fs';
-import { eq, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDbClient, type Db } from '@/db/client';
-import { plans, subscriptions, users } from '@/db/schema';
+import { plans, products, subscriptions, users } from '@/db/schema';
 import { createSubscriptionsRepository } from './subscriptions.repository';
 
 if (existsSync('.env.local')) {
@@ -62,17 +62,63 @@ describeIfDb('the membership record, against a real database', () => {
     }
   }
 
-  /** The ids every test needs: a real person and a real plan. */
+  /**
+   * The ids every test needs: a person and a plan.
+   *
+   * The person is CREATED here rather than looked up, and that is the
+   * whole point. The first version of this file took `users limit 1`,
+   * which passed on a developer machine with accounts in it and failed
+   * in CI against a freshly migrated database - "expected at least one
+   * user" - because CI has no accounts at all. A test that depends on
+   * data it did not put there is a test that passes for the person who
+   * wrote it and nobody else.
+   *
+   * A fresh account each time also guarantees the thing several of
+   * these tests actually assert: that this person has no OTHER live
+   * subscription. Reusing whoever came back first could not promise
+   * that.
+   *
+   * Plans are not created, because migration 0017 seeds them - they
+   * are part of the schema's own definition of a working database,
+   * which an empty CI database still has.
+   */
   async function fixtures(tx: Db) {
-    const user = first(
-      await tx.select({ id: users.id }).from(users).limit(1),
-      'user',
-    );
+    const unique = `zz-sub-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const [user] = await tx
+      .insert(users)
+      .values({
+        email: `${unique}@local.test`,
+        name: 'ZZ Subscription Fixture',
+      })
+      .returning({ id: users.id });
+    if (!user) throw new Error('could not create the fixture user');
+
     const plan = first(
       await tx.select({ id: plans.id }).from(plans).limit(1),
-      'plan',
+      'plan seeded by migration 0017',
     );
     return { userId: user.id, planId: plan.id };
+  }
+
+  /**
+   * A workbook of this test's own.
+   *
+   * Created rather than found, like the user above: CI's database has
+   * no products either, and counting rows somebody else inserted is
+   * how a test comes to depend on a machine.
+   */
+  async function makeProduct(
+    tx: Db,
+    options: { status: 'published' | 'draft'; membersIncluded: boolean },
+  ) {
+    const unique = `zz-sub-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    await tx.insert(products).values({
+      slug: unique,
+      title: 'ZZ Subscription Fixture',
+      level: 'beginner',
+      status: options.status,
+      membersIncluded: options.membersIncluded,
+    });
   }
 
   function stripePayload(
@@ -259,21 +305,14 @@ describeIfDb('the membership record, against a real database', () => {
     });
   });
 
-  it('lists only published workbooks members may read', async () => {
+  it('counts the published workbooks a membership covers', async () => {
     await inSnapshot(async (tx) => {
-      const productIds =
-        await createSubscriptionsRepository(tx).listMemberProductIds();
+      const repo = createSubscriptionsRepository(tx);
+      const before = (await repo.listMemberProductIds()).length;
 
-      const counted = first(
-        await tx.execute<{ expected: number }>(
-          sql`select count(*)::int as expected from products
-              where members_included and status = 'published'
-                and deleted_at is null`,
-        ),
-        'count',
-      );
+      await makeProduct(tx, { status: 'published', membersIncluded: true });
 
-      expect(productIds).toHaveLength(Number(counted.expected));
+      expect(await repo.listMemberProductIds()).toHaveLength(before + 1);
     });
   });
 
@@ -284,14 +323,22 @@ describeIfDb('the membership record, against a real database', () => {
 
       /* Publishing is what puts a workbook in front of members; a
          draft reaching them would be the whole point of draft lost. */
-      await tx.execute(
-        sql`update products set status = 'draft'
-            where id = (select id from products
-                        where members_included and status = 'published'
-                          and deleted_at is null limit 1)`,
-      );
+      await makeProduct(tx, { status: 'draft', membersIncluded: true });
 
-      expect(await repo.listMemberProductIds()).toHaveLength(before - 1);
+      expect(await repo.listMemberProductIds()).toHaveLength(before);
+    });
+  });
+
+  it('leaves out a workbook the membership does not cover', async () => {
+    await inSnapshot(async (tx) => {
+      const repo = createSubscriptionsRepository(tx);
+      const before = (await repo.listMemberProductIds()).length;
+
+      /* Sold separately on purpose: membersIncluded is how a workbook
+         is held back from the membership. */
+      await makeProduct(tx, { status: 'published', membersIncluded: false });
+
+      expect(await repo.listMemberProductIds()).toHaveLength(before);
     });
   });
 });
