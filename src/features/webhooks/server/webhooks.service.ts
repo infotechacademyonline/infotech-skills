@@ -44,6 +44,8 @@ import 'server-only';
  */
 import { canTransition } from '@/features/orders';
 import type { OrderRow } from '@/features/orders/server/orders.repository';
+import type { SubscriptionStatus } from '@/features/subscriptions/server/subscriptions.repository';
+import { grantsAccess } from '@/features/subscriptions/server/subscriptions.repository';
 import type { StripeEvent } from './stripe-events.port';
 
 /** The subset of the entitlements service this needs. */
@@ -54,11 +56,14 @@ export interface EntitlementsForWebhooks {
     access: 'download' | 'read_online';
     source: 'purchase' | 'membership' | 'manual';
     orderId?: string | null;
+    /** When the grant lapses on its own; membership uses it. */
+    endsAt?: Date | null;
   }): Promise<{ id: string }>;
   revoke(
     userId: string,
     productId: string,
     access?: 'download' | 'read_online',
+    source?: 'purchase' | 'membership' | 'manual',
   ): Promise<number>;
 }
 
@@ -72,6 +77,28 @@ export interface OrdersForWebhooks {
     to: 'paid' | 'failed' | 'refunded' | 'partially_refunded',
     fields?: { stripePaymentIntentId?: string },
   ): Promise<boolean>;
+}
+
+/** The subset of the subscriptions repository this needs. */
+export interface SubscriptionsForWebhooks {
+  upsertFromStripe(input: {
+    stripeSubscriptionId: string;
+    stripeCustomerId: string;
+    userId: string | null;
+    planId: string;
+    status: SubscriptionStatus;
+    currentPeriodEnd: Date | null;
+    cancelAtPeriodEnd: boolean;
+    endedAt?: Date | null;
+  }): Promise<{
+    id: string;
+    userId: string | null;
+    status: SubscriptionStatus;
+  }>;
+  /** Null when the plan id in the event is not one of ours. */
+  planExists(planId: string): Promise<boolean>;
+  /** Published workbooks a membership covers. */
+  listMemberProductIds(): Promise<string[]>;
 }
 
 export interface EventsForWebhooks {
@@ -101,6 +128,7 @@ export interface WebhookDeps {
   events: EventsForWebhooks;
   orders: OrdersForWebhooks;
   entitlements: EntitlementsForWebhooks;
+  subscriptions: SubscriptionsForWebhooks;
 }
 
 /* Events we act on. Everything else is acknowledged and dropped. */
@@ -108,10 +136,26 @@ const HANDLED = new Set([
   'checkout.session.completed',
   'checkout.session.expired',
   'charge.refunded',
+
+  /*
+   * The membership lifecycle. All three go to the same handler, which
+   * makes the row match the subscription in the event rather than
+   * reasoning about which transition just happened - the only approach
+   * that survives events arriving out of order, which they do.
+   *
+   * invoice.payment_failed is deliberately absent: it is a notification,
+   * not a state change. Stripe moves the subscription to past_due and
+   * later to unpaid or canceled, and each of those arrives here as a
+   * customer.subscription.updated. Acting on the invoice as well would
+   * mean two sources deciding the same thing.
+   */
+  'customer.subscription.created',
+  'customer.subscription.updated',
+  'customer.subscription.deleted',
 ]);
 
 export function createWebhooksService(deps: WebhookDeps) {
-  const { events, orders, entitlements } = deps;
+  const { events, orders, entitlements, subscriptions } = deps;
 
   /** Read a string field from an untrusted-shaped Stripe object. */
   function str(object: Record<string, unknown>, key: string): string | null {
@@ -393,6 +437,173 @@ export function createWebhooksService(deps: WebhookDeps) {
   }
 
   /** Take back every grant this order justified. Safe to repeat. */
+  /**
+   * Seconds since the epoch, as Stripe sends times, or null.
+   *
+   * Stripe moved current_period_end from the subscription onto its
+   * items in a later API version, so both places are read. Taking only
+   * the old one would silently produce a null expiry on a newer
+   * account, and a membership entitlement with no ends_at never
+   * expires - the catalogue given away by a missing field.
+   */
+  function periodEnd(object: Record<string, unknown>): Date | null {
+    const top = object.current_period_end;
+    if (typeof top === 'number') return new Date(top * 1000);
+
+    const items = object.items as { data?: unknown[] } | undefined;
+    const firstItem = items?.data?.[0] as
+      | { current_period_end?: unknown }
+      | undefined;
+    const nested = firstItem?.current_period_end;
+    return typeof nested === 'number' ? new Date(nested * 1000) : null;
+  }
+
+  /**
+   * Make our record match the subscription this event describes, then
+   * make the person's access match the record.
+   *
+   * One handler for created, updated and deleted. The alternative -
+   * a branch per event type - has to reason about which transition
+   * just happened, and gets it wrong the moment two events arrive out
+   * of order, which Stripe does not promise not to do. Asking only
+   * "what does this say the subscription IS?" has no such ordering
+   * problem: the last event to arrive wins, and a redelivered one
+   * changes nothing.
+   */
+  async function syncSubscription(
+    object: Record<string, unknown>,
+  ): Promise<WebhookOutcome> {
+    const stripeSubscriptionId =
+      typeof object.id === 'string' ? object.id : null;
+    if (!stripeSubscriptionId) {
+      return { status: 'ignored', detail: 'subscription event with no id' };
+    }
+
+    /* Stripe sends the customer as an id, or expanded as an object. */
+    const customer = object.customer;
+    const stripeCustomerId =
+      typeof customer === 'string'
+        ? customer
+        : typeof (customer as { id?: unknown } | null)?.id === 'string'
+          ? (customer as { id: string }).id
+          : null;
+    if (!stripeCustomerId) {
+      return {
+        status: 'ignored',
+        detail: `${stripeSubscriptionId} has no customer`,
+      };
+    }
+
+    const metadata = (object.metadata ?? {}) as Record<string, unknown>;
+    const planId = typeof metadata.planId === 'string' ? metadata.planId : null;
+    const userId = typeof metadata.userId === 'string' ? metadata.userId : null;
+
+    /*
+     * No plan in the metadata means this subscription did not come from
+     * our checkout - somebody created it in the Stripe dashboard, or it
+     * belongs to another integration on the same account. Acknowledged
+     * and dropped: inventing a plan for it would grant somebody the
+     * catalogue on the strength of a guess.
+     */
+    if (!planId) {
+      return {
+        status: 'ignored',
+        detail: `${stripeSubscriptionId} carries no planId`,
+      };
+    }
+
+    /*
+     * A plan id we do not recognise is different, and is asked for
+     * again rather than dropped. The likeliest cause is this event
+     * overtaking the transaction that created the plan, and a retry
+     * fixes that; dropping it would lose a paying member silently.
+     */
+    if (!(await subscriptions.planExists(planId))) {
+      return {
+        status: 'retry',
+        detail: `plan ${planId} is not known yet`,
+      };
+    }
+
+    const status = String(object.status) as SubscriptionStatus;
+    const endedAtSeconds = object.ended_at;
+
+    const row = await subscriptions.upsertFromStripe({
+      stripeSubscriptionId,
+      stripeCustomerId,
+      userId,
+      planId,
+      status,
+      currentPeriodEnd: periodEnd(object),
+      cancelAtPeriodEnd: object.cancel_at_period_end === true,
+      endedAt:
+        typeof endedAtSeconds === 'number'
+          ? new Date(endedAtSeconds * 1000)
+          : null,
+    });
+
+    /*
+     * The row can have no user: the metadata did not name one and we
+     * had not seen this subscription before. The billing record is
+     * still worth keeping - somebody is being charged - but there is
+     * nobody to grant anything to.
+     */
+    if (!row.userId) {
+      return {
+        status: 'handled',
+        detail: `recorded ${stripeSubscriptionId} as ${status}, no account linked`,
+      };
+    }
+
+    const productIds = await subscriptions.listMemberProductIds();
+
+    if (grantsAccess(row.status)) {
+      /*
+       * read_online, never download. A membership is a library card,
+       * not a purchase, and the difference is the whole commercial
+       * point of selling workbooks alongside it.
+       *
+       * ends_at is the paid-for period end, so access lapses on its
+       * own if we never hear from Stripe again. A grant that relies on
+       * a future event to end it is a grant that outlives the money
+       * whenever that event goes missing.
+       */
+      const endsAt = periodEnd(object);
+      for (const productId of productIds) {
+        await entitlements.grant({
+          userId: row.userId,
+          productId,
+          access: 'read_online',
+          source: 'membership',
+          endsAt,
+        });
+      }
+      return {
+        status: 'handled',
+        detail: `${stripeSubscriptionId} is ${status}; ${productIds.length} grants refreshed`,
+      };
+    }
+
+    /*
+     * Not an active status, so the membership grants go. Only the
+     * membership ones: revoke is told the source so a workbook the
+     * same person actually bought survives their membership ending.
+     */
+    let revoked = 0;
+    for (const productId of productIds) {
+      revoked += await entitlements.revoke(
+        row.userId,
+        productId,
+        'read_online',
+        'membership',
+      );
+    }
+    return {
+      status: 'handled',
+      detail: `${stripeSubscriptionId} is ${status}; ${revoked} grants revoked`,
+    };
+  }
+
   async function revokeGrants(order: OrderRow): Promise<number> {
     if (!order.userId) return 0;
 
@@ -471,6 +682,11 @@ export function createWebhooksService(deps: WebhookDeps) {
             break;
           case 'charge.refunded':
             outcome = await refund(object);
+            break;
+          case 'customer.subscription.created':
+          case 'customer.subscription.updated':
+          case 'customer.subscription.deleted':
+            outcome = await syncSubscription(object);
             break;
           default:
             outcome = {

@@ -95,6 +95,10 @@ function fakeGateway(overrides: Partial<PaymentGateway> = {}) {
     refund: vi.fn(async () => {
       throw new Error('checkout does not refund');
     }),
+    /* Likewise: selling a workbook must never start a membership. */
+    createSubscriptionSession: vi.fn(async () => {
+      throw new Error('checkout does not subscribe');
+    }),
     ...overrides,
   };
   return { gateway, seen };

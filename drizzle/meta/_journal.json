@@ -127,6 +127,13 @@
       "when": 1797696572713,
       "tag": "0017_light_killmonger",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797757671065,
+      "tag": "0018_cynical_toad",
+      "breakpoints": true
     }
   ]
 }

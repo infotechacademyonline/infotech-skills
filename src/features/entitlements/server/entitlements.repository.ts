@@ -199,11 +199,19 @@ export function createEntitlementsRepository(db: Db) {
      * `access` is optional because the two callers want different things: a
      * refund revokes the one level that was bought, while a cancelled
      * membership or a fraud block takes everything for that product.
+     *
+     * `source` is optional for a sharper reason. A membership ending
+     * must take back only what the membership gave: somebody who
+     * subscribed AND bought a workbook keeps the workbook. Without
+     * this filter, cancelling a membership would quietly confiscate
+     * a purchase - which the source column exists to prevent, and
+     * which no test would catch unless one person had both.
      */
     async revoke(
       userId: string,
       productId: string,
       access?: EntitlementAccess,
+      source?: 'purchase' | 'membership' | 'manual',
     ): Promise<number> {
       const rows = await db
         .update(entitlements)
@@ -214,6 +222,7 @@ export function createEntitlementsRepository(db: Db) {
             eq(entitlements.productId, productId),
             isNull(entitlements.revokedAt),
             ...(access ? [eq(entitlements.access, access)] : []),
+            ...(source ? [eq(entitlements.source, source)] : []),
           ),
         )
         .returning({ id: entitlements.id });

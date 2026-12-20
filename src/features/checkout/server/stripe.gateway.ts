@@ -42,6 +42,7 @@ import type {
   PaymentGateway,
   RefundRequest,
   RefundResult,
+  SubscriptionSessionRequest,
 } from './payments.port';
 
 /**
@@ -98,6 +99,91 @@ export function createStripeGateway(getClient: () => Stripe): PaymentGateway {
         amountCents: refund.amount,
         status: refund.status ?? 'unknown',
       };
+    },
+
+    async createSubscriptionSession(
+      request: SubscriptionSessionRequest,
+    ): Promise<CheckoutSession> {
+      const stripe = getClient();
+
+      const session = await stripe.checkout.sessions.create(
+        {
+          mode: 'subscription',
+
+          /*
+           * price_data again, with a `recurring` clause, rather than a
+           * Stripe Price id - the same decision the sale path makes and
+           * for the same reason. Mirroring plan prices into Stripe would
+           * put the figure in two places, and the day they disagree a
+           * member is charged one amount while our table reports
+           * another. This way `prices` stays the only answer to "what
+           * does membership cost", and Stripe is told the figure when
+           * somebody subscribes.
+           *
+           * The consequence is that the subscription Stripe creates
+           * points at an ad-hoc price we have no id for, so nothing
+           * downstream can map a price back to a plan. The metadata
+           * below is how the webhook finds its way home instead.
+           */
+          line_items: [
+            {
+              quantity: 1,
+              price_data: {
+                currency: request.currency.toLowerCase(),
+                unit_amount: request.amountCents,
+                recurring: { interval: request.interval },
+                product_data: { name: request.planName },
+              },
+            },
+          ],
+
+          customer_email: request.email,
+
+          /*
+           * On the SUBSCRIPTION, not just the session.
+           *
+           * This is the part that matters. A session's metadata is
+           * visible on checkout.session.completed and nowhere else,
+           * while every later event - renewed, cancelled, payment
+           * failed - is about the Subscription and carries only what is
+           * on the Subscription. Without this, the first event could be
+           * matched to a plan and a person, and every subsequent one
+           * would arrive about a subscription we could not place.
+           *
+           * The webhook does not trust these as authorisation. They say
+           * which plan and which account, both of which are then looked
+           * up; a forged value buys nothing, and an unknown one is
+           * refused.
+           */
+          subscription_data: {
+            metadata: { planId: request.planId, userId: request.userId },
+          },
+
+          client_reference_id: request.userId,
+          metadata: { planId: request.planId, userId: request.userId },
+
+          success_url: request.successUrl,
+          cancel_url: request.cancelUrl,
+        },
+        {
+          /*
+           * One in-flight subscription attempt per person and plan.
+           *
+           * Narrower than it looks: Stripe expires an unused session
+           * after 24 hours, and this key only collapses repeats of the
+           * SAME plan by the SAME person. A double-clicked Subscribe
+           * button therefore produces one session rather than two - and
+           * two would be two memberships, billed monthly, for one
+           * person who meant to buy one.
+           */
+          idempotencyKey: `subscribe:${request.userId}:${request.planId}`,
+        },
+      );
+
+      if (!session.url) {
+        throw new Error('Stripe returned a subscription session with no url');
+      }
+      return { id: session.id, url: session.url };
     },
 
     async createCheckoutSession(

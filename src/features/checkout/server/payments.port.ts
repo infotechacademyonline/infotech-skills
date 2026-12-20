@@ -71,11 +71,32 @@ export interface CheckoutSession {
 }
 
 /**
- * A payment provider, as far as checkout is concerned.
+ * Starting a membership.
  *
- * One method today. If 3.5 adds subscriptions it gains a second, and the
- * fake gains a second - which is a fair price, and a good prompt to ask
- * whether a subscription really is the same kind of thing as a sale.
+ * A separate request type from CheckoutSessionRequest rather than a
+ * flag on it, because the two have almost nothing in common: a sale
+ * has lines, quantities and a total, and a subscription has one plan
+ * and a rhythm. Folding them together would mean a `lines` array that
+ * must hold exactly one item and a `quantity` that must be 1, both
+ * enforced by comment rather than by type.
+ */
+export interface SubscriptionSessionRequest {
+  /** Ours. Travels in metadata so the webhook can find the plan again. */
+  planId: string;
+  /** Ours. The person subscribing, likewise. */
+  userId: string;
+  /** What the plan is called on the Stripe page. */
+  planName: string;
+  amountCents: number;
+  currency: string;
+  interval: 'month' | 'year';
+  email: string;
+  successUrl: string;
+  cancelUrl: string;
+}
+
+/**
+ * A payment provider, as far as checkout is concerned.
  */
 /**
  * Asking for money back.
@@ -103,6 +124,14 @@ export interface RefundResult {
 export interface PaymentGateway {
   createCheckoutSession(
     request: CheckoutSessionRequest,
+  ): Promise<CheckoutSession>;
+
+  /**
+   * Starts a membership. Returns the same two fields as a sale,
+   * because the browser does the same thing with them.
+   */
+  createSubscriptionSession(
+    request: SubscriptionSessionRequest,
   ): Promise<CheckoutSession>;
 
   refund(request: RefundRequest): Promise<RefundResult>;

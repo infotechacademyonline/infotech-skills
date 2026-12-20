@@ -11,6 +11,7 @@ import {
 } from '@/features/checkout/server/stripe';
 import { entitlements } from '@/features/entitlements/server';
 import { orders } from '@/features/orders/server';
+import { createSubscriptionsRepository } from '@/features/subscriptions/server/subscriptions.repository';
 import { env } from '@/lib/env';
 import { createStripeVerifier } from './server/stripe-verifier';
 import { createWebhookEventsRepository } from './server/webhook-events.repository';
@@ -24,6 +25,7 @@ export function webhooks() {
     events: createWebhookEventsRepository(getDb()),
     orders: orders(),
     entitlements: entitlements(),
+    subscriptions: createSubscriptionsRepository(getDb()),
   });
   return cached;
 }

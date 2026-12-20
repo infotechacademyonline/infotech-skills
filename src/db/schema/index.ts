@@ -24,5 +24,6 @@ export * from './plans';
 export * from './prices';
 export * from './product-assets';
 export * from './settings';
+export * from './subscriptions';
 export * from './version-uploads';
 export * from './webhook-events';

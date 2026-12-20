@@ -2,12 +2,13 @@
  * pricing/page.tsx
  * The honest comparison between owning a product and future membership plans.
  *
- * Membership billing is intentionally labelled as coming soon until Stripe
- * subscription webhooks and the customer billing portal are implemented.
+ * Both the prices and the Subscribe buttons are real: the prices come
+ * from the plans table, so what this page quotes is what Settings says
+ * the store charges, and the buttons start a Stripe subscription whose
+ * lifecycle events grant and revoke membership access.
  *
- * The prices, though, are real: they come from the plans table, so what
- * this page quotes is what Settings says the store charges. Only the
- * act of subscribing is still missing.
+ * What is NOT built is self-service cancellation - no billing portal
+ * link yet - so the copy below says to email, which is true.
  */
 
 import { Check, Minus, Sparkles } from 'lucide-react';
@@ -21,6 +22,7 @@ import {
   formatAmount,
   type PlanSummary,
 } from '@/features/admin/server/plans';
+import { SubscribeButton } from '@/features/subscriptions/components/subscribe-button';
 
 export const metadata: Metadata = {
   title: 'Pricing',
@@ -76,10 +78,11 @@ function membershipTiers(plans: PlanSummary[]) {
         ...text,
         detail: plan.tagline ?? text.detail,
         price: `${formatAmount(plan.amountCents, plan.currency)} / ${plan.interval}`,
-        /* Still null: subscribing is not built, so there is nowhere
-           for this button to go. */
-        action: 'Membership checkout soon',
+        action: `Subscribe ${plan.interval === 'month' ? 'monthly' : 'yearly'}`,
         href: null as string | null,
+        /* Rendered as a Subscribe button rather than a link: starting
+           a membership is a POST to our server, not a navigation. */
+        subscribeSlug: plan.slug as string | null,
       },
     ];
   });
@@ -97,6 +100,7 @@ const ownTier = [
     ],
     action: 'Browse products',
     href: '/shop' as string | null,
+    subscribeSlug: null as string | null,
     featured: false,
   },
 ];
@@ -172,7 +176,12 @@ export default async function PricingPage() {
                   </li>
                 ))}
               </ul>
-              {tier.href ? (
+              {tier.subscribeSlug ? (
+                <SubscribeButton
+                  planSlug={tier.subscribeSlug}
+                  label={tier.action}
+                />
+              ) : tier.href ? (
                 <Link
                   href={tier.href}
                   className={buttonClasses(
@@ -201,9 +210,10 @@ export default async function PricingPage() {
             Start with one product today.
           </h2>
           <p className="text-on-navy-muted mt-2 max-w-2xl text-sm leading-relaxed">
-            Membership billing is being prepared with the same care as checkout:
-            clear renewal dates, cancellation controls, and webhook-backed
-            access changes before it is opened to customers.
+            Or become a member and read the whole catalogue online. Renewals,
+            failed payments and cancellations all reach your access
+            automatically; to cancel, email us and it stops at the end of the
+            period you have paid for.
           </p>
         </Card>
 
@@ -281,8 +291,9 @@ export default async function PricingPage() {
                 Can I switch between plans?
               </summary>
               <p className="text-fg-muted mt-3 text-sm">
-                Membership billing will be available once the secure recurring
-                checkout is enabled. Purchased products remain in your library.
+                Email us and we will move you. Cancelling leaves you reading
+                until the period you have paid for runs out, and purchased
+                products remain in your library either way.
               </p>
             </details>
             <details className="bg-bg-raised rounded-2xl p-5 shadow-sm">
