@@ -989,20 +989,54 @@ export function NewWorkbookForm({
                 </span>
               </label>
             </div>
-            <div className="border-warning/50 bg-warning/5 mt-5 flex flex-col gap-4 rounded-2xl border border-dashed p-5 sm:flex-row sm:items-center">
+            <div className="border-warning/50 bg-warning/5 mt-5 grid grid-cols-1 gap-5 rounded-2xl border border-dashed p-5 sm:grid-cols-[13rem_minmax(0,1fr)] sm:items-center">
               <div
-                className="flex shrink-0 items-end justify-center gap-1"
+                className="flex min-h-32 shrink-0 items-end justify-center gap-1"
                 aria-hidden
               >
-                <span className="bg-accent text-on-accent flex h-16 w-10 -rotate-12 items-end rounded p-1 text-[7px] font-bold">
-                  POWER BI
-                </span>
-                <span className="bg-navy-800 text-on-navy flex h-20 w-11 -rotate-3 items-end rounded p-1 text-[7px] font-bold">
-                  SQL
-                </span>
-                <span className="bg-warning text-fg flex h-16 w-10 rotate-6 items-end rounded p-1 text-[7px] font-bold">
-                  DAX
-                </span>
+                <div className="relative h-32 w-40">
+                  {[
+                    {
+                      title: 'Power BI\nDashboard Builder',
+                      tag: 'DATA',
+                      color: '#aee7fb',
+                      rotate: '-rotate-[8deg]',
+                      x: 'left-1',
+                    },
+                    {
+                      title: 'SQL\nPerformance',
+                      tag: 'DATA',
+                      color: '#203ca8',
+                      rotate: '-rotate-1',
+                      x: 'left-11',
+                    },
+                    {
+                      title: 'DAX Formula\nCheat Sheet',
+                      tag: 'FREE BONUS',
+                      color: '#ffbf1f',
+                      rotate: 'rotate-[8deg]',
+                      x: 'left-[5.5rem]',
+                    },
+                  ].map((book) => (
+                    <div
+                      key={book.title}
+                      className={`absolute top-3 ${book.x} ${book.rotate} flex h-28 w-[4.1rem] flex-col rounded-md border-l-[5px] border-black/10 p-1.5 shadow-lg`}
+                      style={{ backgroundColor: book.color }}
+                    >
+                      <span className="text-[5px] leading-tight font-extrabold tracking-[0.08em] text-slate-900">
+                        INFOTECH
+                        <br />
+                        SKILLS
+                      </span>
+                      <span className="mt-4 whitespace-pre-line text-[9px] leading-[1.05] font-extrabold text-slate-950">
+                        {book.title}
+                      </span>
+                      <span className="mt-auto text-[5px] font-bold tracking-widest text-slate-900">
+                        {book.tag}
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
               <div className="min-w-0 flex-1">
                 <h3 className="text-fg text-base font-bold">No bonuses yet</h3>
@@ -1013,8 +1047,7 @@ export function NewWorkbookForm({
                 </p>
                 <button
                   type="button"
-                  disabled={!bonusEnabled}
-                  className="bg-warning text-fg mt-3 inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+                  className="bg-warning text-fg mt-4 inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold"
                 >
                   <Plus className="size-4" /> Add bonus ebooks
                 </button>
@@ -1089,30 +1122,30 @@ export function NewWorkbookForm({
         </div>
 
         <aside className="flex flex-col gap-5 xl:sticky xl:top-6 xl:self-start">
-          <div className="bg-navy-900 text-on-navy rounded-3xl p-5 shadow-sm">
-            <div className="flex items-baseline justify-between gap-3">
-              <p className="text-on-navy-subtle text-[0.68rem] font-semibold tracking-[0.16em] uppercase">
+          <div className="bg-navy-900 text-on-navy rounded-[2rem] p-5 shadow-sm sm:p-6">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <p className="text-accent text-sm font-semibold tracking-[0.12em] uppercase">
                 Live store preview
               </p>
-              <p className="text-on-navy-subtle text-xs">Updates as you type</p>
+              <p className="text-on-navy-subtle text-sm">Updates as you type</p>
             </div>
 
             <div
-              className="mt-4 flex aspect-[4/3] items-center justify-center rounded-2xl p-6"
+              className="mt-4 flex aspect-[4/3] items-center justify-center overflow-hidden rounded-[1.5rem] p-4 sm:p-6"
               style={{
                 background: track
                   ? `var(--color-${track.colourToken})`
                   : 'var(--color-navy-800, #16233d)',
               }}
             >
-              <div className="bg-navy-900/25 w-28 rotate-[-6deg] rounded-lg p-3 shadow-lg ring-1 ring-white/20">
-                <p className="text-on-navy text-[0.5rem] font-semibold tracking-[0.12em] uppercase">
+              <div className="bg-[#347cf0] relative flex aspect-[0.67] w-[38%] max-w-48 min-w-32 rotate-[-4deg] flex-col overflow-hidden rounded-[0.9rem] border-l-[0.65rem] border-[#2866c6] px-3 py-4 shadow-2xl sm:px-4 sm:py-5">
+                <p className="text-white/90 text-[0.55rem] font-bold tracking-[0.12em] uppercase sm:text-[0.65rem]">
                   Infotech Skills
                 </p>
-                <p className="text-on-navy mt-4 text-xs leading-tight font-bold">
+                <p className="text-white/85 mt-auto mb-auto line-clamp-4 text-base leading-[1.02] font-extrabold sm:text-xl">
                   {title.trim() || 'Your workbook title'}
                 </p>
-                <p className="text-on-navy-subtle mt-4 text-[0.45rem] tracking-[0.1em] uppercase">
+                <p className="text-white/90 text-[0.5rem] font-semibold tracking-[0.1em] uppercase sm:text-[0.6rem]">
                   {track?.name ?? 'Track'}
                 </p>
               </div>
@@ -1121,7 +1154,7 @@ export function NewWorkbookForm({
             <p className="mt-4 text-base font-bold">
               {title.trim() || 'Your workbook title'}
             </p>
-            <p className="text-on-navy-subtle mt-1 text-xs">
+            <p className="text-on-navy-subtle mt-1 text-xs leading-snug sm:text-sm">
               {[
                 track?.name,
                 LEVELS.find((l) => l.value === level)?.label,
@@ -1132,7 +1165,7 @@ export function NewWorkbookForm({
                 .filter(Boolean)
                 .join(' · ')}
             </p>
-            <p className="text-on-navy-subtle mt-1 text-xs">
+            <p className="text-on-navy-subtle mt-1 text-xs sm:text-sm">
               Track cover shown until you add a thumbnail
             </p>
 
