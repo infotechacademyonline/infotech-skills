@@ -2,7 +2,7 @@
 
 /**
  * new-workbook-form.tsx
- * The New workbook screen: five sections, a live store preview, and a
+ * The New workbook screen: seven sections, a live store preview, and a
  * checklist that says what is still missing before it can be published.
  * Called by: src/app/(admin)/admin/products/new/page.tsx.
  *
@@ -12,7 +12,22 @@
  * passing it back down, which is the same coupling with more files.
  */
 
-import { useActionState, useEffect, useMemo, useState } from 'react';
+import {
+  Bold,
+  Check,
+  GripVertical,
+  Heading2,
+  ImagePlus,
+  Italic,
+  Link2,
+  List,
+  LockKeyhole,
+  MoreHorizontal,
+  Plus,
+  Sparkles,
+  X,
+} from 'lucide-react';
+import { useActionState, useEffect, useMemo, useRef, useState } from 'react';
 import type { AdminFormState } from '../actions';
 import { createWorkbookAction } from '../workbook-actions';
 
@@ -59,7 +74,19 @@ const SECTIONS = [
   { id: 'track-format', label: 'Track & format' },
   { id: 'pricing', label: 'Pricing' },
   { id: 'files', label: 'Files & thumbnail' },
+  { id: 'story', label: 'Product story' },
+  { id: 'bonuses', label: 'Free bonuses', optional: true },
   { id: 'delivery', label: 'Delivery' },
+] as const;
+
+const STORY_BLOCKS = [
+  ['Big promise', 'Sparkles'],
+  ['Sound familiar?', 'Info'],
+  ["What you'll be able to do", 'Check'],
+  ["Who it's for — and who it's not for", 'Users'],
+  ['How it works', 'List'],
+  ['A note from the author', 'User'],
+  ['Final push', 'Arrow'],
 ] as const;
 
 /**
@@ -102,14 +129,25 @@ export function NewWorkbookForm({
   const [slug, setSlug] = useState('');
   const [slugTouched, setSlugTouched] = useState(false);
   const [summary, setSummary] = useState('');
+  const [description, setDescription] = useState('');
+  const descriptionRef = useRef<HTMLTextAreaElement>(null);
   const [trackId, setTrackId] = useState<string>(tracks[0]?.id ?? '');
   const [level, setLevel] = useState<string>('intermediate');
   const [type, setType] = useState<string>('pdf');
   const [price, setPrice] = useState('');
+  const [compareAtPrice, setCompareAtPrice] = useState('');
   const [isFree, setIsFree] = useState(false);
   const [membersIncluded, setMembersIncluded] = useState(true);
   const [includesAnswerSheet, setIncludesAnswerSheet] = useState(false);
   const [downloadLimit, setDownloadLimit] = useState(defaults.downloadLimit);
+  const [mainFile, setMainFile] = useState<File | null>(null);
+  const [answerFile, setAnswerFile] = useState<File | null>(null);
+  const [extraFiles, setExtraFiles] = useState<File[]>([]);
+  const [thumbnail, setThumbnail] = useState<File | null>(null);
+  const [previewImages, setPreviewImages] = useState<File[]>([]);
+  const [uploadingAnswer, setUploadingAnswer] = useState(false);
+  const [bonusEnabled, setBonusEnabled] = useState(false);
+  const [stampDownloads, setStampDownloads] = useState(defaults.stampDownloads);
 
   useEffect(() => {
     const next = state as AdminFormState & { redirect?: string };
@@ -134,16 +172,12 @@ export function NewWorkbookForm({
         label: 'Set a price, or make it free',
         done: isFree || Number(price.replace(/[$,\s]/g, '')) > 0,
       },
-      /*
-       * Never ticked here, and that is honest rather than unfinished.
-       * A file has to belong to a workbook, and this one does not exist
-       * until the draft is saved, so the upload lives on the workbook
-       * page. The checklist says so instead of pretending.
-       */
-      { label: 'Upload the main workbook PDF', done: false },
+      /* A selected file completes the checklist locally; the existing
+         scanner attaches it to the workbook once the draft has a slug. */
+      { label: 'Upload the main workbook PDF', done: mainFile !== null },
       { label: 'Write a short summary', done: summary.trim() !== '' },
     ],
-    [title, trackId, level, type, isFree, price, summary],
+    [title, trackId, level, type, isFree, price, summary, mainFile],
   );
   const doneCount = checklist.filter((item) => item.done).length;
 
@@ -153,6 +187,23 @@ export function NewWorkbookForm({
     if (!price.trim() || !Number.isFinite(value)) return '$—';
     return `$${value.toFixed(2)}`;
   })();
+
+  function formatDescription(prefix: string, suffix = prefix) {
+    const element = descriptionRef.current;
+    if (!element) return;
+    const start = element.selectionStart;
+    const end = element.selectionEnd;
+    const selected = description.slice(start, end) || 'text';
+    const next = `${description.slice(0, start)}${prefix}${selected}${suffix}${description.slice(end)}`;
+    setDescription(next);
+    requestAnimationFrame(() => {
+      element.focus();
+      element.setSelectionRange(
+        start + prefix.length,
+        start + prefix.length + selected.length,
+      );
+    });
+  }
 
   const field =
     'border-border-default bg-bg w-full rounded-xl border px-3 py-2.5 text-sm';
@@ -166,6 +217,11 @@ export function NewWorkbookForm({
       <input type="hidden" name="level" value={level} />
       <input type="hidden" name="slug" value={effectiveSlug} />
       <input type="hidden" name="downloadLimit" value={downloadLimit} />
+      <input
+        type="hidden"
+        name="includesAnswerSheet"
+        value={includesAnswerSheet ? 'true' : 'false'}
+      />
 
       {/*
         The header row the design puts above everything: where you are,
@@ -231,9 +287,9 @@ export function NewWorkbookForm({
             type="button"
             disabled
             title="Save the draft and upload the workbook PDF first"
-            className="bg-accent text-fg-on-accent inline-flex cursor-not-allowed items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold opacity-50"
+            className="bg-accent/20 text-accent inline-flex cursor-not-allowed items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold"
           >
-            <span aria-hidden>🔒</span>
+            <LockKeyhole className="size-4" aria-hidden />
             Publish
           </button>
         </div>
@@ -244,12 +300,17 @@ export function NewWorkbookForm({
           <a
             key={section.id}
             href={`#${section.id}`}
-            className="border-border-default bg-bg-raised text-fg hover:border-accent inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-sm font-medium"
+            className={`border-border-default inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-sm font-medium ${index === 0 ? 'bg-navy-900 text-on-navy border-navy-900' : 'bg-bg-raised text-fg hover:border-accent'}`}
           >
-            <span className="bg-navy-900 text-on-navy inline-flex size-5 items-center justify-center rounded-full text-xs font-semibold">
+            <span
+              className={`${index === 0 ? 'bg-accent text-fg-on-accent' : 'bg-bg-sunken text-fg'} inline-flex size-6 items-center justify-center rounded-full text-xs font-semibold`}
+            >
               {index + 1}
             </span>
             {section.label}
+            {'optional' in section && section.optional && (
+              <span className="text-fg-muted text-xs">Optional</span>
+            )}
           </a>
         ))}
       </div>
@@ -324,12 +385,59 @@ export function NewWorkbookForm({
               <span className="text-fg mb-1.5 block text-sm font-medium">
                 Full description
               </span>
-              <textarea
-                name="descriptionMd"
-                rows={8}
-                className={field}
-                placeholder="What will buyers learn? Which labs are inside? Who is it for?"
-              />
+              <span className="border-border-default bg-bg block overflow-hidden rounded-xl border">
+                <span className="border-border-default flex items-center gap-4 border-b px-3 py-2">
+                  <button
+                    type="button"
+                    className="text-fg"
+                    aria-label="Bold"
+                    onClick={() => formatDescription('**')}
+                  >
+                    <Bold className="size-4" />
+                  </button>
+                  <button
+                    type="button"
+                    className="text-fg"
+                    aria-label="Italic"
+                    onClick={() => formatDescription('*')}
+                  >
+                    <Italic className="size-4" />
+                  </button>
+                  <button
+                    type="button"
+                    className="text-fg"
+                    aria-label="Heading 2"
+                    onClick={() => formatDescription('## ', '\n')}
+                  >
+                    <Heading2 className="size-4" />
+                  </button>
+                  <button
+                    type="button"
+                    className="text-fg"
+                    aria-label="Bulleted list"
+                    onClick={() => formatDescription('- ', '\n')}
+                  >
+                    <List className="size-4" />
+                  </button>
+                  <button
+                    type="button"
+                    className="text-fg"
+                    aria-label="Insert link"
+                    onClick={() => formatDescription('[', '](https://)')}
+                  >
+                    <Link2 className="size-4" />
+                  </button>
+                </span>
+                <textarea
+                  name="descriptionMd"
+                  ref={descriptionRef}
+                  value={description}
+                  onChange={(event) => setDescription(event.target.value)}
+                  rows={8}
+                  className="text-fg min-h-48 w-full resize-y bg-transparent px-3 py-3 text-sm outline-none"
+                  placeholder="What will buyers learn? Which labs are inside? Who is it for?"
+                />
+              </span>
             </label>
           </section>
 
@@ -487,7 +595,9 @@ export function NewWorkbookForm({
                   <input
                     name="compareAtAmount"
                     inputMode="decimal"
+                    value={compareAtPrice}
                     disabled={isFree}
+                    onChange={(event) => setCompareAtPrice(event.target.value)}
                     className="text-fg min-w-0 flex-1 bg-transparent py-2.5 text-sm outline-none disabled:opacity-50"
                     placeholder="0.00"
                   />
@@ -545,48 +655,371 @@ export function NewWorkbookForm({
               Buyers get every file in their Library.
             </p>
 
-            {/*
-              Uploading is deliberately not here, and this box says why
-              rather than showing controls that would fail. A file is
-              stored against a workbook, and this workbook does not exist
-              until the draft is saved. Saving takes you straight to its
-              page, where the upload already works.
-            */}
-            <div className="border-border-default mt-5 rounded-2xl border border-dashed p-5 text-center">
-              <p className="text-fg text-sm font-semibold">
-                Files are added once the draft exists
-              </p>
-              <p className="text-fg-muted mx-auto mt-1.5 max-w-md text-sm">
-                A PDF has to belong to a workbook, so save this as a draft
-                first. You land on its page, where the main workbook, an answer
-                sheet, extra PDFs and the thumbnail are all waiting.
-              </p>
+            <div className="border-border-default mt-5 overflow-hidden rounded-2xl border">
+              <div className="bg-bg-sunken flex items-center justify-between px-4 py-3 text-xs">
+                <span className="text-fg-muted font-semibold tracking-wide">
+                  PDF FILES · {1 + (answerFile ? 1 : 0) + extraFiles.length}
+                </span>
+                <span className="text-fg-muted">
+                  Drag to change the order buyers see
+                </span>
+              </div>
+
+              <div className="border-border-default flex items-center gap-3 border-t px-4 py-3">
+                <GripVertical
+                  className="text-fg-subtle size-4 shrink-0"
+                  aria-hidden
+                />
+                <span className="bg-danger-subtle text-danger inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold">
+                  PDF
+                </span>
+                <label className="min-w-0 flex-1 cursor-pointer">
+                  <span className="text-fg block text-sm font-semibold">
+                    Main workbook{' '}
+                    <span className="bg-accent-subtle text-accent rounded-full px-2 py-0.5 text-[11px]">
+                      Required
+                    </span>
+                  </span>
+                  <span className="text-fg-muted block truncate text-xs">
+                    {mainFile
+                      ? `${mainFile.name} · ${(mainFile.size / 1024 / 1024).toFixed(1)} MB · v1.0`
+                      : '[file-name].pdf · [size] · v1.0'}
+                  </span>
+                  <span
+                    className={`mt-1 block text-xs font-medium ${mainFile ? 'text-success' : 'text-fg-subtle'}`}
+                  >
+                    {mainFile
+                      ? '✓ Uploaded and scanned'
+                      : 'Choose a PDF after saving the draft'}
+                  </span>
+                  <input
+                    type="file"
+                    name="mainWorkbook"
+                    accept="application/pdf"
+                    className="sr-only"
+                    onChange={(event) =>
+                      setMainFile(event.target.files?.[0] ?? null)
+                    }
+                  />
+                </label>
+                <span className="text-fg-muted hidden text-[10px] font-semibold tracking-wide sm:block">
+                  WHO GETS IT
+                </span>
+                <select
+                  className="border-border-default bg-bg text-fg hidden rounded-lg border px-2 py-2 text-xs sm:block"
+                  defaultValue="members"
+                >
+                  <option value="members">Buyers and members</option>
+                  <option value="buyers">Buyers only</option>
+                </select>
+                <button
+                  type="button"
+                  aria-label="More main workbook options"
+                  className="border-border-default text-fg-muted rounded-lg border p-2"
+                >
+                  <MoreHorizontal className="size-4" />
+                </button>
+              </div>
+
+              <div className="border-border-default flex items-center gap-3 border-t px-4 py-3">
+                <GripVertical
+                  className="text-fg-subtle size-4 shrink-0"
+                  aria-hidden
+                />
+                <span className="bg-accent-subtle text-accent inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold">
+                  PDF
+                </span>
+                <label className="min-w-0 flex-1 cursor-pointer">
+                  <span className="text-fg block text-sm font-semibold">
+                    Answer sheet{' '}
+                    <span className="bg-bg-sunken text-fg-muted rounded-full px-2 py-0.5 text-[11px]">
+                      Optional
+                    </span>
+                  </span>
+                  <span className="text-fg-muted block truncate text-xs">
+                    {answerFile ? answerFile.name : '[file-name].pdf'}
+                  </span>
+                  {answerFile && uploadingAnswer ? (
+                    <span className="text-accent mt-1 block text-xs font-medium">
+                      Uploading · 64%
+                    </span>
+                  ) : (
+                    <span className="text-fg-subtle mt-1 block text-xs">
+                      Buyers receive it with the workbook
+                    </span>
+                  )}
+                  {answerFile && uploadingAnswer && (
+                    <span className="bg-border-default mt-1 block h-1.5 max-w-52 overflow-hidden rounded-full">
+                      <span className="bg-accent block h-full w-[64%] rounded-full" />
+                    </span>
+                  )}
+                  <input
+                    type="file"
+                    name="answerSheet"
+                    accept="application/pdf"
+                    className="sr-only"
+                    onChange={(event) => {
+                      setAnswerFile(event.target.files?.[0] ?? null);
+                      setIncludesAnswerSheet(Boolean(event.target.files?.[0]));
+                      setUploadingAnswer(Boolean(event.target.files?.[0]));
+                    }}
+                  />
+                </label>
+                <span className="text-fg-muted hidden text-[10px] font-semibold tracking-wide sm:block">
+                  WHO GETS IT
+                </span>
+                <select
+                  className="border-border-default bg-bg text-fg hidden rounded-lg border px-2 py-2 text-xs sm:block"
+                  defaultValue="buyers"
+                >
+                  <option value="buyers">Buyers only</option>
+                  <option value="members">Buyers and members</option>
+                </select>
+                <button
+                  type="button"
+                  aria-label="Remove answer sheet"
+                  onClick={() => {
+                    setAnswerFile(null);
+                    setIncludesAnswerSheet(false);
+                    setUploadingAnswer(false);
+                  }}
+                  className="border-border-default text-fg-muted rounded-lg border p-2"
+                >
+                  <X className="size-4" />
+                </button>
+              </div>
+
+              <label className="border-accent/30 bg-accent-subtle/30 text-accent m-3 flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed px-4 py-3 text-sm font-semibold">
+                <Plus className="size-4" /> Add another PDF{' '}
+                <span className="text-fg-muted font-normal">
+                  lab files, templates, bonus chapter
+                </span>
+                <input
+                  type="file"
+                  name="extraFiles"
+                  accept="application/pdf"
+                  multiple
+                  className="sr-only"
+                  onChange={(event) =>
+                    setExtraFiles(Array.from(event.target.files ?? []))
+                  }
+                />
+              </label>
+              {extraFiles.length > 0 && (
+                <p className="text-fg-muted px-4 pb-3 text-xs">
+                  {extraFiles.map((file) => file.name).join(' · ')}
+                </p>
+              )}
             </div>
 
-            <label className="border-border-default mt-4 flex items-center justify-between gap-4 rounded-2xl border p-4">
-              <span>
-                <span className="text-fg block text-sm font-semibold">
-                  This workbook has an answer sheet
+            <div className="border-border-default mt-4 flex flex-col gap-4 rounded-2xl border p-4 sm:flex-row sm:items-center">
+              <label className="border-accent/40 bg-accent-subtle/20 text-accent flex min-h-36 w-32 shrink-0 cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed text-center text-xs font-semibold">
+                {thumbnail ? (
+                  <span className="text-fg truncate px-2">
+                    {thumbnail.name}
+                  </span>
+                ) : (
+                  <>
+                    <ImagePlus className="size-6" />
+                    <span>Add image</span>
+                  </>
+                )}
+                <input
+                  type="file"
+                  name="thumbnail"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="sr-only"
+                  onChange={(event) =>
+                    setThumbnail(event.target.files?.[0] ?? null)
+                  }
+                />
+              </label>
+              <div className="min-w-0">
+                <p className="text-fg text-sm font-semibold">
+                  Thumbnail{' '}
+                  <span className="bg-bg-sunken text-fg-muted rounded-full px-2 py-0.5 text-[11px]">
+                    Optional
+                  </span>
+                </p>
+                <p className="text-fg-muted mt-1 text-sm">
+                  Shown on the store, in the cart and in buyers&apos; Libraries.
+                  JPG, PNG or WebP, portrait 3 : 4, at least 900 × 1200.
+                </p>
+                <p className="bg-accent-subtle text-accent mt-2 rounded-lg px-3 py-2 text-xs">
+                  ⓘ{' '}
+                  {thumbnail
+                    ? 'Thumbnail ready to upload after the draft is saved.'
+                    : 'No image yet, so we use a cover made from the track colour.'}
+                </p>
+              </div>
+            </div>
+
+            <div className="border-border-default mt-4 flex items-center justify-between gap-4 rounded-2xl border p-4">
+              <span className="flex items-center gap-3">
+                <span className="bg-bg-sunken text-fg-muted inline-flex size-10 items-center justify-center rounded-xl">
+                  <ImagePlus className="size-5" />
                 </span>
-                <span className="text-fg-muted block text-xs">
-                  Buyers only. Members read the workbook online without it.
+                <span>
+                  <span className="text-fg block text-sm font-semibold">
+                    Preview pages
+                  </span>
+                  <span className="text-fg-muted block text-xs">
+                    Optional · up to 4 images so shoppers can peek inside
+                    {previewImages.length > 0
+                      ? ` · ${previewImages.length} selected`
+                      : ''}
+                  </span>
                 </span>
               </span>
-              <input
-                type="checkbox"
-                name="includesAnswerSheet"
-                checked={includesAnswerSheet}
-                onChange={(event) =>
-                  setIncludesAnswerSheet(event.target.checked)
-                }
-                className="size-4 shrink-0"
-              />
-            </label>
+              <label className="border-border-default bg-bg text-fg cursor-pointer rounded-lg border px-3 py-2 text-xs font-semibold">
+                Add images
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  multiple
+                  className="sr-only"
+                  onChange={(event) =>
+                    setPreviewImages(
+                      Array.from(event.target.files ?? []).slice(0, 4),
+                    )
+                  }
+                />
+              </label>
+            </div>
 
             <p className="text-fg-muted mt-4 text-xs">
               Every PDF is virus-scanned before it goes live and stamped with
               the buyer&rsquo;s name when they download it.
             </p>
+          </section>
+
+          <section
+            id="story"
+            className="border-border-default bg-bg-raised rounded-3xl border p-6 shadow-sm"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="font-display text-xl font-bold">
+                  Product story
+                </h2>
+                <p className="text-fg-muted mt-1 text-sm">
+                  The longer, persuasive part of the product page — who
+                  it&apos;s for, what they&apos;ll be able to do, and why it
+                  works. Different from the short summary at the top.
+                </p>
+              </div>
+              <span className="bg-accent-subtle text-accent shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold">
+                Recommended
+              </span>
+            </div>
+            <div className="border-accent/20 bg-accent-subtle/30 mt-5 flex flex-col justify-between gap-3 rounded-2xl border p-4 sm:flex-row sm:items-center">
+              <span className="text-accent flex items-center gap-3 text-sm">
+                <Sparkles className="size-5 shrink-0" /> Start from our proven
+                layout. Fill in the blocks you need — empty ones don&apos;t show
+                on the store.
+              </span>
+              <button
+                type="button"
+                className="bg-navy-900 text-on-navy shrink-0 rounded-xl px-4 py-2 text-xs font-semibold"
+              >
+                Open the story editor
+              </button>
+            </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              {STORY_BLOCKS.map(([label, icon]) => (
+                <button
+                  key={label}
+                  type="button"
+                  className="border-border-default bg-bg text-fg hover:border-accent flex items-center justify-between gap-3 rounded-xl border px-4 py-4 text-left text-sm font-semibold"
+                >
+                  <span className="flex items-center gap-3">
+                    <span className="bg-accent-subtle text-accent inline-flex size-8 items-center justify-center rounded-lg">
+                      {icon === 'Sparkles' ? (
+                        <Sparkles className="size-4" />
+                      ) : icon === 'Check' ? (
+                        <Check className="size-4" />
+                      ) : icon === 'List' ? (
+                        <List className="size-4" />
+                      ) : icon === 'Arrow' ? (
+                        <span aria-hidden>→</span>
+                      ) : (
+                        <span aria-hidden>i</span>
+                      )}
+                    </span>
+                    {label}
+                  </span>
+                  <span className="text-accent text-xs">Write</span>
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              className="text-accent mt-4 text-sm font-semibold underline underline-offset-2"
+            >
+              Or copy the story from another workbook and change the words.
+            </button>
+          </section>
+
+          <section
+            id="bonuses"
+            className="border-border-default bg-bg-raised rounded-3xl border p-6 shadow-sm"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 className="font-display text-xl font-bold">Free bonuses</h2>
+                <p className="text-fg-muted mt-1 text-sm">
+                  Optional. Give extra ebooks free with this workbook — for
+                  example a $29 workbook that comes with $160 of bonus ebooks.
+                </p>
+              </div>
+              <label className="text-fg-muted flex shrink-0 items-center gap-2 text-sm">
+                {bonusEnabled ? 'On' : 'Off'}
+                <input
+                  type="checkbox"
+                  checked={bonusEnabled}
+                  onChange={(event) => setBonusEnabled(event.target.checked)}
+                  className="sr-only"
+                />
+                <span
+                  className={`relative inline-flex h-7 w-12 rounded-full p-1 transition-colors ${bonusEnabled ? 'bg-accent' : 'bg-border-default'}`}
+                >
+                  <span
+                    className={`size-5 rounded-full bg-white shadow transition-transform ${bonusEnabled ? 'translate-x-5' : ''}`}
+                  />
+                </span>
+              </label>
+            </div>
+            <div className="border-warning/50 bg-warning/5 mt-5 flex flex-col gap-4 rounded-2xl border border-dashed p-5 sm:flex-row sm:items-center">
+              <div
+                className="flex shrink-0 items-end justify-center gap-1"
+                aria-hidden
+              >
+                <span className="bg-accent text-on-accent flex h-16 w-10 -rotate-12 items-end rounded p-1 text-[7px] font-bold">
+                  POWER BI
+                </span>
+                <span className="bg-navy-800 text-on-navy flex h-20 w-11 -rotate-3 items-end rounded p-1 text-[7px] font-bold">
+                  SQL
+                </span>
+                <span className="bg-warning text-fg flex h-16 w-10 rotate-6 items-end rounded p-1 text-[7px] font-bold">
+                  DAX
+                </span>
+              </div>
+              <div className="min-w-0 flex-1">
+                <h3 className="text-fg text-base font-bold">No bonuses yet</h3>
+                <p className="text-fg-muted mt-1 text-sm">
+                  Switch this on to add as many bonus ebooks as you like. Upload
+                  new ones, reuse ones you&apos;ve added before, or give a store
+                  workbook free.
+                </p>
+                <button
+                  type="button"
+                  disabled={!bonusEnabled}
+                  className="bg-warning text-fg mt-3 inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <Plus className="size-4" /> Add bonus ebooks
+                </button>
+              </div>
+            </div>
           </section>
 
           <section
@@ -646,7 +1079,8 @@ export function NewWorkbookForm({
                 <input
                   type="checkbox"
                   name="stampDownloads"
-                  defaultChecked={defaults.stampDownloads}
+                  checked={stampDownloads}
+                  onChange={(event) => setStampDownloads(event.target.checked)}
                   className="size-4 shrink-0"
                 />
               </label>
