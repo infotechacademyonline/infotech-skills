@@ -22,6 +22,8 @@ export interface EditableWorkbook {
   slug: string;
   title: string;
   type: string;
+  /* That track's colour token, for the cover's hue and foot label. */
+  trackColourToken: string | null;
   status: string;
   priceLabel: string;
   amountCents: number | null;
@@ -67,6 +69,7 @@ export function WorkbookEditor({ workbook }: { workbook: EditableWorkbook }) {
           slug={workbook.slug}
           title={workbook.title}
           type={workbook.type}
+          colourToken={workbook.trackColourToken ?? undefined}
           className="h-20 w-16 shrink-0 rounded-lg"
         />
         <div className="min-w-0">

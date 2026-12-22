@@ -15,6 +15,7 @@ import { notFound } from 'next/navigation';
 import { getDb } from '@/db';
 import { CatalogueActions } from '@/features/admin/catalogue-actions';
 import { ProductAside } from '@/features/admin/components/product-aside';
+import { ProductCommerceForm } from '@/features/admin/components/product-commerce-form';
 import { ProductStoryEditor } from '@/features/admin/components/product-story-editor';
 import { StatusButton } from '@/features/admin/components/status-button';
 import { ProductEditor } from '@/features/admin/product-editor';
@@ -58,16 +59,6 @@ function size(bytes: number | null): string {
   if (bytes === null) return 'size unknown';
   return `${(bytes / 1_000_000).toFixed(1)} MB`;
 }
-
-/**
- * What a member pays to own a workbook they can already read.
- *
- * Thirty per cent, stated once here. It belongs in Settings, which has
- * no table behind it yet; naming it in one place means there is a
- * single line to change when that arrives, instead of a hunt for
- * whichever files multiplied by 0.7.
- */
-const MEMBER_DISCOUNT = 0.3;
 
 function Badge({
   tone,
@@ -153,6 +144,7 @@ export default async function ProductDetailPage({
             slug={product.slug}
             title={product.title}
             type={product.type}
+            colourToken={product.trackColourToken ?? undefined}
             className="h-20 w-16"
           />
         </div>
@@ -217,7 +209,7 @@ export default async function ProductDetailPage({
           {mayEdit && (
             <div className="flex shrink-0 flex-wrap gap-2">
               <Link
-                href={`/admin/products/${product.slug}?tab=files`}
+                href={`/admin/products/${product.slug}?tab=details`}
                 className="bg-navy-900 text-on-navy rounded-xl px-3 py-2 text-sm font-medium"
               >
                 Upload PDF
@@ -306,49 +298,20 @@ export default async function ProductDetailPage({
                   Stripe charges the buyer. You set the price here.
                 </p>
 
-                <dl className="grid gap-3 sm:grid-cols-3 [&>*]:min-w-0">
-                  <div className="border-border-default bg-bg-sunken rounded-xl border p-3">
-                    <dt className="text-fg-muted text-xs">Price</dt>
-                    <dd className="text-fg mt-0.5 text-lg font-semibold">
-                      {product.amountCents === null
-                        ? '—'
-                        : format(money(product.amountCents, currency))}
-                    </dd>
-                  </div>
-                  <div className="border-border-default bg-bg-sunken rounded-xl border p-3">
-                    <dt className="text-fg-muted text-xs">
-                      Member price to own
-                    </dt>
-                    <dd className="text-accent mt-0.5 text-lg font-semibold">
-                      {product.amountCents === null || !product.membersIncluded
-                        ? '—'
-                        : format(
-                            money(
-                              Math.round(
-                                product.amountCents * (1 - MEMBER_DISCOUNT),
-                              ),
-                              currency,
-                            ),
-                          )}
-                    </dd>
-                  </div>
-                  <div className="border-border-default bg-bg-sunken rounded-xl border p-3">
-                    <dt className="text-fg-muted text-xs">
-                      Downloads per purchase
-                    </dt>
-                    <dd className="text-fg mt-0.5 text-lg font-semibold">
-                      {product.downloadLimit ?? 'No limit'}
-                    </dd>
-                  </div>
-                </dl>
-
-                <p className="text-fg-subtle mt-3 text-xs">
-                  {product.membersIncluded
-                    ? `Members read it online and pay ${MEMBER_DISCOUNT * 100}% less to own it.`
-                    : 'Not included in membership.'}{' '}
-                  Edit price, download limit and membership from the catalogue
-                  list.
-                </p>
+                {mayEdit ? (
+                  <ProductCommerceForm
+                    slug={product.slug}
+                    amountCents={product.isFree ? null : product.amountCents}
+                    currency={currency}
+                    downloadLimit={product.downloadLimit}
+                    membersIncluded={product.membersIncluded}
+                    stampDownloads={product.stampDownloads}
+                  />
+                ) : (
+                  <p className="text-fg-muted text-sm">
+                    Changing what a workbook costs needs the editor role.
+                  </p>
+                )}
               </section>
             </>
           )}
@@ -366,7 +329,7 @@ export default async function ProductDetailPage({
               </section>
             ))}
 
-          {tab === 'files' && (
+          {tab === 'details' && (
             <section className="border-border-default bg-bg-raised rounded-2xl border p-5 shadow-sm">
               <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
                 <h2 className="text-fg text-base font-semibold">
@@ -396,6 +359,32 @@ export default async function ProductDetailPage({
                 />
               )}
 
+              {mayEdit && (
+                <div className="border-border-default mt-5 border-t pt-5">
+                  <h3 className="text-fg mb-1 text-sm font-semibold">
+                    Thumbnail
+                  </h3>
+                  <p className="text-fg-muted mb-3 text-sm">
+                    {product.thumbnailKey
+                      ? 'Shown on the store, in the cart and in buyers’ libraries.'
+                      : 'No image uploaded, so the store shows a cover made from the track colour. JPG, PNG or WebP, portrait 3 : 4, at least 900 × 1200.'}
+                  </p>
+                  <ThumbnailUpload
+                    slug={product.slug}
+                    hasThumbnail={Boolean(product.thumbnailKey)}
+                  />
+                </div>
+              )}
+            </section>
+          )}
+
+          {tab === 'files' && (
+            <section className="border-border-default bg-bg-raised rounded-2xl border p-5 shadow-sm">
+              <h2 className="text-fg mb-1 text-base font-semibold">Versions</h2>
+              <p className="text-fg-muted mb-4 text-sm">
+                Every upload, newest first. Replacing a file gives everyone who
+                owns the workbook the new version free.
+              </p>
               {product.versions.length === 0 ? (
                 <p className="border-border-default text-fg-muted mt-4 rounded-xl border border-dashed p-4 text-sm">
                   Nothing uploaded yet. Buyers get nothing until the main
@@ -438,23 +427,6 @@ export default async function ProductDetailPage({
                     </li>
                   ))}
                 </ul>
-              )}
-
-              {mayEdit && (
-                <div className="border-border-default mt-5 border-t pt-5">
-                  <h3 className="text-fg mb-1 text-sm font-semibold">
-                    Thumbnail
-                  </h3>
-                  <p className="text-fg-muted mb-3 text-sm">
-                    {product.thumbnailKey
-                      ? 'Shown on the store, in the cart and in buyers’ libraries.'
-                      : 'No image uploaded, so the store shows a cover made from the track colour. JPG, PNG or WebP, portrait 3 : 4, at least 900 × 1200.'}
-                  </p>
-                  <ThumbnailUpload
-                    slug={product.slug}
-                    hasThumbnail={Boolean(product.thumbnailKey)}
-                  />
-                </div>
               )}
             </section>
           )}
@@ -542,6 +514,7 @@ export default async function ProductDetailPage({
           slug={product.slug}
           title={product.title}
           type={product.type}
+          colourToken={product.trackColourToken ?? undefined}
           amountCents={product.amountCents}
           currency={product.currency}
           membersIncluded={product.membersIncluded}

@@ -178,6 +178,69 @@ describeIfDb('editing a workbook - against real Postgres', () => {
     });
   });
 
+  it('writes stamping when the caller passes it', async () => {
+    await inSnapshot(async (tx) => {
+      const productId = await makeProduct(tx, 'stamp-on', 2900);
+
+      await createAdminProductsRepository(tx).updateCommerce(productId, {
+        amountCents: 2900,
+        downloadLimit: null,
+        membersIncluded: true,
+        stampDownloads: false,
+      });
+
+      const [row] = await tx
+        .select({ stampDownloads: products.stampDownloads })
+        .from(products)
+        .where(eq(products.id, productId));
+
+      expect(row?.stampDownloads).toBe(false);
+    });
+  });
+
+  /*
+   * The guard that stops the catalogue's side panel wiping stamping.
+   *
+   * That panel edits price, limit and membership, and posts to the same
+   * action as the workbook's Details tab - which is the only form that
+   * carries a stamping checkbox. In a FormData an unchecked box and a
+   * field that was never rendered are the same absence, so reading it as
+   * a plain boolean would quietly set stamping to false on every
+   * workbook priced from the list. Hence: undefined means leave it.
+   */
+  it('leaves stamping alone when the caller omits it', async () => {
+    await inSnapshot(async (tx) => {
+      const productId = await makeProduct(tx, 'stamp-keep', 2900);
+      const repository = createAdminProductsRepository(tx);
+
+      await repository.updateCommerce(productId, {
+        amountCents: 2900,
+        downloadLimit: null,
+        membersIncluded: true,
+        stampDownloads: true,
+      });
+
+      /* A save from a form with no stamping field at all. */
+      await repository.updateCommerce(productId, {
+        amountCents: 3100,
+        downloadLimit: 4,
+        membersIncluded: true,
+      });
+
+      const [row] = await tx
+        .select({
+          stampDownloads: products.stampDownloads,
+          downloadLimit: products.downloadLimit,
+        })
+        .from(products)
+        .where(eq(products.id, productId));
+
+      expect(row?.stampDownloads).toBe(true);
+      /* and the fields it DID carry still landed */
+      expect(row?.downloadLimit).toBe(4);
+    });
+  });
+
   it('accepts an unlimited download allowance', async () => {
     await inSnapshot(async (tx) => {
       const productId = await makeProduct(tx, 'unlimited', 2900);

@@ -54,6 +54,7 @@ export function ProductAside({
   slug,
   title,
   type,
+  colourToken,
   amountCents,
   currency,
   membersIncluded,
@@ -63,6 +64,8 @@ export function ProductAside({
   slug: string;
   title: string;
   type: 'pdf' | 'bundle' | 'video_course' | 'file_pack';
+  /* The track's colour token: the cover's hue, and the word at its foot. */
+  colourToken?: string | undefined;
   amountCents: number | null;
   currency: string | null;
   membersIncluded: boolean;
@@ -93,6 +96,7 @@ export function ProductAside({
             slug={slug}
             title={title}
             type={type}
+            colourToken={colourToken}
             className="aspect-[3/4] w-full"
           />
         </div>

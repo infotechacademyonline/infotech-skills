@@ -28,6 +28,8 @@ export interface CatalogueRow {
   status: string;
   level: string;
   trackName: string | null;
+  /* That track's colour token, for the cover's hue and foot label. */
+  trackColourToken: string | null;
   priceLabel: string;
   membersIncluded: boolean;
   hasCurrentVersion: boolean;
@@ -232,6 +234,7 @@ export function CatalogueTable({
                         slug={row.slug}
                         title={row.title}
                         type={row.type}
+                        colourToken={row.trackColourToken ?? undefined}
                         className="h-11 w-9 shrink-0 rounded-md"
                       />
                       <span className="min-w-0">

@@ -784,6 +784,17 @@ export async function updateProductCommerceAction(
   const limitRaw = text(formData.get('downloadLimit')).trim();
   const membersIncluded = formData.get('membersIncluded') === 'on';
 
+  /*
+   * Only the workbook's own Details tab offers this, so a form that does
+   * not carry the marker leaves stamping as it was. An unchecked box and
+   * a field that was never rendered are the same absence in a FormData,
+   * and treating them alike would switch stamping off for every workbook
+   * edited from the catalogue's side panel.
+   */
+  const stampDownloads = formData.has('stampSubmitted')
+    ? formData.get('stampDownloads') === 'on'
+    : undefined;
+
   if (slug === '') {
     return {
       error: 'That change was missing something; reload and try again.',
@@ -834,6 +845,7 @@ export async function updateProductCommerceAction(
     amountCents,
     downloadLimit,
     membersIncluded,
+    stampDownloads,
   });
 
   await audit(db).record({
@@ -846,10 +858,19 @@ export async function updateProductCommerceAction(
       amountCents: { from: product.amountCents, to: amountCents },
       downloadLimit: { from: product.downloadLimit, to: downloadLimit },
       membersIncluded: { from: product.membersIncluded, to: membersIncluded },
+      ...(stampDownloads === undefined
+        ? {}
+        : {
+            stampDownloads: {
+              from: product.stampDownloads,
+              to: stampDownloads,
+            },
+          }),
     },
   });
 
   revalidatePath('/admin/products');
+  revalidatePath(`/admin/products/${product.slug}`);
   revalidatePath('/shop');
   revalidatePath(`/products/${product.slug}`);
 

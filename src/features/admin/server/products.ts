@@ -33,6 +33,12 @@ export interface ProductListRow {
   hasCurrentVersion: boolean;
   /** The first track it sits in, for the line under the title. */
   trackName: string | null;
+  /**
+   * That same track's colour token, which the generated cover needs for
+   * both its hue and the word across its foot. Carried next to the name
+   * so the two can never describe different tracks.
+   */
+  trackColourToken: string | null;
 }
 
 /** The four figures across the top of the catalogue page. */
@@ -63,6 +69,8 @@ export interface ProductDetail extends ProductListRow {
   subtitle: string | null;
   descriptionMd: string | null;
   level: string;
+  /** Whether each page carries the buyer's name and order number. */
+  stampDownloads: boolean;
   versions: ProductVersionRow[];
 }
 
@@ -111,6 +119,15 @@ export function createAdminProductsRepository(db: Db) {
            */
           trackName: sql<string | null>`(
             select t.name from product_tracks pt
+            join tracks t on t.id = pt.track_id
+            where pt.product_id = ${products.id}
+            order by t.sort_order, t.name
+            limit 1
+          )`,
+          /* Same subquery, same ordering, so the colour and the name
+             always come from the one track. */
+          trackColourToken: sql<string | null>`(
+            select t.colour_token from product_tracks pt
             join tracks t on t.id = pt.track_id
             where pt.product_id = ${products.id}
             order by t.sort_order, t.name
@@ -256,6 +273,15 @@ export function createAdminProductsRepository(db: Db) {
         amountCents: number | null;
         downloadLimit: number | null;
         membersIncluded: boolean;
+        /*
+         * Optional, and absent means "leave it alone" rather than
+         * "false". The catalogue's side panel posts to the same action
+         * without a stamping checkbox, and an unchecked box and a field
+         * that was never on the form look identical in a FormData - so
+         * reading it as a plain boolean would quietly turn stamping off
+         * for every workbook edited from the list.
+         */
+        stampDownloads?: boolean | undefined;
       },
     ): Promise<void> {
       await db.transaction(async (tx) => {
@@ -264,6 +290,9 @@ export function createAdminProductsRepository(db: Db) {
           .set({
             downloadLimit: values.downloadLimit,
             membersIncluded: values.membersIncluded,
+            ...(values.stampDownloads === undefined
+              ? {}
+              : { stampDownloads: values.stampDownloads }),
           })
           .where(eq(products.id, productId));
 
@@ -305,8 +334,18 @@ export function createAdminProductsRepository(db: Db) {
           downloadLimit: products.downloadLimit,
           includesAnswerSheet: products.includesAnswerSheet,
           thumbnailKey: products.thumbnailKey,
+          stampDownloads: products.stampDownloads,
           trackName: sql<string | null>`(
             select t.name from product_tracks pt
+            join tracks t on t.id = pt.track_id
+            where pt.product_id = ${products.id}
+            order by t.sort_order, t.name
+            limit 1
+          )`,
+          /* Same subquery, same ordering, so the colour and the name
+             always come from the one track. */
+          trackColourToken: sql<string | null>`(
+            select t.colour_token from product_tracks pt
             join tracks t on t.id = pt.track_id
             where pt.product_id = ${products.id}
             order by t.sort_order, t.name

@@ -62,6 +62,29 @@ const TRACK_VAR: Record<string, string> = {
   'track-career': 'var(--isk-track-career-700)',
 };
 
+/**
+ * What the foot of the cover says.
+ *
+ * The track, not the product type. A cover reading PLAYBOOK tells a buyer
+ * the format, which the page beside it already says twice; the track is
+ * what makes a shelf of workbooks read as a family, and it is what the
+ * design prints.
+ *
+ * Short forms, because this line is set at 2.6 letter-spacing on artwork
+ * 300 units wide: DATA fits where DATA & ANALYTICS would run off the
+ * edge. Keyed off the same allowlist as the colour above, so a token
+ * that is not one of ours falls through to the type label rather than
+ * printing raw database text onto the artwork.
+ */
+const TRACK_LABEL: Record<string, string> = {
+  'track-cybersecurity': 'CYBERSECURITY',
+  'track-cloud': 'CLOUD',
+  'track-data': 'DATA',
+  'track-programming': 'PROGRAMMING',
+  'track-networking': 'NETWORKING',
+  'track-career': 'CAREER',
+};
+
 export function ProductCover({
   slug,
   title,
@@ -94,6 +117,14 @@ export function ProductCover({
   const accent =
     (colourToken && TRACK_VAR[colourToken]) || 'var(--isk-cobalt-500)';
 
+  /* The track when we know it, the format when we do not. Written with
+     ?? rather than || so that a track whose label is an empty string
+     would still be respected - it cannot be today, but the next person
+     to edit the map above should not have to notice that to stay safe. */
+  const footLabel =
+    (colourToken ? TRACK_LABEL[colourToken] : undefined) ??
+    (PRODUCT_TYPE_LABELS[type] ?? type).toUpperCase();
+
   /* Use the product name itself when no uploaded thumbnail exists. A
      generated cover should help a buyer recognise the workbook, not make
      them decode initials. Keep the first three words so long names remain
@@ -106,9 +137,15 @@ export function ProductCover({
     .slice(0, 3);
 
   /* A seeded arc stack - same idea as the logo's swoosh. */
+  /*
+     Faint on purpose. These used to start at 0.38, which drew a set of
+     white rings straight across the middle of every cover and left the
+     title fighting them for the eye. The design wants a flat panel with
+     the texture only just perceptible, so the stack starts a little
+     under a sixth of that and fades to almost nothing. */
   const arcs = Array.from({ length: 5 }, (_, i) => ({
     r: 120 + i * 46 + Math.round(random() * 26),
-    o: 0.38 - i * 0.055,
+    o: 0.16 - i * 0.025,
   }));
   const tiltDeg = Math.round(random() * 40 - 20);
   const dotX = 60 + Math.round(random() * 180);
@@ -145,7 +182,7 @@ export function ProductCover({
           transform={`rotate(${tiltDeg} 150 200)`}
           fill="none"
           stroke="#ffffff"
-          strokeWidth="1.25"
+          strokeWidth="1"
         >
           {arcs.map((a) => (
             <circle key={a.r} cx={dotX} cy="330" r={a.r} opacity={a.o} />
@@ -153,7 +190,7 @@ export function ProductCover({
         </g>
 
         {/* A faint grid, echoing the one behind the dark sections. */}
-        <g stroke="#ffffff" strokeWidth="0.5" opacity="0.12">
+        <g stroke="#ffffff" strokeWidth="0.5" opacity="0.05">
           {[0, 1, 2, 3, 4, 5].map((i) => (
             <line key={`v${i}`} x1={i * 60} y1="0" x2={i * 60} y2="400" />
           ))}
@@ -202,7 +239,7 @@ export function ProductCover({
           letterSpacing="2.6"
           fontFamily="var(--isk-font-mono)"
         >
-          {(PRODUCT_TYPE_LABELS[type] ?? type).toUpperCase()}
+          {footLabel}
         </text>
       </g>
     </svg>
