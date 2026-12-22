@@ -61,6 +61,7 @@ export interface ProductVersionRow {
 
 export interface ProductDetail extends ProductListRow {
   subtitle: string | null;
+  descriptionMd: string | null;
   level: string;
   versions: ProductVersionRow[];
 }
@@ -296,6 +297,7 @@ export function createAdminProductsRepository(db: Db) {
           type: products.type,
           title: products.title,
           subtitle: products.subtitle,
+          descriptionMd: products.descriptionMd,
           level: products.level,
           status: products.status,
           isFree: products.isFree,
@@ -401,6 +403,16 @@ export function createAdminProductsRepository(db: Db) {
           });
         }
       });
+    },
+
+    async updateStory(
+      productId: string,
+      descriptionMd: string | null,
+    ): Promise<void> {
+      await db
+        .update(products)
+        .set({ descriptionMd })
+        .where(eq(products.id, productId));
     },
 
     async create(values: {

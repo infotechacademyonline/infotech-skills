@@ -739,6 +739,31 @@ export async function saveProductAction(
   }
 }
 
+/** Storefront story copy is kept as Markdown so it remains editable and readable. */
+export async function saveProductStoryAction(
+  _previous: AdminFormState,
+  formData: FormData,
+): Promise<AdminFormState> {
+  await requireEditor();
+  const id = text(formData.get('id'));
+  const slug = text(formData.get('slug'));
+  const descriptionMd = text(formData.get('descriptionMd')).trim();
+  if (!id || !slug) return { error: 'This workbook could not be identified.' };
+  if (descriptionMd.length > 30000)
+    return { error: 'Keep the product story under 30,000 characters.' };
+  try {
+    await createAdminProductsRepository(getDb()).updateStory(
+      id,
+      descriptionMd || null,
+    );
+    revalidatePath(`/admin/products/${slug}`);
+    revalidatePath(`/workbooks/${slug}`);
+    return { done: 'Product story saved.' };
+  } catch {
+    return { error: 'Could not save the product story. Please try again.' };
+  }
+}
+
 /**
  * Save the three commerce fields the catalogue's side panel edits:
  * price, download limit, and whether members read it included.

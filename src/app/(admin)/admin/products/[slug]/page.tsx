@@ -15,6 +15,7 @@ import { notFound } from 'next/navigation';
 import { getDb } from '@/db';
 import { CatalogueActions } from '@/features/admin/catalogue-actions';
 import { ProductAside } from '@/features/admin/components/product-aside';
+import { ProductStoryEditor } from '@/features/admin/components/product-story-editor';
 import { StatusButton } from '@/features/admin/components/status-button';
 import { ProductEditor } from '@/features/admin/product-editor';
 import { canEditCatalog } from '@/features/admin/roles';
@@ -36,6 +37,7 @@ export const dynamic = 'force-dynamic';
 const TABS = {
   details: 'Details',
   files: 'Files & versions',
+  story: 'Product story',
   sales: 'Sales',
   reviews: 'Reviews',
   history: 'History',
@@ -119,7 +121,10 @@ export default async function ProductDetailPage({
 
   return (
     <>
-      <nav className="text-fg-muted mb-4 text-sm" aria-label="Breadcrumb">
+      <nav
+        className="text-fg-muted mb-5 flex flex-wrap items-center gap-x-2 gap-y-2 text-sm"
+        aria-label="Breadcrumb"
+      >
         <Link href="/admin" className="hover:text-fg">
           Admin
         </Link>
@@ -128,11 +133,21 @@ export default async function ProductDetailPage({
           Products
         </Link>
         <span className="px-1.5">/</span>
-        <span className="text-fg">{product.title}</span>
+        <span className="text-fg min-w-0 max-w-full truncate font-medium">
+          {product.title}
+        </span>
+        <span className="ml-auto flex items-center gap-2">
+          <Link
+            href={`/workbooks/${product.slug}`}
+            className="rounded-xl border border-border-default bg-bg-raised px-3 py-2 text-xs font-semibold text-fg hover:border-accent sm:text-sm"
+          >
+            View on store <ExternalLink className="ml-1 inline size-3.5" />
+          </Link>
+        </span>
       </nav>
 
       {/* Who it is, at a glance. */}
-      <header className="mb-5 flex flex-wrap items-start gap-4">
+      <header className="mb-6 flex flex-wrap items-center gap-4 sm:gap-5">
         <div className="w-16 shrink-0 overflow-hidden rounded-lg">
           <ProductCover
             slug={product.slug}
@@ -143,7 +158,7 @@ export default async function ProductDetailPage({
         </div>
 
         <div className="min-w-0 flex-1">
-          <h1 className="text-fg text-2xl font-bold tracking-tight">
+          <h1 className="text-fg text-2xl font-bold tracking-tight sm:text-3xl">
             {product.title}
           </h1>
           <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -165,12 +180,6 @@ export default async function ProductDetailPage({
         </div>
 
         <div className="flex shrink-0 flex-wrap gap-2">
-          <Link
-            href={`/workbooks/${product.slug}`}
-            className="border-border-default bg-bg-raised text-fg hover:border-accent inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-sm"
-          >
-            View on store <ExternalLink className="size-3.5" />
-          </Link>
           {/*
             Duplicate takes you to the new-workbook form with this one's
             values. It is a link rather than a button because nothing is
@@ -343,6 +352,19 @@ export default async function ProductDetailPage({
               </section>
             </>
           )}
+
+          {tab === 'story' &&
+            (mayEdit ? (
+              <ProductStoryEditor
+                id={product.id}
+                slug={product.slug}
+                description={product.descriptionMd ?? ''}
+              />
+            ) : (
+              <section className="rounded-2xl border border-border-default bg-bg-raised p-5 text-sm text-fg-muted">
+                Changing a workbook story needs the editor role.
+              </section>
+            ))}
 
           {tab === 'files' && (
             <section className="border-border-default bg-bg-raised rounded-2xl border p-5 shadow-sm">

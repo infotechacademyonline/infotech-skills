@@ -43,6 +43,7 @@ import {
   shopFiltersSchema,
   TrackChip,
 } from '@/features/catalog';
+import { ProductDescription } from '@/features/catalog/components/product-description';
 import { WishlistButton } from '@/features/catalog/components/wishlist-button';
 import { productCopy } from '@/features/catalog/product-copy';
 import { catalog } from '@/features/catalog/server';
@@ -300,9 +301,7 @@ export default async function ProductPage({ params }: Params) {
              * 75 characters is measurably harder to read, because the eye
              * loses its place on the return sweep.
              */
-            <div className="text-fg-muted max-w-prose leading-relaxed whitespace-pre-line">
-              {product.descriptionMd}
-            </div>
+            <ProductDescription source={product.descriptionMd} />
           ) : (
             <div className="text-fg-muted max-w-prose space-y-4 leading-relaxed">
               <p>{copy.promise}</p>
