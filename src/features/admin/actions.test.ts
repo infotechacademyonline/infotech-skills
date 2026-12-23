@@ -22,6 +22,8 @@ const findByEmail = vi.fn();
 const findBySlug = vi.fn();
 const grant = vi.fn();
 const revoke = vi.fn();
+const updateDetails = vi.fn();
+const updateCommerce = vi.fn();
 const record = vi.fn();
 const auditList = vi.fn();
 const revalidatePath = vi.fn();
@@ -40,6 +42,8 @@ vi.mock('./server/products', () => ({
     detail: (slug: string) => productDetail(slug),
     setStatus: (id: string, status: string) => setStatus(id, status),
     makeVersionCurrent: (p: string, v: string) => makeCurrent(p, v),
+    updateDetails: (id: string, values: unknown) => updateDetails(id, values),
+    updateCommerce: (id: string, values: unknown) => updateCommerce(id, values),
   }),
 }));
 vi.mock('@/features/orders/server/orders.repository', () => ({
@@ -83,6 +87,7 @@ import {
   promoteVersionAction,
   refundOrderAction,
   revokeEntitlementAction,
+  saveProductTabAction,
   setProductStatusAction,
 } from './actions';
 
@@ -590,5 +595,226 @@ describe('changing which file buyers receive', () => {
 
     expect(result.error).toBeTruthy();
     expect(record).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * The Details tab posts both halves of a workbook at once, and the two
+ * halves must stay in their own lanes: price is append-only and belongs
+ * to updateCommerce, so updateDetails must never be handed one.
+ */
+describe('saving a workbook’s Details tab', () => {
+  const FULL = {
+    id: 'prod-1',
+    title: 'Trace an Incident',
+    slug: 'trace-an-incident',
+    subtitle: 'Old summary',
+    level: 'beginner',
+    trackId: 'track-1',
+    amountCents: 2900,
+    downloadLimit: 5,
+    membersIncluded: true,
+    stampDownloads: true,
+  };
+
+  const EDITOR = {
+    id: 'staff-9',
+    email: 'editor@infotechskills.test',
+    role: 'editor',
+  };
+
+  const good = {
+    currentSlug: 'trace-an-incident',
+    title: 'Trace an Incident',
+    slug: 'trace-an-incident',
+    subtitle: 'A new summary',
+    level: 'intermediate',
+    trackId: 'track-2',
+    price: '39.00',
+    downloadLimit: '7',
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    requireEditor.mockResolvedValue(EDITOR);
+    productDetail.mockResolvedValue(FULL);
+  });
+
+  /*
+   * The guard is the whole security story for an action: the page that
+   * draws the Save button is not in the request path.
+   */
+  it('refuses anyone who is not an editor', async () => {
+    requireEditor.mockRejectedValue(new Error('nope'));
+
+    await expect(saveProductTabAction({}, form(good))).rejects.toThrow();
+    expect(updateDetails).not.toHaveBeenCalled();
+    expect(updateCommerce).not.toHaveBeenCalled();
+  });
+
+  it('sends the details to updateDetails and nothing about money', async () => {
+    await saveProductTabAction({}, form(good));
+
+    expect(updateDetails).toHaveBeenCalledWith('prod-1', {
+      title: 'Trace an Incident',
+      slug: 'trace-an-incident',
+      subtitle: 'A new summary',
+      level: 'intermediate',
+      trackId: 'track-2',
+    });
+
+    const [, values] = updateDetails.mock.calls[0] as [string, object];
+    expect(values).not.toHaveProperty('amountCents');
+    expect(values).not.toHaveProperty('isFree');
+  });
+
+  it('sends the money to updateCommerce, in cents', async () => {
+    await saveProductTabAction(
+      {},
+      form({ ...good, price: '39.10', membersIncluded: 'on' }),
+    );
+
+    expect(updateCommerce).toHaveBeenCalledWith('prod-1', {
+      amountCents: 3910,
+      downloadLimit: 7,
+      membersIncluded: true,
+      stampDownloads: false,
+    });
+  });
+
+  /* An empty box is free, which is not a price of zero. */
+  it('reads an empty price as free', async () => {
+    await saveProductTabAction({}, form({ ...good, price: '' }));
+
+    const [, values] = updateCommerce.mock.calls[0] as [
+      string,
+      { amountCents: number | null },
+    ];
+    expect(values.amountCents).toBeNull();
+  });
+
+  it('clears the track when none is chosen', async () => {
+    await saveProductTabAction({}, form({ ...good, trackId: '' }));
+
+    const [, values] = updateDetails.mock.calls[0] as [
+      string,
+      { trackId: string | null },
+    ];
+    expect(values.trackId).toBeNull();
+  });
+
+  it('turns a checkbox nobody ticked into false, not into "leave it"', async () => {
+    await saveProductTabAction({}, form(good));
+
+    const [, values] = updateCommerce.mock.calls[0] as [
+      string,
+      { membersIncluded: boolean; stampDownloads: boolean },
+    ];
+    expect(values.membersIncluded).toBe(false);
+    expect(values.stampDownloads).toBe(false);
+  });
+
+  it('rejects a web address with spaces or capitals', async () => {
+    const result = await saveProductTabAction(
+      {},
+      form({ ...good, slug: 'Trace An Incident' }),
+    );
+
+    expect(result.error).toMatch(/web address/i);
+    expect(updateDetails).not.toHaveBeenCalled();
+  });
+
+  it('rejects a level it does not recognise', async () => {
+    const result = await saveProductTabAction(
+      {},
+      form({ ...good, level: 'expert' }),
+    );
+
+    expect(result.error).toBeTruthy();
+    expect(updateDetails).not.toHaveBeenCalled();
+  });
+
+  it('rejects a price that is not a number', async () => {
+    const result = await saveProductTabAction(
+      {},
+      form({ ...good, price: 'free please' }),
+    );
+
+    expect(result.error).toMatch(/not a number/i);
+    expect(updateCommerce).not.toHaveBeenCalled();
+  });
+
+  it('rejects a download limit of nought', async () => {
+    const result = await saveProductTabAction(
+      {},
+      form({ ...good, downloadLimit: '0' }),
+    );
+
+    expect(result.error).toMatch(/whole number/i);
+    expect(updateCommerce).not.toHaveBeenCalled();
+  });
+
+  /*
+   * Nothing is written if the price is nonsense, including the details
+   * half, so a rejected save does not leave a half-changed workbook.
+   */
+  it('writes neither half when one is invalid', async () => {
+    await saveProductTabAction({}, form({ ...good, price: 'abc' }));
+
+    expect(updateDetails).not.toHaveBeenCalled();
+    expect(updateCommerce).not.toHaveBeenCalled();
+  });
+
+  it('records what changed in the audit log', async () => {
+    await saveProductTabAction({}, form(good));
+
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'product.updated',
+        details: expect.objectContaining({
+          subtitle: { from: 'Old summary', to: 'A new summary' },
+          amountCents: { from: 2900, to: 3900 },
+          trackId: { from: 'track-1', to: 'track-2' },
+        }),
+      }),
+    );
+  });
+
+  /* A renamed workbook answers on a new address; the old one 404s. */
+  it('sends the browser to the new address when the slug changes', async () => {
+    const result = await saveProductTabAction(
+      {},
+      form({ ...good, slug: 'trace-an-incident-2' }),
+    );
+
+    expect(result.redirect).toBe(
+      '/admin/products/trace-an-incident-2?tab=details',
+    );
+  });
+
+  it('names the field when the web address is taken', async () => {
+    /*
+     * Once, not for good: clearAllMocks between tests clears the calls
+     * but leaves an implementation in place, and a rejection left
+     * standing fails whichever test runs next.
+     */
+    updateDetails.mockRejectedValueOnce(
+      new Error('duplicate key value violates unique constraint'),
+    );
+
+    const result = await saveProductTabAction(
+      {},
+      form({ ...good, slug: 'already-taken' }),
+    );
+
+    expect(result.error).toMatch(/already in use/i);
+    expect(result.redirect).toBeUndefined();
+  });
+
+  it('stays put when the slug is unchanged', async () => {
+    const result = await saveProductTabAction({}, form(good));
+
+    expect(result.redirect).toBeUndefined();
+    expect(result.done).toMatch(/saved/i);
   });
 });

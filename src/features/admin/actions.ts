@@ -35,6 +35,24 @@ import { createAdminProductsRepository } from './server/products';
 export interface AdminFormState {
   error?: string | undefined;
   done?: string | undefined;
+  /**
+   * Where the browser should go after a save that moved the page. A
+   * renamed workbook answers on a new address and the old one 404s, so
+   * the form that renamed it has to follow.
+   */
+  redirect?: string | undefined;
+}
+
+const LEVELS = [
+  'beginner',
+  'beginner_intermediate',
+  'intermediate',
+  'all_levels',
+] as const;
+type Level = (typeof LEVELS)[number];
+
+function isLevel(value: string): value is Level {
+  return (LEVELS as readonly string[]).includes(value);
 }
 
 const ACCESS_LEVELS = ['download', 'read_online'] as const;
@@ -652,123 +670,6 @@ export async function setMemberRoleAction(
   return { done: `${member.email} is now ${nextRole}.` };
 }
 
-export async function saveProductAction(
-  _previous: AdminFormState,
-  formData: FormData,
-): Promise<AdminFormState> {
-  const _staff = await requireEditor();
-  const id = text(formData.get('id'));
-  const title = text(formData.get('title'));
-  const slug = text(formData.get('slug'))
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '');
-  const subtitle = text(formData.get('subtitle')) || null;
-  const typeValue = text(formData.get('type'));
-  const type = ['pdf', 'bundle', 'video_course', 'file_pack'].includes(
-    typeValue,
-  )
-    ? (typeValue as 'pdf' | 'bundle' | 'video_course' | 'file_pack')
-    : null;
-  /*
-   * Only the Details form sends this, and '' means "no track". Absent
-   * entirely - the create form - leaves tracks alone here, because that
-   * path attaches one of its own.
-   */
-  const trackId = formData.has('trackId')
-    ? text(formData.get('trackId')) || null
-    : undefined;
-  const levelValue = text(formData.get('level'));
-  const level = [
-    'beginner',
-    'beginner_intermediate',
-    'intermediate',
-    'all_levels',
-  ].includes(levelValue)
-    ? (levelValue as
-        | 'beginner'
-        | 'beginner_intermediate'
-        | 'intermediate'
-        | 'all_levels')
-    : null;
-  /*
-   * Price, free and answer-sheet belong to other forms now. An unchecked
-   * box and a field that was never rendered look identical in a
-   * FormData, so each is read as "leave it" unless the form carried it.
-   */
-  const sentPricing = formData.has('amount');
-  const isFree = sentPricing ? formData.get('isFree') === 'on' : undefined;
-  const includesAnswerSheet = formData.has('includesAnswerSheet')
-    ? formData.get('includesAnswerSheet') === 'on'
-    : undefined;
-  const rawAmount = text(formData.get('amount'));
-  const amountCents = !sentPricing
-    ? undefined
-    : isFree || rawAmount === ''
-      ? null
-      : Math.round(Number(rawAmount) * 100);
-  if (
-    !title ||
-    !slug ||
-    !level ||
-    /* Needed to create a workbook; the Details form does not offer it,
-       so an edit that omits it keeps whatever format it already has. */
-    (!id && !type) ||
-    (amountCents != null && (!Number.isFinite(amountCents) || amountCents < 0))
-  )
-    return {
-      error: 'Add a title, a valid slug, level, and non-negative price.',
-    };
-  const repository = createAdminProductsRepository(getDb());
-  try {
-    if (id) {
-      await repository.updateDetails(id, {
-        title,
-        slug,
-        ...(type === null ? {} : { type }),
-        ...(trackId === undefined ? {} : { trackId }),
-        subtitle,
-        level,
-        ...(isFree === undefined ? {} : { isFree }),
-        ...(includesAnswerSheet === undefined ? {} : { includesAnswerSheet }),
-        ...(amountCents === undefined ? {} : { amountCents }),
-      });
-      revalidatePath('/admin/products');
-      revalidatePath(`/admin/products/${slug}`);
-      return { done: `${title} was updated.` };
-    }
-    /* Guarded above, but stated here so the type narrows and a future
-       edit to that condition cannot quietly create a formatless row. */
-    if (!type) return { error: 'Choose a product format.' };
-    const product = await repository.create({
-      title,
-      slug,
-      type,
-      subtitle,
-      level,
-      /* A new row needs values, not "leave it" - there is nothing yet
-         to leave. Creating happens through the new-workbook form these
-         days, which sends all three; these are the safe defaults if
-         anything ever posts here without them. */
-      isFree: isFree ?? false,
-      includesAnswerSheet: includesAnswerSheet ?? false,
-      amountCents: amountCents ?? null,
-    });
-    revalidatePath('/admin/products');
-    return {
-      done: `${title} was created as a draft.`,
-      redirect: `/admin/products/${product.slug}`,
-    } as AdminFormState & { redirect: string };
-  } catch (error) {
-    return {
-      error:
-        error instanceof Error && error.message.includes('unique')
-          ? 'That slug is already in use.'
-          : 'Could not save this product.',
-    };
-  }
-}
-
 /**
  * Save a workbook's story.
  *
@@ -840,6 +741,48 @@ export async function saveProductStoryAction(
  * tab overwrite an edit somebody else made a minute ago to a field this
  * screen never displayed.
  */
+/**
+ * A free product has no price row, so an empty box means free rather
+ * than zero. Parsed in cents from the start: 29.1 * 100 is 2909.99… in
+ * binary floating point, and Math.round after the multiply is the
+ * difference between charging $29.10 and charging $29.09.
+ *
+ * Two screens post prices - the workbook's own Details tab and the
+ * catalogue's side panel - and a second copy of this arithmetic would be
+ * a second way to round somebody's money.
+ */
+function parsePriceCents(
+  raw: string,
+): { cents: number | null } | { error: string } {
+  if (raw === '') return { cents: null };
+
+  const parsed = Number(raw);
+
+  if (!Number.isFinite(parsed) || parsed < 0)
+    return { error: 'That price is not a number.' };
+
+  const cents = Math.round(parsed * 100);
+
+  if (cents > 100_000_00)
+    return { error: 'That price looks like a typo. Check it and retry.' };
+
+  return { cents };
+}
+
+/** Empty means no limit, which is not the same as a limit of zero. */
+function parseDownloadLimit(
+  raw: string,
+): { limit: number | null } | { error: string } {
+  if (raw === '') return { limit: null };
+
+  const parsed = Number(raw);
+
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 1000)
+    return { error: 'The download limit must be a whole number, 1 to 1000.' };
+
+  return { limit: parsed };
+}
+
 export async function updateProductCommerceAction(
   _previous: AdminFormState,
   formData: FormData,
@@ -874,39 +817,16 @@ export async function updateProductCommerceAction(
 
   if (!product) return { error: `No workbook with the slug ${slug}.` };
 
-  /*
-   * A free product has no price row, so an empty box means free rather
-   * than zero. Parsed in cents from the start: 29.1 * 100 is 2909.99…
-   * in binary floating point, and Math.round after the multiply is the
-   * difference between charging $29.10 and charging $29.09.
-   */
-  let amountCents: number | null = null;
+  const price = parsePriceCents(priceRaw);
 
-  if (priceRaw !== '') {
-    const parsed = Number(priceRaw);
+  if ('error' in price) return { error: price.error };
 
-    if (!Number.isFinite(parsed) || parsed < 0) {
-      return { error: 'That price is not a number.' };
-    }
+  const limit = parseDownloadLimit(limitRaw);
 
-    amountCents = Math.round(parsed * 100);
+  if ('error' in limit) return { error: limit.error };
 
-    if (amountCents > 100_000_00) {
-      return { error: 'That price looks like a typo. Check it and retry.' };
-    }
-  }
-
-  let downloadLimit: number | null = null;
-
-  if (limitRaw !== '') {
-    const parsed = Number(limitRaw);
-
-    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 1000) {
-      return { error: 'The download limit must be a whole number, 1 to 1000.' };
-    }
-
-    downloadLimit = parsed;
-  }
+  const amountCents = price.cents;
+  const downloadLimit = limit.limit;
 
   await repository.updateCommerce(product.id, {
     amountCents,
@@ -1022,4 +942,130 @@ export async function bulkUnpublishAction(
   return {
     done: `Took ${changed} workbook${changed === 1 ? '' : 's'} off sale.${tail}`,
   };
+}
+
+/**
+ * The Details tab's one save.
+ *
+ * The design puts a single "Save changes" in the page header rather than
+ * a button on each card, so one submit has to carry both the product's
+ * details and its commerce terms. That is why this exists alongside the
+ * two narrower actions: the catalogue's side panel still posts commerce
+ * on its own, and the create form still posts details on their own.
+ *
+ * The two halves go to two repository methods on purpose. Price is
+ * append-only - a new row, the old one deactivated, so a refund can
+ * still find what somebody actually paid - and updateDetails has no
+ * business touching it.
+ */
+export async function saveProductTabAction(
+  _previous: AdminFormState,
+  formData: FormData,
+): Promise<AdminFormState> {
+  const staff = await requireEditor();
+
+  /*
+   * The slug is editable on this form, so the row is found by the slug
+   * it had when the page was drawn, not the one in the box.
+   */
+  const currentSlug = text(formData.get('currentSlug'));
+  const title = text(formData.get('title')).trim();
+  const slug = text(formData.get('slug')).trim();
+  const subtitle = text(formData.get('subtitle')).trim() || null;
+  const levelValue = text(formData.get('level'));
+  const trackId = text(formData.get('trackId')) || null;
+
+  const membersIncluded = formData.get('membersIncluded') === 'on';
+  const stampDownloads = formData.get('stampDownloads') === 'on';
+
+  if (currentSlug === '' || title === '' || slug === '' || !isLevel(levelValue))
+    return {
+      error: 'That change was missing something; reload and try again.',
+    };
+
+  const level: Level = levelValue;
+
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug))
+    return {
+      error: 'The web address can use lowercase letters, numbers and dashes.',
+    };
+
+  const price = parsePriceCents(
+    text(formData.get('price')).replace(/[$,\s]/g, ''),
+  );
+
+  if ('error' in price) return { error: price.error };
+
+  const limit = parseDownloadLimit(text(formData.get('downloadLimit')).trim());
+
+  if ('error' in limit) return { error: limit.error };
+
+  const db = getDb();
+  const repository = createAdminProductsRepository(db);
+  const product = await repository.detail(currentSlug);
+
+  if (!product) return { error: `No workbook with the slug ${currentSlug}.` };
+
+  /*
+   * Two workbooks cannot share a web address, and the database is what
+   * says so. Without this the second one gets a raw constraint error
+   * and the error boundary, rather than being told which field is the
+   * problem.
+   */
+  try {
+    await repository.updateDetails(product.id, {
+      title,
+      slug,
+      subtitle,
+      level,
+      trackId,
+    });
+
+    await repository.updateCommerce(product.id, {
+      amountCents: price.cents,
+      downloadLimit: limit.limit,
+      membersIncluded,
+      stampDownloads,
+    });
+  } catch (error) {
+    return {
+      error:
+        error instanceof Error && error.message.includes('unique')
+          ? 'That web address is already in use by another workbook.'
+          : 'Could not save this workbook.',
+    };
+  }
+
+  await audit(db).record({
+    actor: { id: staff.id, email: staff.email, role: staff.role },
+    action: 'product.updated',
+    subject: { type: 'product', id: product.id },
+    summary: `Updated ${product.title}`,
+    details: {
+      productSlug: product.slug,
+      title: { from: product.title, to: title },
+      slug: { from: product.slug, to: slug },
+      subtitle: { from: product.subtitle, to: subtitle },
+      level: { from: product.level, to: level },
+      trackId: { from: product.trackId, to: trackId },
+      amountCents: { from: product.amountCents, to: price.cents },
+      downloadLimit: { from: product.downloadLimit, to: limit.limit },
+      membersIncluded: { from: product.membersIncluded, to: membersIncluded },
+      stampDownloads: { from: product.stampDownloads, to: stampDownloads },
+    },
+  });
+
+  revalidatePath('/admin/products');
+  revalidatePath(`/admin/products/${product.slug}`);
+  revalidatePath('/shop');
+  revalidatePath(`/products/${product.slug}`);
+
+  /* A renamed workbook answers on a new address; the old one is gone. */
+  if (slug !== product.slug) {
+    revalidatePath(`/admin/products/${slug}`);
+    revalidatePath(`/products/${slug}`);
+    return { redirect: `/admin/products/${slug}?tab=details`, done: 'Saved.' };
+  }
+
+  return { done: `Saved ${title}.` };
 }

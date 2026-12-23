@@ -16,10 +16,12 @@ import { getDb } from '@/db';
 import { CatalogueActions } from '@/features/admin/catalogue-actions';
 import type { TrackOption } from '@/features/admin/components/new-workbook-form';
 import { ProductAside } from '@/features/admin/components/product-aside';
-import { ProductCommerceForm } from '@/features/admin/components/product-commerce-form';
+import {
+  ProductDetailsTab,
+  SAVE_BAR_SLOT_ID,
+} from '@/features/admin/components/product-details-tab';
 import { ProductStoryEditor } from '@/features/admin/components/product-story-editor';
 import { StatusButton } from '@/features/admin/components/status-button';
-import { ProductEditor } from '@/features/admin/product-editor';
 import { canEditCatalog } from '@/features/admin/roles';
 import { adminProducts } from '@/features/admin/server';
 import { requireStaff } from '@/features/admin/server/guard';
@@ -190,20 +192,29 @@ export default async function ProductDetailPage({
           </div>
         </div>
 
-        <div className="flex shrink-0 flex-wrap gap-2">
-          {/*
+        <div className="flex shrink-0 flex-col items-end gap-2">
+          <div className="flex flex-wrap gap-2">
+            {/*
             Duplicate takes you to the new-workbook form with this one's
             values. It is a link rather than a button because nothing is
             created until that form is saved - a button here would make
             a half-finished product every time somebody clicked it to
             see what it did.
           */}
-          <Link
-            href={`/admin/products/new?from=${encodeURIComponent(product.slug)}`}
-            className="border-border-default bg-bg-raised text-fg hover:border-accent inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-sm"
-          >
-            <Copy className="size-3.5" /> Duplicate
-          </Link>
+            <Link
+              href={`/admin/products/new?from=${encodeURIComponent(product.slug)}`}
+              className="border-border-default bg-bg-raised text-fg hover:border-accent inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-sm"
+            >
+              <Copy className="size-3.5" /> Duplicate
+            </Link>
+          </div>
+          {/*
+            Where the Details tab's unsaved-changes bar lands. The form
+            that fills it is further down the page, below the tabs, so
+            it portals its bar up here where the design puts it - and
+            where somebody who has scrolled still sees it.
+          */}
+          <div id={SAVE_BAR_SLOT_ID} />
         </div>
       </header>
 
@@ -291,60 +302,33 @@ export default async function ProductDetailPage({
         }
       >
         <div className="flex min-w-0 flex-col gap-5">
-          {tab === 'details' && (
-            <>
+          {tab === 'details' &&
+            (mayEdit ? (
+              <ProductDetailsTab
+                tracks={trackOptions}
+                currency={currency}
+                product={{
+                  title: product.title,
+                  slug: product.slug,
+                  subtitle: product.subtitle,
+                  level: product.level,
+                  trackId: product.trackId,
+                  amountCents: product.isFree ? null : product.amountCents,
+                  downloadLimit: product.downloadLimit,
+                  membersIncluded: product.membersIncluded,
+                  stampDownloads: product.stampDownloads,
+                }}
+              />
+            ) : (
               <section className="border-border-default bg-bg-raised rounded-2xl border p-5 shadow-sm">
                 <h2 className="text-fg mb-1 text-base font-semibold">
                   Product details
                 </h2>
-                <p className="text-fg-muted mb-4 text-sm">
-                  What buyers see first on the store.
+                <p className="text-fg-muted text-sm">
+                  Changing a workbook, or what it costs, needs the editor role.
                 </p>
-                {mayEdit ? (
-                  <ProductEditor
-                    bare
-                    tracks={trackOptions}
-                    product={{
-                      id: product.id,
-                      title: product.title,
-                      slug: product.slug,
-                      subtitle: product.subtitle,
-                      level: product.level,
-                      trackId: product.trackId,
-                    }}
-                  />
-                ) : (
-                  <p className="text-fg-muted text-sm">
-                    Changing a workbook needs the editor role.
-                  </p>
-                )}
               </section>
-
-              <section className="border-border-default bg-bg-raised rounded-2xl border p-5 shadow-sm">
-                <h2 className="text-fg mb-1 text-base font-semibold">
-                  Pricing &amp; access
-                </h2>
-                <p className="text-fg-muted mb-4 text-sm">
-                  Stripe charges the buyer. You set the price here.
-                </p>
-
-                {mayEdit ? (
-                  <ProductCommerceForm
-                    slug={product.slug}
-                    amountCents={product.isFree ? null : product.amountCents}
-                    currency={currency}
-                    downloadLimit={product.downloadLimit}
-                    membersIncluded={product.membersIncluded}
-                    stampDownloads={product.stampDownloads}
-                  />
-                ) : (
-                  <p className="text-fg-muted text-sm">
-                    Changing what a workbook costs needs the editor role.
-                  </p>
-                )}
-              </section>
-            </>
-          )}
+            ))}
 
           {tab === 'story' &&
             (mayEdit ? (
