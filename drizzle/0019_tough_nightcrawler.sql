@@ -1,0 +1,12 @@
+-- The product story, as ordered blocks.
+--
+-- Additive and nullable on purpose. `description_md` stays exactly where
+-- it is: nineteen workbooks are published against it, and null here means
+-- "this one has not been moved to the block editor yet", which is what
+-- lets the storefront fall back to the Markdown instead of showing a
+-- blank page the moment this lands.
+--
+-- No backfill. Markdown cannot be turned into a big promise and three
+-- outcomes by a script, and a guessed story is worse than the one the
+-- writer already approved.
+ALTER TABLE "products" ADD COLUMN "story_blocks" jsonb;

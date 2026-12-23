@@ -14,6 +14,7 @@ import {
   productVersions,
   tracks,
 } from '@/db/schema';
+import { parseStory, type StoryBlock } from '@/features/catalog/story';
 
 export interface ProductListRow {
   id: string;
@@ -68,6 +69,8 @@ export interface ProductVersionRow {
 export interface ProductDetail extends ProductListRow {
   subtitle: string | null;
   descriptionMd: string | null;
+  /** Null when this workbook has never been opened in the block editor. */
+  storyBlocks: StoryBlock[] | null;
   level: string;
   /** Whether each page carries the buyer's name and order number. */
   stampDownloads: boolean;
@@ -327,6 +330,7 @@ export function createAdminProductsRepository(db: Db) {
           title: products.title,
           subtitle: products.subtitle,
           descriptionMd: products.descriptionMd,
+          storyBlocks: products.storyBlocks,
           level: products.level,
           status: products.status,
           isFree: products.isFree,
@@ -387,6 +391,14 @@ export function createAdminProductsRepository(db: Db) {
 
       return {
         ...product,
+        /*
+         * Parsed here rather than trusted. jsonb gives back whatever was
+         * put in, and this column is old enough to outlive a block shape;
+         * parseStory turns anything it does not recognise into null,
+         * which the page reads as "no story yet" and falls back to the
+         * Markdown - a stale page beats a crashed one.
+         */
+        storyBlocks: parseStory(product.storyBlocks),
         versionCount: versions.length,
         hasCurrentVersion: versions.some((version) => version.isCurrent),
         versions,
@@ -444,14 +456,75 @@ export function createAdminProductsRepository(db: Db) {
       });
     },
 
+    /**
+     * Save a workbook's story: the blocks, the old Markdown, or both.
+     *
+     * Either field left undefined is left alone in the database rather
+     * than written as null. The two forms that call this each carry one
+     * of them, and a caller that means to save blocks must not wipe the
+     * Markdown nineteen published workbooks are still rendering from.
+     * Same absence-is-not-a-value rule as the stamping flag, for the
+     * same reason: in a form, "not sent" and "empty" look identical, so
+     * the decision has to be made before the data gets here.
+     */
     async updateStory(
       productId: string,
-      descriptionMd: string | null,
+      values: {
+        descriptionMd?: string | null;
+        storyBlocks?: StoryBlock[] | null;
+      },
     ): Promise<void> {
-      await db
-        .update(products)
-        .set({ descriptionMd })
-        .where(eq(products.id, productId));
+      const set = {
+        ...(values.descriptionMd === undefined
+          ? {}
+          : { descriptionMd: values.descriptionMd }),
+        ...(values.storyBlocks === undefined
+          ? {}
+          : { storyBlocks: values.storyBlocks }),
+      };
+      /* Nothing to do, and an empty .set() is a SQL syntax error. */
+      if (Object.keys(set).length === 0) return;
+      await db.update(products).set(set).where(eq(products.id, productId));
+    },
+
+    /**
+     * Other workbooks whose story is worth copying, for the editor's
+     * "start from another workbook" box.
+     *
+     * Only ones that actually have blocks, so the list is empty on the
+     * day this ships and fills as stories get written - a dropdown of
+     * nineteen workbooks that would each paste an empty story is worse
+     * than no dropdown. Capped at twenty: it is a convenience, not a
+     * browser.
+     */
+    async storySources(
+      excludeProductId: string,
+    ): Promise<{ slug: string; title: string; blocks: StoryBlock[] }[]> {
+      const rows = await db
+        .select({
+          slug: products.slug,
+          title: products.title,
+          storyBlocks: products.storyBlocks,
+        })
+        .from(products)
+        .where(
+          and(
+            isNull(products.deletedAt),
+            sql`${products.storyBlocks} is not null`,
+            sql`${products.id} <> ${excludeProductId}`,
+          ),
+        )
+        .orderBy(products.title)
+        .limit(20);
+
+      return rows.flatMap((row) => {
+        const blocks = parseStory(row.storyBlocks);
+        /* A story that no longer parses is not offered as a starting
+           point - copying it would spread the broken shape. */
+        return blocks && blocks.length > 0
+          ? [{ slug: row.slug, title: row.title, blocks }]
+          : [];
+      });
     },
 
     async create(values: {

@@ -101,9 +101,16 @@ export default async function ProductDetailPage({
   const mayEdit = canEditCatalog(staff.role);
   const db = getDb();
 
-  const [stats, changes] = await Promise.all([
+  const [stats, changes, storySources] = await Promise.all([
     readProductStats(db, product.id),
     readProductChanges(db, product.id),
+    /* Only the story tab offers to copy another workbook's story, so
+       only the story tab pays for the query. It sits in this Promise.all
+       rather than after it so that, on the tab that does want it, it
+       still runs beside the other two instead of behind them. */
+    tab === 'story' && mayEdit
+      ? adminProducts().storySources(product.id)
+      : Promise.resolve([]),
   ]);
 
   const onSale = product.status === 'published';
@@ -124,13 +131,13 @@ export default async function ProductDetailPage({
           Products
         </Link>
         <span className="px-1.5">/</span>
-        <span className="text-fg min-w-0 max-w-full truncate font-medium">
+        <span className="text-fg max-w-full min-w-0 truncate font-medium">
           {product.title}
         </span>
         <span className="ml-auto flex items-center gap-2">
           <Link
             href={`/workbooks/${product.slug}`}
-            className="rounded-xl border border-border-default bg-bg-raised px-3 py-2 text-xs font-semibold text-fg hover:border-accent sm:text-sm"
+            className="border-border-default bg-bg-raised text-fg hover:border-accent rounded-xl border px-3 py-2 text-xs font-semibold sm:text-sm"
           >
             View on store <ExternalLink className="ml-1 inline size-3.5" />
           </Link>
@@ -321,10 +328,12 @@ export default async function ProductDetailPage({
               <ProductStoryEditor
                 id={product.id}
                 slug={product.slug}
-                description={product.descriptionMd ?? ''}
+                blocks={product.storyBlocks}
+                legacyMarkdown={product.descriptionMd ?? ''}
+                sources={storySources}
               />
             ) : (
-              <section className="rounded-2xl border border-border-default bg-bg-raised p-5 text-sm text-fg-muted">
+              <section className="border-border-default bg-bg-raised text-fg-muted rounded-2xl border p-5 text-sm">
                 Changing a workbook story needs the editor role.
               </section>
             ))}

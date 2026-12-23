@@ -14,12 +14,20 @@ import {
   check,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   primaryKey,
   text,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
+/*
+ * Type-only, and erased at build time, so this does not make the schema
+ * depend on a feature at runtime. The alternative was a second copy of
+ * the block type living next to the column, which is the copy that goes
+ * stale the first time a block grows a field.
+ */
+import type { StoryBlock } from '@/features/catalog/story';
 import { fkId, primaryId, softDelete, timestamps, tsvector } from './_columns';
 
 /*
@@ -95,6 +103,20 @@ export const products = pgTable(
     subtitle: text('subtitle'),
     /** Markdown, rendered on the server. Stored as written so editors can re-edit it. */
     descriptionMd: text('description_md'),
+    /**
+     * The product story as ordered blocks. See features/catalog/story.ts.
+     *
+     * Null means this workbook has not been moved onto the block editor
+     * yet, and the page falls back to `descriptionMd` above. Both columns
+     * are kept: the fallback is what lets nineteen already-published
+     * workbooks keep their pages while the new ones are written, and
+     * throwing the Markdown away the day the editor shipped would have
+     * made that a migration with no way back.
+     *
+     * jsonb rather than json - it is compared and indexed as a value, and
+     * Postgres keeps it parsed instead of re-reading the text each time.
+     */
+    storyBlocks: jsonb('story_blocks').$type<StoryBlock[]>(),
     level: productLevel('level').notNull(),
     status: productStatus('status').notNull().default('draft'),
     /** CertReady is free in exchange for an email (blueprint section 4). */

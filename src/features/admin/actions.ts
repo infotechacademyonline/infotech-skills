@@ -16,6 +16,7 @@ import { getDb } from '@/db';
 import type { AuditEventRow } from '@/features/audit/server';
 import { audit } from '@/features/audit/server';
 import { isUserRole } from '@/features/auth/roles';
+import { type StoryBlock, storySchema } from '@/features/catalog/story';
 import {
   getStripe,
   stripeIsConfigured,
@@ -739,7 +740,20 @@ export async function saveProductAction(
   }
 }
 
-/** Storefront story copy is kept as Markdown so it remains editable and readable. */
+/**
+ * Save a workbook's story.
+ *
+ * The editor posts the whole story as one JSON field. It is parsed here
+ * with the same schema the storefront reads it back through, because
+ * this is a jsonb column and the only thing standing between a typo in
+ * a client and a product page that throws is this parse. A story that
+ * does not validate is refused outright rather than half-written.
+ *
+ * The form carries `blocks`; the older Markdown form carried
+ * `descriptionMd`. Whichever is present is the one that is written, and
+ * neither erases the other - the Markdown is still what the store shows
+ * for a workbook nobody has moved across yet.
+ */
 export async function saveProductStoryAction(
   _previous: AdminFormState,
   formData: FormData,
@@ -747,17 +761,41 @@ export async function saveProductStoryAction(
   await requireEditor();
   const id = text(formData.get('id'));
   const slug = text(formData.get('slug'));
-  const descriptionMd = text(formData.get('descriptionMd')).trim();
   if (!id || !slug) return { error: 'This workbook could not be identified.' };
-  if (descriptionMd.length > 30000)
+
+  const raw = formData.get('blocks');
+  let blocks: StoryBlock[] | undefined;
+  if (typeof raw === 'string') {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return { error: 'The story could not be read. Please reload the page.' };
+    }
+    const checked = storySchema.safeParse(parsed);
+    if (!checked.success)
+      return { error: 'That story has a block the shop does not recognise.' };
+    blocks = checked.data;
+  }
+
+  /* Only sent by the old Markdown form. Absent means "leave it". */
+  const hasMarkdown = formData.has('descriptionMd');
+  const descriptionMd = text(formData.get('descriptionMd')).trim();
+  if (hasMarkdown && descriptionMd.length > 30000)
     return { error: 'Keep the product story under 30,000 characters.' };
+
+  if (blocks === undefined && !hasMarkdown)
+    return { error: 'There was nothing to save.' };
+
   try {
-    await createAdminProductsRepository(getDb()).updateStory(
-      id,
-      descriptionMd || null,
-    );
+    await createAdminProductsRepository(getDb()).updateStory(id, {
+      ...(hasMarkdown ? { descriptionMd: descriptionMd || null } : {}),
+      ...(blocks === undefined ? {} : { storyBlocks: blocks }),
+    });
     revalidatePath(`/admin/products/${slug}`);
-    revalidatePath(`/workbooks/${slug}`);
+    /* The canonical page. /workbooks/<slug> only redirects here, and
+       revalidating a redirect leaves the real page cached as it was. */
+    revalidatePath(`/products/${slug}`);
     return { done: 'Product story saved.' };
   } catch {
     return { error: 'Could not save the product story. Please try again.' };

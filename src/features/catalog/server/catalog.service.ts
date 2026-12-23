@@ -15,6 +15,7 @@
  */
 import { format, type Money, money } from '@/lib/money';
 import type { ShopFilters } from '../schemas';
+import { parseStory } from '../story';
 import type { CatalogRepository } from './catalog.repository';
 
 export interface TrackSummary {
@@ -228,6 +229,9 @@ export function createCatalogService(repo: CatalogRepository) {
         title: product.title,
         subtitle: product.subtitle,
         descriptionMd: product.descriptionMd,
+        /* Parsed, not trusted - see parseStory. Null here means this
+           workbook still tells its story in the Markdown above. */
+        storyBlocks: parseStory(product.storyBlocks),
         level: product.level,
         type: product.type,
         isFree: product.isFree,

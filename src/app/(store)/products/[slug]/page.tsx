@@ -44,9 +44,11 @@ import {
   TrackChip,
 } from '@/features/catalog';
 import { ProductDescription } from '@/features/catalog/components/product-description';
+import { ProductStory } from '@/features/catalog/components/product-story';
 import { WishlistButton } from '@/features/catalog/components/wishlist-button';
 import { productCopy } from '@/features/catalog/product-copy';
 import { catalog } from '@/features/catalog/server';
+import { blockShows } from '@/features/catalog/story';
 import { AddToCartButton } from '@/features/checkout/components/add-to-cart-button';
 import { BuyButton } from '@/features/checkout/components/buy-button';
 import { paymentsAreConfigured } from '@/features/checkout/server';
@@ -145,6 +147,14 @@ export default async function ProductPage({ params }: Params) {
   const trackPhoto = primaryTrack ? photoForTrack(primaryTrack.slug) : null;
   const publishedReviews = await reviews().listPublished(product.id);
   const copy = productCopy(product.slug, primaryTrack?.slug);
+
+  /*
+   * Asked once, here, because the answer decides both which description
+   * branch renders and whether the generic heading above it appears. A
+   * story that exists but has every block switched off or empty counts
+   * as no story, so the page falls back rather than showing a gap.
+   */
+  const hasStory = product.storyBlocks?.some(blockShows) ?? false;
   const related = primaryTrack
     ? await catalog().getShopPage(
         shopFiltersSchema.parse({ track: primaryTrack.slug, perPage: 5 }),
@@ -292,25 +302,42 @@ export default async function ProductPage({ params }: Params) {
 
       <div className="mx-auto grid w-full max-w-6xl gap-10 px-4 py-12 sm:px-6 lg:grid-cols-[1fr_20rem] lg:gap-16 lg:py-16">
         <article className="flex flex-col gap-5">
-          <h2 className="font-display text-fg text-2xl font-bold">
-            About this product
-          </h2>
-          {product.descriptionMd ? (
-            /*
-             * max-w-prose, not the full column. A line of text past about
-             * 75 characters is measurably harder to read, because the eye
-             * loses its place on the return sweep.
-             */
-            <ProductDescription source={product.descriptionMd} />
+          {/*
+            Three ways a product page can describe itself, in the order
+            they were built. A block story wins when it has something to
+            show; the Markdown is what the workbooks published before the
+            block editor existed still use; the last branch is for a
+            workbook nobody has written up at all.
+
+            The "About this product" heading is dropped for a block story
+            because that story opens with its own headline, and two
+            headings stacked read as a mistake.
+          */}
+          {hasStory ? (
+            <ProductStory blocks={product.storyBlocks ?? []} />
           ) : (
-            <div className="text-fg-muted max-w-prose space-y-4 leading-relaxed">
-              <p>{copy.promise}</p>
-              <p>
-                This product is structured as short, practical work. Each lab
-                gives you a clear starting point, a decision to make and an
-                artefact or explanation to keep when you finish.
-              </p>
-            </div>
+            <>
+              <h2 className="font-display text-fg text-2xl font-bold">
+                About this product
+              </h2>
+              {product.descriptionMd ? (
+                /*
+                 * max-w-prose, not the full column. A line of text past about
+                 * 75 characters is measurably harder to read, because the eye
+                 * loses its place on the return sweep.
+                 */
+                <ProductDescription source={product.descriptionMd} />
+              ) : (
+                <div className="text-fg-muted max-w-prose space-y-4 leading-relaxed">
+                  <p>{copy.promise}</p>
+                  <p>
+                    This product is structured as short, practical work. Each
+                    lab gives you a clear starting point, a decision to make and
+                    an artefact or explanation to keep when you finish.
+                  </p>
+                </div>
+              )}
+            </>
           )}
         </article>
 
@@ -321,7 +348,8 @@ export default async function ProductPage({ params }: Params) {
           required: a stretched grid item has nothing left to stick to, so
           position: sticky would silently do nothing.
         */}
-        <aside className="lg:sticky lg:top-24 lg:self-start">
+        {/* `id` is the target of the story's closing button. */}
+        <aside id="buy" className="lg:sticky lg:top-24 lg:self-start">
           <Card className="flex flex-col gap-5 p-6">
             <PriceTag
               priceLabel={product.priceLabel}
