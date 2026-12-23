@@ -15,6 +15,7 @@ export * from './_columns';
 export * from './_enums';
 export * from './audit';
 export * from './auth';
+export * from './bonuses';
 export * from './catalog';
 export * from './customer-feedback';
 export * from './downloads';
