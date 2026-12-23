@@ -191,6 +191,22 @@ export function createBonusesRepository(db: Db) {
       });
     },
 
+    /**
+     * How many bonuses a workbook gives away, for the tab's badge.
+     *
+     * Its own count rather than listForProduct().length: the badge is
+     * drawn on every tab, and the full list joins two tables and runs
+     * two correlated subqueries for information a number does not use.
+     */
+    async countForProduct(productId: string): Promise<number> {
+      const [row] = await db
+        .select({ n: count() })
+        .from(productBonuses)
+        .where(eq(productBonuses.productId, productId));
+
+      return row?.n ?? 0;
+    },
+
     /** The switches above the list, or their defaults. */
     async settingsFor(productId: string): Promise<BonusSettings> {
       const [row] = await db

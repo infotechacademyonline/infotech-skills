@@ -161,6 +161,30 @@ export function answerSheetKey(input: {
  * and a label can be edited later - all three of which would collide or
  * go stale in a key built from the label.
  */
+/**
+ * A free bonus ebook.
+ *
+ * Deliberately NOT under a product's prefix. A bonus ebook belongs to
+ * the library, not to any one workbook - several workbooks can give the
+ * same one away, and filing it under whichever product happened to be
+ * open when it was uploaded would make that relationship a lie, and
+ * would strand the object if that workbook were ever deleted.
+ */
+export function bonusEbookKey(input: {
+  ebookId: string;
+  extension?: string;
+}): string {
+  const extension = (input.extension ?? 'pdf')
+    .replace(/^\.+/, '')
+    .toLowerCase();
+
+  if (extension !== 'pdf') {
+    throw new Error('Bonus ebooks must be stored as PDF files.');
+  }
+
+  return `bonuses/${input.ebookId}.pdf`;
+}
+
 export function versionExtraKey(input: {
   productId: string;
   versionId: string;

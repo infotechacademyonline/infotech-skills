@@ -10,6 +10,7 @@
 export {
   accountReference,
   answerSheetKey,
+  bonusEbookKey,
   isSafeStorageKey,
   MARKED_PREFIX,
   markedPageKey,

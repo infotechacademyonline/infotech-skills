@@ -16,6 +16,7 @@ import {
   orderItems,
   orders,
   prices,
+  productBonuses,
   products,
   productVersions,
 } from '@/db/schema';
@@ -229,7 +230,16 @@ describeIfDb('the catalogue summary - against real Postgres', () => {
   it('survives a shop with nothing in it', async () => {
     await inSnapshot(async (tx) => {
       /* FK order, innermost first. Prices are referenced by order
-         items, which are referenced by orders. */
+         items, which are referenced by orders.
+
+         product_bonuses comes before products for a second reason: a
+         workbook given away free with another is referenced with ON
+         DELETE RESTRICT, deliberately, so that archiving it fails
+         loudly rather than quietly emptying somebody's bonus list.
+         Left in place here, "delete every product" would succeed or
+         fail depending on whether Postgres happened to process the
+         cascade or the restrict first. */
+      await tx.delete(productBonuses);
       await tx.delete(entitlements);
       await tx.delete(orderItems);
       await tx.delete(orders);

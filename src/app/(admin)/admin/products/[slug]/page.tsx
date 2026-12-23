@@ -16,6 +16,7 @@ import { getDb } from '@/db';
 import { CatalogueActions } from '@/features/admin/catalogue-actions';
 import type { TrackOption } from '@/features/admin/components/new-workbook-form';
 import { ProductAside } from '@/features/admin/components/product-aside';
+import { ProductBonusesTab } from '@/features/admin/components/product-bonuses-tab';
 import {
   ProductDetailsTab,
   SAVE_BAR_SLOT_ID,
@@ -32,6 +33,7 @@ import {
 } from '@/features/admin/server/product-insight';
 import { ThumbnailUpload } from '@/features/admin/thumbnail-upload';
 import { VersionUpload } from '@/features/admin/version-upload';
+import { createBonusesRepository } from '@/features/bonuses/server/bonuses.repository';
 import { ProductCover } from '@/features/catalog/components/product-cover';
 import { LEVEL_LABELS } from '@/features/catalog/labels';
 import { catalog } from '@/features/catalog/server';
@@ -45,6 +47,7 @@ const TABS = {
   details: 'Details',
   files: 'Files & versions',
   story: 'Product story',
+  bonuses: 'Free bonuses',
   sales: 'Sales',
   reviews: 'Reviews',
   history: 'History',
@@ -107,35 +110,61 @@ export default async function ProductDetailPage({
   const mayEdit = canEditCatalog(staff.role);
   const db = getDb();
 
-  const [stats, changes, storySources, releaseFiles, tracks] =
-    await Promise.all([
-      readProductStats(db, product.id),
-      readProductChanges(db, product.id),
-      /* Only the story tab offers to copy another workbook's story, so
+  const [
+    stats,
+    changes,
+    storySources,
+    releaseFiles,
+    tracks,
+    bonusCount,
+    bonusData,
+  ] = await Promise.all([
+    readProductStats(db, product.id),
+    readProductChanges(db, product.id),
+    /* Only the story tab offers to copy another workbook's story, so
        only the story tab pays for the query. It sits in this Promise.all
        rather than after it so that, on the tab that does want it, it
        still runs beside the other two instead of behind them. */
-      tab === 'story' && mayEdit
-        ? adminProducts().storySources(product.id)
-        : Promise.resolve([]),
-      /*
-       * The current release's files, for the slots. Only on the tab that
-       * draws them: every other tab would pay for a query it never shows.
-       */
-      tab === 'files'
-        ? (async () => {
-            const current = product.versions.find((v) => v.isCurrent);
-            return current
-              ? versionFilesRepository().listForVersion(current.id)
-              : [];
-          })()
-        : Promise.resolve([]),
-      /* The track picker's options. Six rows, read on the server so the
+    tab === 'story' && mayEdit
+      ? adminProducts().storySources(product.id)
+      : Promise.resolve([]),
+    /*
+     * The current release's files, for the slots. Only on the tab that
+     * draws them: every other tab would pay for a query it never shows.
+     */
+    tab === 'files'
+      ? (async () => {
+          const current = product.versions.find((v) => v.isCurrent);
+          return current
+            ? versionFilesRepository().listForVersion(current.id)
+            : [];
+        })()
+      : Promise.resolve([]),
+    /* The track picker's options. Six rows, read on the server so the
        select is right on first paint rather than filling in after. */
-      tab === 'details' && mayEdit
-        ? catalog().getTracks()
-        : Promise.resolve([]),
-    ]);
+    tab === 'details' && mayEdit ? catalog().getTracks() : Promise.resolve([]),
+    /*
+     * The bonuses, their switches, the library and what could be
+     * given away - four reads, but only on the tab that draws them.
+     * The count for the tab badge is the length of the first, so the
+     * badge costs nothing extra on this tab and nothing at all on
+     * the others.
+     */
+    /* One cheap count, so the tab badge is right on every tab. */
+    createBonusesRepository(db).countForProduct(product.id),
+    tab === 'bonuses'
+      ? (async () => {
+          const repo = createBonusesRepository(db);
+          const [rows, settings, library, giveable] = await Promise.all([
+            repo.listForProduct(product.id),
+            repo.settingsFor(product.id),
+            repo.library(),
+            repo.giveableProducts(product.id),
+          ]);
+          return { rows, settings, library, giveable };
+        })()
+      : Promise.resolve(null),
+  ]);
 
   const trackOptions: TrackOption[] = tracks.map((track) => ({
     id: track.id,
@@ -292,6 +321,12 @@ export default async function ProductDetailPage({
               {key === 'files' && !product.hasCurrentVersion && (
                 <span className="bg-danger ml-1.5 inline-block size-1.5 rounded-full align-middle" />
               )}
+              {/* How many bonuses this workbook gives away. */}
+              {key === 'bonuses' && bonusCount > 0 && (
+                <span className="bg-accent-subtle text-accent ml-1.5 rounded px-1.5 py-0.5 text-xs font-medium">
+                  {bonusCount}
+                </span>
+              )}
             </Link>
           );
         })}
@@ -313,7 +348,7 @@ export default async function ProductDetailPage({
       */}
       <div
         className={
-          tab === 'story'
+          tab === 'story' || tab === 'bonuses'
             ? ''
             : 'grid gap-5 xl:grid-cols-[minmax(0,1fr)_20rem] [&>*]:min-w-0'
         }
@@ -556,9 +591,52 @@ export default async function ProductDetailPage({
               />
             </section>
           )}
+
+          {tab === 'bonuses' &&
+            (mayEdit && bonusData ? (
+              <ProductBonusesTab
+                slug={product.slug}
+                currency={currency}
+                workbookPriceCents={product.amountCents ?? null}
+                bonuses={bonusData.rows.map((row) => ({
+                  id: row.id,
+                  kind: row.kind,
+                  title: row.title,
+                  oneLiner: row.oneLiner,
+                  worthCents: row.worthCents,
+                  ebookId: row.ebookId,
+                  productSlug: row.productSlug,
+                  filename: row.filename,
+                  fileSizeBytes: row.fileSizeBytes,
+                  alsoOnOtherProducts: row.alsoOnOtherProducts,
+                }))}
+                settings={{
+                  enabled: bonusData.settings.enabled,
+                  audience: bonusData.settings.audience,
+                  showWorth: bonusData.settings.showWorth,
+                  /* The input wants YYYY-MM-DD, and a Date does not
+                     survive the trip to a client component as one. */
+                  endsAt:
+                    bonusData.settings.endsAt?.toISOString().slice(0, 10) ??
+                    null,
+                  revokeOnRefund: bonusData.settings.revokeOnRefund,
+                }}
+                library={bonusData.library.map((ebook) => ({
+                  id: ebook.id,
+                  title: ebook.title,
+                  worthCents: ebook.worthCents,
+                  usedOnProducts: ebook.usedOnProducts,
+                }))}
+                giveable={bonusData.giveable}
+              />
+            ) : (
+              <section className="border-border-default bg-bg-raised text-fg-muted rounded-2xl border p-5 text-sm">
+                Changing a workbook’s free bonuses needs the editor role.
+              </section>
+            ))}
         </div>
 
-        {tab !== 'story' && (
+        {tab !== 'story' && tab !== 'bonuses' && (
           <ProductAside
             slug={product.slug}
             title={product.title}

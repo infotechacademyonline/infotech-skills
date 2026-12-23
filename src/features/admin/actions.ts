@@ -18,6 +18,10 @@ import { products, productVersions } from '@/db/schema';
 import type { AuditEventRow } from '@/features/audit/server';
 import { audit } from '@/features/audit/server';
 import { isUserRole } from '@/features/auth/roles';
+import {
+  BonusError,
+  createBonusesRepository,
+} from '@/features/bonuses/server/bonuses.repository';
 import { type StoryBlock, storySchema } from '@/features/catalog/story';
 import {
   getStripe,
@@ -1241,4 +1245,302 @@ export async function reorderVersionFilesAction(
   revalidatePath(`/products/${product.slug}`);
 
   return { done: 'Order saved.' };
+}
+
+/* ---------------------------------------------------------------- */
+/* Free bonuses                                                      */
+/* ---------------------------------------------------------------- */
+
+/**
+ * The workbook a bonus action is about, found by slug.
+ *
+ * Every action below re-checks the role and re-reads the product, for
+ * the reason at the top of this file: these are POST endpoints, and the
+ * tab that draws the buttons is not in the path.
+ */
+async function bonusesFor(slug: string) {
+  const db = getDb();
+
+  const [product] = await db
+    .select({ id: products.id, slug: products.slug, title: products.title })
+    .from(products)
+    .where(eq(products.slug, slug))
+    .limit(1);
+
+  if (!product) return null;
+
+  return { db, product, bonuses: createBonusesRepository(db) };
+}
+
+function afterBonusChange(slug: string): void {
+  revalidatePath(`/admin/products/${slug}`);
+  revalidatePath(`/products/${slug}`);
+}
+
+/**
+ * The switches above the list.
+ *
+ * Each one is read as "leave it alone" unless the form carried it,
+ * which is what lets a single toggle post by itself. An unchecked box
+ * sends nothing at all, so each toggle also posts a hidden marker
+ * saying it was on the form - otherwise "off" and "not on this form"
+ * would be the same absence.
+ */
+export async function saveBonusSettingsAction(
+  _previous: AdminFormState,
+  formData: FormData,
+): Promise<AdminFormState> {
+  await requireEditor();
+
+  const found = await bonusesFor(text(formData.get('slug')));
+
+  if (!found) return { error: 'That workbook is no longer there.' };
+
+  const submitted = (name: string) => formData.get(`${name}Submitted`) !== null;
+  const checked = (name: string) => formData.get(name) !== null;
+
+  const values: Parameters<typeof found.bonuses.saveSettings>[1] = {};
+
+  if (submitted('enabled')) values.enabled = checked('enabled');
+  if (submitted('showWorth')) values.showWorth = checked('showWorth');
+  if (submitted('revokeOnRefund')) {
+    values.revokeOnRefund = checked('revokeOnRefund');
+  }
+
+  const audience = formData.get('audience');
+
+  if (audience === 'buyers_only' || audience === 'buyers_and_members') {
+    values.audience = audience;
+  }
+
+  if (submitted('endsAt')) {
+    const raw = text(formData.get('endsAt'));
+
+    if (raw === '') {
+      values.endsAt = null;
+    } else {
+      const when = new Date(raw);
+
+      if (Number.isNaN(when.getTime())) {
+        return { error: 'That end date is not a date.' };
+      }
+
+      values.endsAt = when;
+    }
+  }
+
+  await found.bonuses.saveSettings(found.product.id, values);
+
+  afterBonusChange(found.product.slug);
+
+  return { done: 'Saved.' };
+}
+
+/** Hang an ebook from the library on this workbook. */
+export async function addBonusEbookAction(
+  _previous: AdminFormState,
+  formData: FormData,
+): Promise<AdminFormState> {
+  const staff = await requireEditor();
+
+  const found = await bonusesFor(text(formData.get('slug')));
+
+  if (!found) return { error: 'That workbook is no longer there.' };
+
+  const ebookId = text(formData.get('ebookId'));
+
+  if (ebookId === '') return { error: 'Choose an ebook.' };
+
+  try {
+    await found.bonuses.attachEbook(found.product.id, ebookId);
+  } catch (error) {
+    return {
+      error:
+        error instanceof BonusError
+          ? error.message
+          : 'That ebook is already a bonus on this workbook.',
+    };
+  }
+
+  await audit(found.db).record({
+    actor: { id: staff.id, email: staff.email, role: staff.role },
+    action: 'product.updated',
+    subject: { type: 'product', id: found.product.id },
+    summary: `Added a free bonus to ${found.product.title}`,
+    details: { productSlug: found.product.slug, bonusEbookId: ebookId },
+  });
+
+  afterBonusChange(found.product.slug);
+
+  return { done: 'Added.' };
+}
+
+/** Give another workbook away with this one. */
+export async function addBonusWorkbookAction(
+  _previous: AdminFormState,
+  formData: FormData,
+): Promise<AdminFormState> {
+  const staff = await requireEditor();
+
+  const found = await bonusesFor(text(formData.get('slug')));
+
+  if (!found) return { error: 'That workbook is no longer there.' };
+
+  const giftId = text(formData.get('bonusProductId'));
+
+  if (giftId === '') return { error: 'Choose a workbook.' };
+
+  try {
+    await found.bonuses.attachProduct(found.product.id, giftId);
+  } catch (error) {
+    return {
+      error:
+        error instanceof BonusError
+          ? error.message
+          : 'That workbook is already a bonus on this one.',
+    };
+  }
+
+  await audit(found.db).record({
+    actor: { id: staff.id, email: staff.email, role: staff.role },
+    action: 'product.updated',
+    subject: { type: 'product', id: found.product.id },
+    summary: `Gave a workbook away free with ${found.product.title}`,
+    details: { productSlug: found.product.slug, bonusProductId: giftId },
+  });
+
+  afterBonusChange(found.product.slug);
+
+  return { done: 'Added.' };
+}
+
+/**
+ * Take a bonus off this workbook.
+ *
+ * The ebook stays in the library. Removing it from one workbook must
+ * not destroy something two others are giving away.
+ */
+export async function removeBonusAction(
+  _previous: AdminFormState,
+  formData: FormData,
+): Promise<AdminFormState> {
+  const staff = await requireEditor();
+
+  const found = await bonusesFor(text(formData.get('slug')));
+
+  if (!found) return { error: 'That workbook is no longer there.' };
+
+  const bonusId = text(formData.get('bonusId'));
+
+  try {
+    await found.bonuses.detach(found.product.id, bonusId);
+  } catch (error) {
+    return {
+      error:
+        error instanceof BonusError
+          ? error.message
+          : 'Could not remove that bonus.',
+    };
+  }
+
+  await audit(found.db).record({
+    actor: { id: staff.id, email: staff.email, role: staff.role },
+    action: 'product.updated',
+    subject: { type: 'product', id: found.product.id },
+    summary: `Removed a free bonus from ${found.product.title}`,
+    details: {
+      productSlug: found.product.slug,
+      bonusId,
+      ebookKeptInLibrary: true,
+    },
+  });
+
+  afterBonusChange(found.product.slug);
+
+  return { done: 'Removed.' };
+}
+
+/** The order buyers see. Every bonus is named, or none is moved. */
+export async function reorderBonusesAction(
+  _previous: AdminFormState,
+  formData: FormData,
+): Promise<AdminFormState> {
+  await requireEditor();
+
+  const found = await bonusesFor(text(formData.get('slug')));
+
+  if (!found) return { error: 'That workbook is no longer there.' };
+
+  const ordered = text(formData.get('order')).split(',').filter(Boolean);
+
+  try {
+    await found.bonuses.reorder(found.product.id, ordered);
+  } catch (error) {
+    return {
+      error:
+        error instanceof BonusError
+          ? error.message
+          : 'Could not change the order.',
+    };
+  }
+
+  afterBonusChange(found.product.slug);
+
+  return { done: 'Reordered.' };
+}
+
+/**
+ * Edit one library ebook - and so every workbook that gives it away.
+ *
+ * An empty worth field means "not priced yet", which is a real state
+ * the design draws in red, not a zero.
+ */
+export async function saveBonusEbookAction(
+  _previous: AdminFormState,
+  formData: FormData,
+): Promise<AdminFormState> {
+  const staff = await requireEditor();
+
+  const found = await bonusesFor(text(formData.get('slug')));
+
+  if (!found) return { error: 'That workbook is no longer there.' };
+
+  const ebookId = text(formData.get('ebookId'));
+
+  if (ebookId === '') return { error: 'That bonus is no longer there.' };
+
+  const title = text(formData.get('title')).trim();
+
+  if (title === '') return { error: 'Give the ebook a title.' };
+
+  const oneLiner = text(formData.get('oneLiner')).trim();
+
+  if (oneLiner.length > 90) {
+    return { error: 'Keep the line to 90 characters.' };
+  }
+
+  const rawWorth = text(formData.get('worth')).trim();
+  let worthCents: number | null = null;
+
+  if (rawWorth !== '') {
+    const parsed = parsePriceCents(rawWorth);
+
+    if ('error' in parsed) return { error: parsed.error };
+
+    worthCents = parsed.cents;
+  }
+
+  await found.bonuses.updateEbook(ebookId, { title, oneLiner, worthCents });
+
+  await audit(found.db).record({
+    actor: { id: staff.id, email: staff.email, role: staff.role },
+    action: 'product.updated',
+    subject: { type: 'product', id: found.product.id },
+    summary: `Edited the free bonus "${title}"`,
+    details: { productSlug: found.product.slug, bonusEbookId: ebookId },
+  });
+
+  afterBonusChange(found.product.slug);
+
+  return { done: 'Saved.' };
 }

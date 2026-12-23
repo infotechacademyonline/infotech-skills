@@ -21,6 +21,7 @@ import {
   BonusError,
   createBonusesRepository,
   DEFAULT_BONUS_SETTINGS,
+  type LibraryEbook,
 } from './bonuses.repository';
 
 if (existsSync('.env.local')) process.loadEnvFile('.env.local');
@@ -79,6 +80,17 @@ describeIfDb('free bonuses - against real Postgres', () => {
     }
 
     return id;
+  }
+
+  /*
+   * The library is global - it is not scoped to a product, which is the
+   * whole point of it. So a test that asserts on "the library" is
+   * asserting about every row in the database, including whatever real
+   * ebooks happen to exist on the machine running it. These cases
+   * assert about THEIR rows, found by the fixture prefix.
+   */
+  async function myLibrary(repo: { library: () => Promise<LibraryEbook[]> }) {
+    return (await repo.library()).filter((e) => e.title.startsWith(PREFIX));
   }
 
   async function makeEbook(
@@ -280,7 +292,7 @@ describeIfDb('free bonuses - against real Postgres', () => {
         await repo.detach(productId, bonusId);
         await repo.deleteEbook(ebookId);
 
-        expect(await repo.library()).toHaveLength(0);
+        expect(await myLibrary(repo)).toHaveLength(0);
       });
     });
 
@@ -468,7 +480,7 @@ describeIfDb('free bonuses - against real Postgres', () => {
 
         await repo.updateEbook(ebookId, { worthCents: null });
 
-        expect((await repo.library()).at(0)?.worthCents).toBe(null);
+        expect((await myLibrary(repo)).at(0)?.worthCents).toBe(null);
       });
     });
 
@@ -479,7 +491,7 @@ describeIfDb('free bonuses - against real Postgres', () => {
 
         await repo.updateEbook(ebookId, { title: `${PREFIX}new-title` });
 
-        expect((await repo.library()).at(0)).toMatchObject({
+        expect((await myLibrary(repo)).at(0)).toMatchObject({
           title: `${PREFIX}new-title`,
           oneLiner: 'What it helps with',
           worthCents: 1900,
@@ -497,7 +509,7 @@ describeIfDb('free bonuses - against real Postgres', () => {
         await repo.attachEbook(first, ebookId);
         await repo.attachEbook(second, ebookId);
 
-        expect((await repo.library()).at(0)?.usedOnProducts).toBe(2);
+        expect((await myLibrary(repo)).at(0)?.usedOnProducts).toBe(2);
       });
     });
 
@@ -511,7 +523,7 @@ describeIfDb('free bonuses - against real Postgres', () => {
         await repo.detach(productId, bonusId);
 
         /* "Reuse one you've added before" depends on exactly this. */
-        expect((await repo.library()).map((e) => e.id)).toEqual([ebookId]);
+        expect((await myLibrary(repo)).map((e) => e.id)).toEqual([ebookId]);
       });
     });
   });
@@ -533,7 +545,7 @@ describeIfDb('free bonuses - against real Postgres', () => {
 
         expect(left).toHaveLength(0);
         /* But the ebook itself is untouched. */
-        expect((await repo.library()).map((e) => e.id)).toEqual([ebookId]);
+        expect((await myLibrary(repo)).map((e) => e.id)).toEqual([ebookId]);
       });
     });
   });
