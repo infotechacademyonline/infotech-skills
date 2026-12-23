@@ -83,9 +83,25 @@ export async function GET(
   }
 
   const { slug } = await context.params;
-  const requestedAsset = new URL(request.url).searchParams.get('asset');
+  const query = new URL(request.url).searchParams;
+  const requestedAsset = query.get('asset');
   const documentRole =
     requestedAsset === 'answer-sheet' ? 'answer_sheet' : 'workbook';
+
+  /*
+   * A release can carry more than the two files it used to, so a request
+   * may name one by id. Nothing is trusted about the id here beyond its
+   * shape: the service checks it belongs to this product's current
+   * release before any bytes are signed for.
+   */
+  const requestedFile = query.get('file');
+  const fileId =
+    requestedFile &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      requestedFile,
+    )
+      ? requestedFile
+      : undefined;
 
   /*
    * `getCurrentUser`, not `requireUser`. requireUser redirects to the
@@ -104,6 +120,7 @@ export async function GET(
   const decision = await downloads().requestFor({
     slug,
     documentRole,
+    ...(fileId ? { fileId } : {}),
     user: user ? { id: user.id, name: user.name, email: user.email } : null,
   });
 

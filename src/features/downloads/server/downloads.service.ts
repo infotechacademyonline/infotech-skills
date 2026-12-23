@@ -109,6 +109,20 @@ export interface VersionForDownload {
   answerSheetFilename?: string | null;
 }
 
+/**
+ * One file of a release, for a request that named a file rather than a
+ * role. Only what signing and stamping need - the audience is not here,
+ * because this endpoint already requires `download` access and anyone
+ * who has it is a buyer. Audience is the reader's question.
+ */
+export interface FileForDownload {
+  id: string;
+  versionId: string;
+  role: 'workbook' | 'answer_sheet' | 'extra';
+  storageKey: string;
+  filename: string;
+}
+
 /** Who is downloading, as the stamp needs them. */
 export interface DownloaderForDownload {
   id: string;
@@ -122,6 +136,15 @@ export interface DownloadDeps {
   };
   versions: {
     findCurrent(productId: string): Promise<VersionForDownload | null>;
+  };
+  /*
+   * Only consulted when a request names a file id, so it is optional: a
+   * caller that only ever asks for the workbook needs no file lookup,
+   * and requiring one would mean every existing construction site
+   * passing a dependency it does not use.
+   */
+  files?: {
+    byId(fileId: string): Promise<FileForDownload | null>;
   };
   entitlements: {
     hasAccess(
@@ -155,7 +178,8 @@ export interface DownloadDeps {
 }
 
 export function createDownloadsService(deps: DownloadDeps) {
-  const { products, versions, entitlements, storage, stamping, events } = deps;
+  const { products, versions, entitlements, storage, stamping, events, files } =
+    deps;
   const now = deps.now ?? (() => new Date());
 
   /**
@@ -249,10 +273,17 @@ export function createDownloadsService(deps: DownloadDeps) {
   async function deliverableKey(
     user: DownloaderForDownload,
     version: VersionForDownload,
-    documentRole: 'workbook' | 'answer_sheet',
+    documentRole: 'workbook' | 'answer_sheet' | 'extra',
+    /*
+     * A file addressed by id. When given, its key is the source and its
+     * id goes into the stamped copy's key - a release can carry several
+     * extras, and without the id they would all stamp to one name.
+     */
+    file?: { id: string; storageKey: string } | null,
   ): Promise<string> {
-    const sourceKey =
-      documentRole === 'answer_sheet'
+    const sourceKey = file
+      ? file.storageKey
+      : documentRole === 'answer_sheet'
         ? version.answerSheetStorageKey
         : version.storageKey;
 
@@ -271,6 +302,7 @@ export function createDownloadsService(deps: DownloadDeps) {
       versionId: version.id,
       extension,
       documentRole,
+      ...(file ? { fileId: file.id } : {}),
     });
 
     if (await storage.exists(key)) {
@@ -308,6 +340,12 @@ export function createDownloadsService(deps: DownloadDeps) {
       slug: string;
       user: DownloaderForDownload | null;
       documentRole?: 'workbook' | 'answer_sheet';
+      /**
+       * One file of the current release, by id. Takes precedence over
+       * documentRole, which can only name the two a release has always
+       * had.
+       */
+      fileId?: string;
     }): Promise<DownloadDecision> {
       if (!input.user) {
         return { status: 'unauthenticated' };
@@ -379,11 +417,43 @@ export function createDownloadsService(deps: DownloadDeps) {
        * that was not counted. A stamping failure means no event and no
        * link, which is the honest outcome.
        */
-      if (documentRole === 'answer_sheet' && !version.answerSheetStorageKey) {
+      /*
+       * A request that named a file rather than a role.
+       *
+       * The file must belong to the CURRENT release of THIS product.
+       * Without that check a file id from a superseded release, or from
+       * another workbook entirely, would be handed to anybody holding an
+       * entitlement for this one - the id is the only thing the caller
+       * supplies, so it is the only thing that can be forged.
+       */
+      let file: FileForDownload | null = null;
+
+      if (input.fileId) {
+        if (!files) {
+          throw new Error('This downloads service has no file lookup wired.');
+        }
+
+        file = await files.byId(input.fileId);
+
+        if (!file || file.versionId !== version.id) {
+          return { status: 'unpublished', productId: product.id };
+        }
+      }
+
+      if (
+        !file &&
+        documentRole === 'answer_sheet' &&
+        !version.answerSheetStorageKey
+      ) {
         return { status: 'unpublished', productId: product.id };
       }
 
-      const key = await deliverableKey(user, version, documentRole);
+      const key = await deliverableKey(
+        user,
+        version,
+        file ? file.role : documentRole,
+        file,
+      );
 
       await events.record({
         userId: user.id,
@@ -391,21 +461,29 @@ export function createDownloadsService(deps: DownloadDeps) {
         versionId: version.id,
       });
 
-      const filename = safeDownloadFilename(
-        documentRole === 'answer_sheet' && version.answerSheetFilename
-          ? version.answerSheetFilename.replace(/\.[^.]+$/, '')
-          : `${product.title} ${version.versionLabel}`,
-        /*
-         * From the key, not from the product. The key's extension is what
-         * the bytes in the bucket actually are; a title can say anything.
-         */
-        (documentRole === 'answer_sheet'
-          ? version.answerSheetStorageKey
-          : version.storageKey
-        )
-          ?.split('.')
-          .pop() ?? '',
-      );
+      const filename = file
+        ? safeDownloadFilename(
+            /* What staff uploaded, minus its extension - which is taken
+               from the key below, because the key is what the bytes
+               actually are. */
+            file.filename.replace(/\.[^.]+$/, ''),
+            file.storageKey.split('.').pop() ?? '',
+          )
+        : safeDownloadFilename(
+            documentRole === 'answer_sheet' && version.answerSheetFilename
+              ? version.answerSheetFilename.replace(/\.[^.]+$/, '')
+              : `${product.title} ${version.versionLabel}`,
+            /*
+             * From the key, not from the product. The key's extension is what
+             * the bytes in the bucket actually are; a title can say anything.
+             */
+            (documentRole === 'answer_sheet'
+              ? version.answerSheetStorageKey
+              : version.storageKey
+            )
+              ?.split('.')
+              .pop() ?? '',
+          );
 
       const url = await storage.signedDownloadUrl({
         key,

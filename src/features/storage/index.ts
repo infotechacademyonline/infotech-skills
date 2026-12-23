@@ -19,6 +19,7 @@ export {
   safeDownloadFilename,
   stampedCopyKey,
   thumbnailKey,
+  versionExtraKey,
   WORKBOOK_PREFIX,
   workbookKey,
 } from './keys';

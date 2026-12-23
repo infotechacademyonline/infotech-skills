@@ -50,9 +50,19 @@ const MASTER = new TextEncoder().encode('%PDF-1.7 master');
 const STAMPED = new TextEncoder().encode('%PDF-1.7 stamped');
 const ISSUED_AT = new Date('2026-11-26T12:00:00Z');
 
+/** An extra of the current release, as the file lookup returns it. */
+const EXTRA = {
+  id: '01a26245-eece-753a-8aff-c35cab16c7f0',
+  versionId: 'ver-1',
+  role: 'extra' as const,
+  storageKey: 'workbooks/prod-1/ver-1/extras/lab-files.pdf',
+  filename: 'lab-files.pdf',
+};
+
 function deps(overrides: {
   product?: typeof PRODUCT | null;
   version?: typeof VERSION | null;
+  file?: typeof EXTRA | null;
   allowed?: boolean;
   recordFails?: boolean;
   alreadyStamped?: boolean;
@@ -67,7 +77,11 @@ function deps(overrides: {
   });
 
   const signedDownloadUrl = vi.fn(
-    async () => 'https://bucket.test/signed?X-Amz-Expires=300',
+    async (_input: {
+      key: string;
+      expiresInSeconds: number;
+      filename?: string;
+    }) => 'https://bucket.test/signed?X-Amz-Expires=300',
   );
 
   const countSince = vi.fn(async () => overrides.downloadsOfProduct ?? 0);
@@ -78,7 +92,10 @@ function deps(overrides: {
 
   const exists = vi.fn(async () => overrides.alreadyStamped ?? false);
   const get = vi.fn(async () => MASTER);
-  const put = vi.fn(async () => undefined);
+  const put = vi.fn(
+    async (_input: { key: string; body: Uint8Array; contentType: string }) =>
+      undefined,
+  );
 
   const storage = {
     signedDownloadUrl,
@@ -107,6 +124,11 @@ function deps(overrides: {
       versions: {
         findCurrent: vi.fn(async () =>
           overrides.version === undefined ? VERSION : overrides.version,
+        ),
+      },
+      files: {
+        byId: vi.fn(async () =>
+          overrides.file === undefined ? EXTRA : overrides.file,
         ),
       },
       entitlements: {
@@ -568,5 +590,121 @@ describe('how many times', () => {
     expect(decision).toEqual({ status: 'denied', reason: 'not-entitled' });
     expect(countSince).not.toHaveBeenCalled();
     expect(countForUserSince).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * A release can carry more than a workbook and an answer sheet, so a
+ * request may name one file by id. The id is the only thing the caller
+ * supplies, which makes it the only thing they can forge - so what it is
+ * checked against is the whole of this.
+ */
+describe('downloading one file of a release by id', () => {
+  it('serves a file that belongs to the current release', async () => {
+    const { service, signedDownloadUrl } = deps({});
+
+    const decision = await service.requestFor({
+      slug: 'trace',
+      user: USER,
+      fileId: EXTRA.id,
+    });
+
+    expect(decision.status).toBe('ready');
+    expect(signedDownloadUrl).toHaveBeenCalledTimes(1);
+  });
+
+  /*
+   * The important one. A file id from a superseded release, or from a
+   * different workbook, must not be served to somebody holding an
+   * entitlement for this product.
+   */
+  it('refuses a file that belongs to another release', async () => {
+    const { service, signedDownloadUrl } = deps({
+      file: { ...EXTRA, versionId: 'ver-from-somewhere-else' },
+    });
+
+    const decision = await service.requestFor({
+      slug: 'trace',
+      user: USER,
+      fileId: EXTRA.id,
+    });
+
+    expect(decision.status).toBe('unpublished');
+    expect(signedDownloadUrl).not.toHaveBeenCalled();
+  });
+
+  it('refuses an id that matches no file', async () => {
+    const { service, signedDownloadUrl } = deps({ file: null });
+
+    const decision = await service.requestFor({
+      slug: 'trace',
+      user: USER,
+      fileId: EXTRA.id,
+    });
+
+    expect(decision.status).toBe('unpublished');
+    expect(signedDownloadUrl).not.toHaveBeenCalled();
+  });
+
+  /* Naming a file does not get anybody past the paywall. */
+  it('still refuses somebody with no entitlement', async () => {
+    const { service, signedDownloadUrl } = deps({ allowed: false });
+
+    const decision = await service.requestFor({
+      slug: 'trace',
+      user: USER,
+      fileId: EXTRA.id,
+    });
+
+    expect(decision.status).toBe('denied');
+    expect(signedDownloadUrl).not.toHaveBeenCalled();
+  });
+
+  it('still refuses a visitor who is not signed in', async () => {
+    const { service } = deps({});
+
+    const decision = await service.requestFor({
+      slug: 'trace',
+      user: null,
+      fileId: EXTRA.id,
+    });
+
+    expect(decision.status).toBe('unauthenticated');
+  });
+
+  /* And it is counted, like every other file that leaves us. */
+  it('counts against the download limit', async () => {
+    const { service, record } = deps({});
+
+    await service.requestFor({ slug: 'trace', user: USER, fileId: EXTRA.id });
+
+    expect(record).toHaveBeenCalledWith({
+      userId: USER.id,
+      productId: 'prod-1',
+      versionId: 'ver-1',
+    });
+  });
+
+  /*
+   * Each extra stamps to its own key. Sharing one would hand back the
+   * first extra somebody downloaded in place of every other.
+   */
+  it('stamps each extra to a key of its own', async () => {
+    const { service, put } = deps({});
+
+    await service.requestFor({ slug: 'trace', user: USER, fileId: EXTRA.id });
+
+    const written = put.mock.calls.at(0)?.at(0);
+    expect(written?.key).toContain(`-file-${EXTRA.id}`);
+    expect(written?.key).not.toBe(STAMPED_KEY);
+  });
+
+  it('names the download after the file staff uploaded', async () => {
+    const { service, signedDownloadUrl } = deps({});
+
+    await service.requestFor({ slug: 'trace', user: USER, fileId: EXTRA.id });
+
+    const signed = signedDownloadUrl.mock.calls.at(0)?.at(0);
+    expect(signed?.filename).toContain('lab-files');
   });
 });

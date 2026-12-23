@@ -10,6 +10,7 @@ import { entitlements } from '@/features/entitlements/server';
 import { stampPdf } from '@/features/stamping/stamp';
 import { storage, storageIsConfigured } from '@/features/storage/server';
 import { versionsRepository } from '@/features/versions/server';
+import { createVersionFilesRepository } from '@/features/versions/server/version-files.repository';
 import { createDownloadsRepository } from './server/downloads.repository';
 import { createDownloadsService } from './server/downloads.service';
 import { createProductsForDownloads } from './server/products.lookup';
@@ -34,6 +35,7 @@ export function downloads() {
   return createDownloadsService({
     products: createProductsForDownloads(db),
     versions: versionsRepository(db),
+    files: createVersionFilesRepository(db),
     entitlements: entitlements(),
     storage: storage(),
     stamping: { stamp: stampPdf },

@@ -298,6 +298,7 @@ export function createVersionsService(deps: {
         productId: product.id,
         versionLabel: input.versionLabel.trim(),
         storageKey,
+        filename: input.filename,
         fileSizeBytes: input.body.length,
         checksumSha256,
         answerSheetStorageKey,

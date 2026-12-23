@@ -11,8 +11,10 @@
  * request. The page that renders the button is not in the path at all,
  * so a guard on the page protects the view and nothing else.
  */
+import { eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { getDb } from '@/db';
+import { products, productVersions } from '@/db/schema';
 import type { AuditEventRow } from '@/features/audit/server';
 import { audit } from '@/features/audit/server';
 import { isUserRole } from '@/features/auth/roles';
@@ -26,6 +28,10 @@ import { createProductsForDownloads } from '@/features/downloads/server/products
 import { createEntitlementsRepository } from '@/features/entitlements/server/entitlements.repository';
 import { createEntitlementsService } from '@/features/entitlements/server/entitlements.service';
 import { createOrdersRepository } from '@/features/orders/server/orders.repository';
+import {
+  createVersionFilesRepository,
+  VersionFileError,
+} from '@/features/versions/server/version-files.repository';
 import { format, money } from '@/lib/money';
 import { checkRoleChange } from './role-change';
 import { requireAdmin, requireEditor, requireStaff } from './server/guard';
@@ -1068,4 +1074,171 @@ export async function saveProductTabAction(
   }
 
   return { done: `Saved ${title}.` };
+}
+
+/**
+ * The three things staff do to a file once it is uploaded.
+ *
+ * Actions rather than routes: none of them carries bytes, so none needs
+ * upload progress, and a Server Action keeps the list on the Files tab
+ * re-rendering from the server rather than from what the browser hopes
+ * happened.
+ *
+ * Each re-checks the role, like everything else here: a Server Action is
+ * a POST endpoint reachable by anyone who can craft the request, and the
+ * page that draws the button is not in the path.
+ */
+async function fileAndProduct(fileId: string) {
+  const db = getDb();
+  const files = createVersionFilesRepository(db);
+  const file = await files.byId(fileId);
+
+  if (!file) return null;
+
+  /*
+   * The product is reached through the release, not taken from the
+   * form. A caller who could name both would be choosing which
+   * workbook's audit log their change appears in.
+   */
+  const [owner] = await db
+    .select({ id: products.id, slug: products.slug, title: products.title })
+    .from(products)
+    .innerJoin(productVersions, eq(productVersions.productId, products.id))
+    .where(eq(productVersions.id, file.versionId))
+    .limit(1);
+
+  if (!owner) return null;
+
+  return { db, files, file, product: owner };
+}
+
+/** Take one extra off a release. The workbook itself is refused. */
+export async function removeVersionFileAction(
+  _previous: AdminFormState,
+  formData: FormData,
+): Promise<AdminFormState> {
+  const staff = await requireEditor();
+
+  const found = await fileAndProduct(text(formData.get('fileId')));
+
+  if (!found) return { error: 'That file is no longer there.' };
+
+  const { db, files, file, product } = found;
+
+  try {
+    await files.remove(file.id);
+  } catch (error) {
+    return {
+      error:
+        error instanceof VersionFileError
+          ? error.message
+          : 'Could not remove that file.',
+    };
+  }
+
+  /*
+   * The object is deliberately left in the bucket. A removed row can be
+   * put back by hand; bytes that have been deleted cannot, and a file
+   * taken off by mistake is the likeliest reason anybody asks.
+   */
+  await audit(db).record({
+    actor: { id: staff.id, email: staff.email, role: staff.role },
+    action: 'product.updated',
+    subject: { type: 'product', id: product.id },
+    summary: `Removed "${file.label || file.filename}" from ${product.title}`,
+    details: {
+      productSlug: product.slug,
+      fileId: file.id,
+      filename: file.filename,
+      storageKey: file.storageKey,
+      storageObjectKept: true,
+    },
+  });
+
+  revalidatePath(`/admin/products/${product.slug}`);
+  revalidatePath(`/products/${product.slug}`);
+
+  return { done: `Removed ${file.label || file.filename}.` };
+}
+
+/** Whether members reading online get this file, or only buyers. */
+export async function setVersionFileAudienceAction(
+  _previous: AdminFormState,
+  formData: FormData,
+): Promise<AdminFormState> {
+  const staff = await requireEditor();
+
+  const audience =
+    formData.get('audience') === 'buyers_only'
+      ? 'buyers_only'
+      : 'buyers_and_members';
+
+  const found = await fileAndProduct(text(formData.get('fileId')));
+
+  if (!found) return { error: 'That file is no longer there.' };
+
+  const { db, files, file, product } = found;
+
+  if (file.audience === audience) return {};
+
+  await files.setAudience(file.id, audience);
+
+  await audit(db).record({
+    actor: { id: staff.id, email: staff.email, role: staff.role },
+    action: 'product.updated',
+    subject: { type: 'product', id: product.id },
+    summary: `Changed who gets "${file.label || file.filename}" in ${product.title}`,
+    details: {
+      productSlug: product.slug,
+      fileId: file.id,
+      audience: { from: file.audience, to: audience },
+    },
+  });
+
+  revalidatePath(`/admin/products/${product.slug}`);
+
+  return { done: 'Saved.' };
+}
+
+/** The order buyers receive them in. */
+export async function reorderVersionFilesAction(
+  _previous: AdminFormState,
+  formData: FormData,
+): Promise<AdminFormState> {
+  await requireEditor();
+
+  /*
+   * The whole order, every time, rather than "move this one up". The
+   * repository checks the list against the release, so a stale page
+   * cannot renumber half of it - which is what a single-step move would
+   * do if the list had changed underneath.
+   */
+  const ids = text(formData.get('order'))
+    .split(',')
+    .map((id) => id.trim())
+    .filter((id) => id !== '');
+
+  if (ids.length === 0) return {};
+
+  const found = await fileAndProduct(ids[0] as string);
+
+  if (!found) return { error: 'Those files are no longer there.' };
+
+  const { files, file, product } = found;
+
+  try {
+    await files.reorder(file.versionId, ids);
+  } catch (error) {
+    return {
+      error:
+        error instanceof VersionFileError
+          ? error.message
+          : 'Could not change that order.',
+    };
+  }
+
+  revalidatePath(`/admin/products/${product.slug}`);
+  revalidatePath(`/products/${product.slug}`);
+
+  return { done: 'Order saved.' };
 }

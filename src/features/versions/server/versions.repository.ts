@@ -19,7 +19,7 @@ import 'server-only';
  */
 import { and, eq, sql } from 'drizzle-orm';
 import type { Db } from '@/db/client';
-import { productVersions } from '@/db/schema';
+import { productVersionFiles, productVersions } from '@/db/schema';
 
 export interface VersionRow {
   id: string;
@@ -44,6 +44,12 @@ export interface NewVersion {
   productId: string;
   versionLabel: string;
   storageKey: string;
+  /**
+   * What staff called the workbook file. Stored on the file row rather
+   * than on the version, because the version's storage key ends in
+   * "file.pdf" for every product alike and tells a buyer nothing.
+   */
+  filename: string;
   fileSizeBytes: number;
   checksumSha256: string;
   answerSheetStorageKey?: string | null;
@@ -150,6 +156,53 @@ export function createVersionsRepository(db: Db) {
         if (!row) {
           throw new Error('Inserting a product version returned no row.');
         }
+
+        /*
+         * The same release, written again as one row per file.
+         *
+         * product_version_files was introduced with a backfill and then
+         * left with nothing writing to it, so every release uploaded
+         * after that migration would have been missing from it - the
+         * table would have looked complete and quietly described only
+         * the past. These two inserts are what keep it true.
+         *
+         * Inside the version's own transaction: a release whose files
+         * did not record is not a release, and committing the version
+         * without them would leave a workbook the Files tab cannot see.
+         */
+        await tx.insert(productVersionFiles).values([
+          {
+            versionId: row.id,
+            role: 'workbook' as const,
+            storageKey: input.storageKey,
+            filename: input.filename,
+            fileSizeBytes: input.fileSizeBytes,
+            pageCount: input.pageCount ?? null,
+            checksumSha256: input.checksumSha256,
+            /* The workbook is the thing bought, and what members read. */
+            audience: 'buyers_and_members' as const,
+            sortOrder: 0,
+          },
+          ...(input.answerSheetStorageKey
+            ? [
+                {
+                  versionId: row.id,
+                  role: 'answer_sheet' as const,
+                  storageKey: input.answerSheetStorageKey,
+                  filename: input.answerSheetFilename || 'answer-sheet.pdf',
+                  fileSizeBytes: input.answerSheetFileSizeBytes ?? null,
+                  pageCount: input.answerSheetPageCount ?? null,
+                  checksumSha256: input.answerSheetChecksumSha256 ?? null,
+                  /*
+                   * Buyers only. Members read online, and the answer
+                   * sheet is the file that distinction was made for.
+                   */
+                  audience: 'buyers_only' as const,
+                  sortOrder: 1,
+                },
+              ]
+            : []),
+        ]);
 
         return row;
       });

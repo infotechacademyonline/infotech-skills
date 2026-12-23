@@ -153,6 +153,37 @@ export function answerSheetKey(input: {
   return key;
 }
 
+/**
+ * An extra file of a release: a lab file, a template, a bonus chapter.
+ *
+ * Keyed on the file's own id rather than on a name staff typed. A
+ * release may carry several, two of them may be called the same thing,
+ * and a label can be edited later - all three of which would collide or
+ * go stale in a key built from the label.
+ */
+export function versionExtraKey(input: {
+  productId: string;
+  versionId: string;
+  fileId: string;
+  extension?: string;
+}): string {
+  const extension = (input.extension ?? 'pdf')
+    .replace(/^\.+/, '')
+    .toLowerCase();
+
+  if (extension !== 'pdf') {
+    throw new Error('Extra files must be stored as PDF files.');
+  }
+
+  const key = `${WORKBOOK_PREFIX}/${input.productId}/${input.versionId}/extras/${input.fileId}.pdf`;
+
+  if (!isSafeStorageKey(key)) {
+    throw new Error('Refusing to build an extra-file storage key.');
+  }
+
+  return key;
+}
+
 /** Product-level public thumbnail master. */
 export function thumbnailKey(input: {
   productId: string;
@@ -285,7 +316,13 @@ export function stampedCopyKey(input: {
   userId: string;
   versionId: string;
   extension: string;
-  documentRole?: 'workbook' | 'answer_sheet';
+  documentRole?: 'workbook' | 'answer_sheet' | 'extra';
+  /**
+   * Which extra. A release may carry several, and without this they
+   * would all stamp to one key - so the first extra somebody downloaded
+   * would be handed back in place of every other.
+   */
+  fileId?: string;
 }): string {
   const extension = input.extension.replace(/^\.+/, '').toLowerCase();
 
@@ -295,7 +332,16 @@ export function stampedCopyKey(input: {
     );
   }
 
-  const suffix = input.documentRole === 'answer_sheet' ? '-answer-sheet' : '';
+  /*
+   * The workbook keeps the bare key it has always had, so copies stamped
+   * before any of this remain addressable.
+   */
+  const suffix =
+    input.documentRole === 'answer_sheet'
+      ? '-answer-sheet'
+      : input.documentRole === 'extra' && input.fileId
+        ? `-file-${input.fileId}`
+        : '';
   const key = `${STAMPED_PREFIX}/${input.userId}/${input.versionId}${suffix}.${extension}`;
 
   if (!isSafeStorageKey(key)) {

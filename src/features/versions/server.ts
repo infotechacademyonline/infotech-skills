@@ -14,6 +14,7 @@ import { getDb } from '@/db';
 import type { Db } from '@/db/client';
 import { storage, storageIsConfigured } from '@/features/storage/server';
 import { createProductsForVersions } from './server/products.lookup';
+import { createVersionFilesRepository } from './server/version-files.repository';
 import { createVersionsRepository } from './server/versions.repository';
 import {
   createVersionsService,
@@ -67,6 +68,12 @@ export function versionsRepository(db?: Db) {
   return createVersionsRepository(db ?? getDb());
 }
 
+/** The files that make up one release, on a handle you supply. */
+export function versionFilesRepository(db?: Db) {
+  return createVersionFilesRepository(db ?? getDb());
+}
+
+export type { VersionFileRow } from './server/version-files.repository';
 export type { VersionRow } from './server/versions.repository';
 export type { PublishInput, PublishResult } from './server/versions.service';
 export { VersionError } from './server/versions.service';

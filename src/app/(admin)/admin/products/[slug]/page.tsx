@@ -20,6 +20,7 @@ import {
   ProductDetailsTab,
   SAVE_BAR_SLOT_ID,
 } from '@/features/admin/components/product-details-tab';
+import { ProductFileSlots } from '@/features/admin/components/product-file-slots';
 import { ProductStoryEditor } from '@/features/admin/components/product-story-editor';
 import { StatusButton } from '@/features/admin/components/status-button';
 import { canEditCatalog } from '@/features/admin/roles';
@@ -34,6 +35,7 @@ import { VersionUpload } from '@/features/admin/version-upload';
 import { ProductCover } from '@/features/catalog/components/product-cover';
 import { LEVEL_LABELS } from '@/features/catalog/labels';
 import { catalog } from '@/features/catalog/server';
+import { versionFilesRepository } from '@/features/versions/server';
 import { format, money } from '@/lib/money';
 
 export const metadata: Metadata = { title: 'Product' };
@@ -105,20 +107,35 @@ export default async function ProductDetailPage({
   const mayEdit = canEditCatalog(staff.role);
   const db = getDb();
 
-  const [stats, changes, storySources, tracks] = await Promise.all([
-    readProductStats(db, product.id),
-    readProductChanges(db, product.id),
-    /* Only the story tab offers to copy another workbook's story, so
+  const [stats, changes, storySources, releaseFiles, tracks] =
+    await Promise.all([
+      readProductStats(db, product.id),
+      readProductChanges(db, product.id),
+      /* Only the story tab offers to copy another workbook's story, so
        only the story tab pays for the query. It sits in this Promise.all
        rather than after it so that, on the tab that does want it, it
        still runs beside the other two instead of behind them. */
-    tab === 'story' && mayEdit
-      ? adminProducts().storySources(product.id)
-      : Promise.resolve([]),
-    /* The track picker's options. Six rows, read on the server so the
+      tab === 'story' && mayEdit
+        ? adminProducts().storySources(product.id)
+        : Promise.resolve([]),
+      /*
+       * The current release's files, for the slots. Only on the tab that
+       * draws them: every other tab would pay for a query it never shows.
+       */
+      tab === 'files'
+        ? (async () => {
+            const current = product.versions.find((v) => v.isCurrent);
+            return current
+              ? versionFilesRepository().listForVersion(current.id)
+              : [];
+          })()
+        : Promise.resolve([]),
+      /* The track picker's options. Six rows, read on the server so the
        select is right on first paint rather than filling in after. */
-    tab === 'details' && mayEdit ? catalog().getTracks() : Promise.resolve([]),
-  ]);
+      tab === 'details' && mayEdit
+        ? catalog().getTracks()
+        : Promise.resolve([]),
+    ]);
 
   const trackOptions: TrackOption[] = tracks.map((track) => ({
     id: track.id,
@@ -392,6 +409,21 @@ export default async function ProductDetailPage({
                 </div>
               )}
             </section>
+          )}
+
+          {tab === 'files' && mayEdit && (
+            <ProductFileSlots
+              slug={product.slug}
+              hasRelease={product.versions.some((version) => version.isCurrent)}
+              files={releaseFiles.map((file) => ({
+                id: file.id,
+                role: file.role,
+                label: file.label,
+                filename: file.filename,
+                fileSizeBytes: file.fileSizeBytes,
+                audience: file.audience,
+              }))}
+            />
           )}
 
           {tab === 'files' && (
