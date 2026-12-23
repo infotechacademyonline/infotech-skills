@@ -1,33 +1,39 @@
 'use client';
 import { useActionState, useEffect } from 'react';
-import { PRODUCT_TYPE_LABELS } from '@/features/catalog/labels';
 import { type AdminFormState, saveProductAction } from './actions';
+import type { TrackOption } from './components/new-workbook-form';
 
 const EMPTY: AdminFormState = {};
 export function ProductEditor({
   product,
+  tracks,
   bare = false,
 }: {
+  /** Every track, for the picker. Read on the server and handed down. */
+  tracks: TrackOption[];
   /**
    * Draw the fields only: no card, no heading, no Cancel link.
    *
    * The workbook page supplies its own card and its own "Product
    * details" heading, and two headings stacked on one form reads as
-   * two forms. Every field stays either way - saveProductAction reads
-   * the whole form, so a field left out of the markup is not left
-   * alone, it is submitted empty and clears what was there.
+   * two forms.
+   *
+   * A field left out of this markup is NOT left alone by default - it
+   * arrives at the action as an absence, which once read as "empty" and
+   * cleared what was there. The fields this card no longer shows
+   * (format, price, free, answer sheet) are each handled explicitly in
+   * saveProductAction as "leave it", which is what makes their removal
+   * safe. Do not drop another field without doing the same.
    */
   bare?: boolean;
   product?: {
     id: string;
     title: string;
     slug: string;
-    type: 'pdf' | 'bundle' | 'video_course' | 'file_pack';
     subtitle: string | null;
     level: string;
-    isFree: boolean;
-    includesAnswerSheet: boolean;
-    amountCents: number | null;
+    /** The one track shown in the picker; null when none is attached. */
+    trackId: string | null;
   };
 }) {
   const [state, action, pending] = useActionState(saveProductAction, EMPTY);
@@ -72,25 +78,7 @@ export function ProductEditor({
             placeholder="e.g. Cloud Security Field Guide"
           />
         </label>
-        <label>
-          <span className="text-fg mb-1.5 block text-sm font-medium">
-            Product format
-          </span>
-          <select
-            name="type"
-            defaultValue={product?.type ?? 'pdf'}
-            className="border-border-default bg-bg text-fg w-full rounded-xl border px-3 py-2.5 text-sm"
-          >
-            {(['pdf', 'bundle', 'video_course', 'file_pack'] as const).map(
-              (type) => (
-                <option key={type} value={type}>
-                  {PRODUCT_TYPE_LABELS[type]}
-                </option>
-              ),
-            )}
-          </select>
-        </label>
-        <label>
+        <label className="sm:col-span-2">
           <span className="text-fg mb-1.5 block text-sm font-medium">
             Web address
           </span>
@@ -113,6 +101,35 @@ export function ProductEditor({
             />
           </span>
         </label>
+        <label className="sm:col-span-2">
+          <span className="text-fg mb-1.5 block text-sm font-medium">
+            Short summary
+          </span>
+          <textarea
+            name="subtitle"
+            rows={2}
+            defaultValue={product?.subtitle ?? ''}
+            className="border-border-default bg-bg text-fg w-full resize-y rounded-xl border px-3 py-2.5 text-sm"
+            placeholder="One or two sentences shown on the product card"
+          />
+        </label>
+        <label>
+          <span className="text-fg mb-1.5 block text-sm font-medium">
+            Track
+          </span>
+          <select
+            name="trackId"
+            defaultValue={product?.trackId ?? ''}
+            className="border-border-default bg-bg text-fg w-full rounded-xl border px-3 py-2.5 text-sm"
+          >
+            <option value="">No track</option>
+            {tracks.map((track) => (
+              <option key={track.id} value={track.id}>
+                {track.name}
+              </option>
+            ))}
+          </select>
+        </label>
         <label>
           <span className="text-fg mb-1.5 block text-sm font-medium">
             Level
@@ -120,72 +137,13 @@ export function ProductEditor({
           <select
             name="level"
             defaultValue={product?.level ?? 'beginner'}
-            className="border-border-default bg-bg w-full rounded-xl border px-3 py-2.5 text-sm"
+            className="border-border-default bg-bg text-fg w-full rounded-xl border px-3 py-2.5 text-sm"
           >
             <option value="beginner">Beginner</option>
             <option value="intermediate">Intermediate</option>
             <option value="beginner_intermediate">Beginner–Intermediate</option>
             <option value="all_levels">All levels</option>
           </select>
-        </label>
-        <label className="sm:col-span-2">
-          <span className="text-fg mb-1.5 block text-sm font-medium">
-            Short summary
-          </span>
-          <input
-            name="subtitle"
-            defaultValue={product?.subtitle ?? ''}
-            className="border-border-default bg-bg w-full rounded-xl border px-3 py-2.5 text-sm"
-            placeholder="Practical exercises for safer cloud deployments"
-          />
-        </label>
-        <label>
-          <span className="text-fg mb-1.5 block text-sm font-medium">
-            Price (USD)
-          </span>
-          <input
-            name="amount"
-            type="number"
-            min="0"
-            step="0.01"
-            defaultValue={
-              product?.amountCents == null
-                ? ''
-                : (product.amountCents / 100).toFixed(2)
-            }
-            className="border-border-default bg-bg w-full rounded-xl border px-3 py-2.5 text-sm"
-            placeholder="29.00"
-          />
-        </label>
-        <label className="bg-accent-subtle flex items-center gap-3 rounded-xl p-3 text-sm">
-          <input
-            name="isFree"
-            type="checkbox"
-            defaultChecked={product?.isFree}
-            className="size-4"
-          />
-          <span>
-            <span className="text-fg block font-medium">Free product</span>
-            <span className="text-fg-muted text-xs">
-              Collect interest without charging.
-            </span>
-          </span>
-        </label>
-        <label className="border-border-default bg-bg flex items-center gap-3 rounded-xl border p-3 text-sm sm:col-span-2">
-          <input
-            name="includesAnswerSheet"
-            type="checkbox"
-            defaultChecked={product?.includesAnswerSheet}
-            className="size-4"
-          />
-          <span>
-            <span className="text-fg block font-medium">
-              This product includes an answer sheet
-            </span>
-            <span className="text-fg-muted text-xs">
-              Every new release must include a companion answer-sheet PDF.
-            </span>
-          </span>
         </label>
       </div>
       {state.error && (

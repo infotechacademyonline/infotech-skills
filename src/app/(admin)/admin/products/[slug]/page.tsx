@@ -14,6 +14,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getDb } from '@/db';
 import { CatalogueActions } from '@/features/admin/catalogue-actions';
+import type { TrackOption } from '@/features/admin/components/new-workbook-form';
 import { ProductAside } from '@/features/admin/components/product-aside';
 import { ProductCommerceForm } from '@/features/admin/components/product-commerce-form';
 import { ProductStoryEditor } from '@/features/admin/components/product-story-editor';
@@ -30,6 +31,7 @@ import { ThumbnailUpload } from '@/features/admin/thumbnail-upload';
 import { VersionUpload } from '@/features/admin/version-upload';
 import { ProductCover } from '@/features/catalog/components/product-cover';
 import { LEVEL_LABELS } from '@/features/catalog/labels';
+import { catalog } from '@/features/catalog/server';
 import { format, money } from '@/lib/money';
 
 export const metadata: Metadata = { title: 'Product' };
@@ -101,7 +103,7 @@ export default async function ProductDetailPage({
   const mayEdit = canEditCatalog(staff.role);
   const db = getDb();
 
-  const [stats, changes, storySources] = await Promise.all([
+  const [stats, changes, storySources, tracks] = await Promise.all([
     readProductStats(db, product.id),
     readProductChanges(db, product.id),
     /* Only the story tab offers to copy another workbook's story, so
@@ -111,7 +113,17 @@ export default async function ProductDetailPage({
     tab === 'story' && mayEdit
       ? adminProducts().storySources(product.id)
       : Promise.resolve([]),
+    /* The track picker's options. Six rows, read on the server so the
+       select is right on first paint rather than filling in after. */
+    tab === 'details' && mayEdit ? catalog().getTracks() : Promise.resolve([]),
   ]);
+
+  const trackOptions: TrackOption[] = tracks.map((track) => ({
+    id: track.id,
+    slug: track.slug,
+    name: track.name,
+    colourToken: track.colourToken,
+  }));
 
   const onSale = product.status === 'published';
   const sellingNothing = onSale && !product.hasCurrentVersion;
@@ -291,16 +303,14 @@ export default async function ProductDetailPage({
                 {mayEdit ? (
                   <ProductEditor
                     bare
+                    tracks={trackOptions}
                     product={{
                       id: product.id,
                       title: product.title,
                       slug: product.slug,
-                      type: product.type,
                       subtitle: product.subtitle,
                       level: product.level,
-                      isFree: product.isFree,
-                      includesAnswerSheet: product.includesAnswerSheet,
-                      amountCents: product.amountCents,
+                      trackId: product.trackId,
                     }}
                   />
                 ) : (

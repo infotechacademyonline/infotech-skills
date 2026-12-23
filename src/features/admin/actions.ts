@@ -670,6 +670,14 @@ export async function saveProductAction(
   )
     ? (typeValue as 'pdf' | 'bundle' | 'video_course' | 'file_pack')
     : null;
+  /*
+   * Only the Details form sends this, and '' means "no track". Absent
+   * entirely - the create form - leaves tracks alone here, because that
+   * path attaches one of its own.
+   */
+  const trackId = formData.has('trackId')
+    ? text(formData.get('trackId')) || null
+    : undefined;
   const levelValue = text(formData.get('level'));
   const level = [
     'beginner',
@@ -683,17 +691,30 @@ export async function saveProductAction(
         | 'intermediate'
         | 'all_levels')
     : null;
-  const isFree = formData.get('isFree') === 'on';
-  const includesAnswerSheet = formData.get('includesAnswerSheet') === 'on';
+  /*
+   * Price, free and answer-sheet belong to other forms now. An unchecked
+   * box and a field that was never rendered look identical in a
+   * FormData, so each is read as "leave it" unless the form carried it.
+   */
+  const sentPricing = formData.has('amount');
+  const isFree = sentPricing ? formData.get('isFree') === 'on' : undefined;
+  const includesAnswerSheet = formData.has('includesAnswerSheet')
+    ? formData.get('includesAnswerSheet') === 'on'
+    : undefined;
   const rawAmount = text(formData.get('amount'));
-  const amountCents =
-    isFree || rawAmount === '' ? null : Math.round(Number(rawAmount) * 100);
+  const amountCents = !sentPricing
+    ? undefined
+    : isFree || rawAmount === ''
+      ? null
+      : Math.round(Number(rawAmount) * 100);
   if (
     !title ||
     !slug ||
     !level ||
-    !type ||
-    (amountCents !== null && (!Number.isFinite(amountCents) || amountCents < 0))
+    /* Needed to create a workbook; the Details form does not offer it,
+       so an edit that omits it keeps whatever format it already has. */
+    (!id && !type) ||
+    (amountCents != null && (!Number.isFinite(amountCents) || amountCents < 0))
   )
     return {
       error: 'Add a title, a valid slug, level, and non-negative price.',
@@ -704,26 +725,34 @@ export async function saveProductAction(
       await repository.updateDetails(id, {
         title,
         slug,
-        type,
+        ...(type === null ? {} : { type }),
+        ...(trackId === undefined ? {} : { trackId }),
         subtitle,
         level,
-        isFree,
-        includesAnswerSheet,
-        amountCents,
+        ...(isFree === undefined ? {} : { isFree }),
+        ...(includesAnswerSheet === undefined ? {} : { includesAnswerSheet }),
+        ...(amountCents === undefined ? {} : { amountCents }),
       });
       revalidatePath('/admin/products');
       revalidatePath(`/admin/products/${slug}`);
       return { done: `${title} was updated.` };
     }
+    /* Guarded above, but stated here so the type narrows and a future
+       edit to that condition cannot quietly create a formatless row. */
+    if (!type) return { error: 'Choose a product format.' };
     const product = await repository.create({
       title,
       slug,
       type,
       subtitle,
       level,
-      isFree,
-      includesAnswerSheet,
-      amountCents,
+      /* A new row needs values, not "leave it" - there is nothing yet
+         to leave. Creating happens through the new-workbook form these
+         days, which sends all three; these are the safe defaults if
+         anything ever posts here without them. */
+      isFree: isFree ?? false,
+      includesAnswerSheet: includesAnswerSheet ?? false,
+      amountCents: amountCents ?? null,
     });
     revalidatePath('/admin/products');
     return {

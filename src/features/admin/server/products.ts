@@ -74,6 +74,8 @@ export interface ProductDetail extends ProductListRow {
   level: string;
   /** Whether each page carries the buyer's name and order number. */
   stampDownloads: boolean;
+  /** The one track the Details form edits. Null if none is attached. */
+  trackId: string | null;
   versions: ProductVersionRow[];
 }
 
@@ -339,6 +341,15 @@ export function createAdminProductsRepository(db: Db) {
           includesAnswerSheet: products.includesAnswerSheet,
           thumbnailKey: products.thumbnailKey,
           stampDownloads: products.stampDownloads,
+          /* Same subquery and ordering as trackName below, so the id
+             and the name always describe the one track. */
+          trackId: sql<string | null>`(
+            select t.id from product_tracks pt
+            join tracks t on t.id = pt.track_id
+            where pt.product_id = ${products.id}
+            order by t.sort_order, t.name
+            limit 1
+          )`,
           trackName: sql<string | null>`(
             select t.name from product_tracks pt
             join tracks t on t.id = pt.track_id
@@ -410,16 +421,39 @@ export function createAdminProductsRepository(db: Db) {
       values: {
         title: string;
         slug: string;
-        type: 'pdf' | 'bundle' | 'video_course' | 'file_pack';
+        /*
+         * Optional, and left alone when absent. The Details form no
+         * longer offers it - a workbook's format is chosen once, when
+         * it is created - but create() still sets it through this same
+         * shape, so the field stays.
+         */
+        type?: 'pdf' | 'bundle' | 'video_course' | 'file_pack';
+        /**
+         * The single track the Details form shows. Undefined leaves
+         * whatever is attached; a value replaces it; null detaches.
+         *
+         * Only the track this form displayed is replaced, not every
+         * row: the join table allows several, the storefront reads them
+         * all, and clearing the lot would silently drop one nobody on
+         * this screen could see.
+         */
+        trackId?: string | null;
         subtitle: string | null;
         level:
           | 'beginner'
           | 'beginner_intermediate'
           | 'intermediate'
           | 'all_levels';
-        isFree: boolean;
-        includesAnswerSheet: boolean;
-        amountCents: number | null;
+        /*
+         * These three are the Pricing & access card's business now, and
+         * the Details form no longer sends them. Undefined means leave
+         * them, which is what stops a title edit deactivating a price:
+         * an absent `amount` used to read as "free", and this method
+         * answers that by deactivating every row.
+         */
+        isFree?: boolean;
+        includesAnswerSheet?: boolean;
+        amountCents?: number | null;
       },
     ): Promise<void> {
       await db.transaction(async (tx) => {
@@ -428,14 +462,19 @@ export function createAdminProductsRepository(db: Db) {
           .set({
             title: values.title,
             slug: values.slug,
-            type: values.type,
+            ...(values.type === undefined ? {} : { type: values.type }),
             subtitle: values.subtitle,
             level: values.level,
-            isFree: values.isFree,
-            includesAnswerSheet: values.includesAnswerSheet,
+            ...(values.isFree === undefined ? {} : { isFree: values.isFree }),
+            ...(values.includesAnswerSheet === undefined
+              ? {}
+              : { includesAnswerSheet: values.includesAnswerSheet }),
           })
           .where(eq(products.id, productId));
-        if (values.isFree || values.amountCents === null) {
+        /* No price fields sent at all: leave prices untouched. */
+        if (values.amountCents === undefined && values.isFree === undefined) {
+          /* nothing to do */
+        } else if (values.isFree || values.amountCents == null) {
           await tx
             .update(prices)
             .set({ active: false })
@@ -452,6 +491,38 @@ export function createAdminProductsRepository(db: Db) {
             interval: 'one_time',
             active: true,
           });
+        }
+
+        if (values.trackId !== undefined) {
+          /* The row the form was showing: first by the same ordering. */
+          const [shown] = await tx
+            .select({ trackId: productTracks.trackId })
+            .from(productTracks)
+            .innerJoin(tracks, eq(tracks.id, productTracks.trackId))
+            .where(eq(productTracks.productId, productId))
+            .orderBy(tracks.sortOrder, tracks.name)
+            .limit(1);
+
+          if ((shown?.trackId ?? null) !== values.trackId) {
+            if (shown)
+              await tx
+                .delete(productTracks)
+                .where(
+                  and(
+                    eq(productTracks.productId, productId),
+                    eq(productTracks.trackId, shown.trackId),
+                  ),
+                );
+
+            /* Null detaches and stops there. onConflictDoNothing
+               because the chosen track may already be attached as a
+               second one. */
+            if (values.trackId !== null)
+              await tx
+                .insert(productTracks)
+                .values({ productId, trackId: values.trackId })
+                .onConflictDoNothing();
+          }
         }
       });
     },
