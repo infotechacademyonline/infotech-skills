@@ -264,8 +264,21 @@ export default async function ProductDetailPage({
         a stack of two-word buttons. Below xl the rail drops underneath
         and the forms get the whole width.
       */}
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_20rem] [&>*]:min-w-0">
-        <div className="flex flex-col gap-5">
+      {/*
+        The story tab is the exception: it brings its own rail - the map
+        of where each block lands on the page - so it takes the full
+        width and the product aside stands down. Nesting its two columns
+        inside this grid's left column made three, and at that width the
+        block rows lost their titles to `truncate` one character in.
+      */}
+      <div
+        className={
+          tab === 'story'
+            ? ''
+            : 'grid gap-5 xl:grid-cols-[minmax(0,1fr)_20rem] [&>*]:min-w-0'
+        }
+      >
+        <div className="flex min-w-0 flex-col gap-5">
           {tab === 'details' && (
             <>
               <section className="border-border-default bg-bg-raised rounded-2xl border p-5 shadow-sm">
@@ -519,17 +532,19 @@ export default async function ProductDetailPage({
           )}
         </div>
 
-        <ProductAside
-          slug={product.slug}
-          title={product.title}
-          type={product.type}
-          colourToken={product.trackColourToken ?? undefined}
-          amountCents={product.amountCents}
-          currency={product.currency}
-          membersIncluded={product.membersIncluded}
-          stats={stats}
-          changes={changes}
-        />
+        {tab !== 'story' && (
+          <ProductAside
+            slug={product.slug}
+            title={product.title}
+            type={product.type}
+            colourToken={product.trackColourToken ?? undefined}
+            amountCents={product.amountCents}
+            currency={product.currency}
+            membersIncluded={product.membersIncluded}
+            stats={stats}
+            changes={changes}
+          />
+        )}
       </div>
     </>
   );

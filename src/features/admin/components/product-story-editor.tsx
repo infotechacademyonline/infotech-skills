@@ -595,7 +595,7 @@ function StoryAside({
 
   return (
     <aside className="flex min-w-0 flex-col gap-5">
-      <section className="bg-navy-950 rounded-[1.75rem] p-5 text-white shadow-sm sm:p-6">
+      <section className="bg-navy-900 rounded-[1.75rem] p-5 text-white shadow-sm sm:p-6">
         <p className="text-xs font-bold tracking-[.16em] text-sky-300 uppercase">
           Where it shows on the page
         </p>
